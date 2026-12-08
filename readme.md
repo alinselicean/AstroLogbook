@@ -18,41 +18,37 @@ A fast, local desktop application built with Python and Tkinter to manage astrop
 
 - **Incremental Indexing:** Tracks scanned file paths, sizes, and modification timestamps in SQLite (`scanned\_files`) alongside logical session matching (`Target + Astronomical Night + Filter + Exposure + Rig`) to prevent duplicates even when archiving files across drives.
 
-\- \*\*Calibration Bitmask Tracking:\*\* Automatically detects sibling calibration sets (`D` = Darks, `F` = Flats, `B` = Bias, `DF` = Dark-Flats) per astronomical night.
+- **Calibration Bitmask Tracking:** Automatically detects sibling calibration sets (`D` = Darks, `F` = Flats, `B` = Bias, `DF` = Dark-Flats) per astronomical night.
 
 
 
-\### 2. Master-Detail Target Portfolio
+### 2. Master-Detail Target Portfolio
 
-\- \*\*Persistent SQLite Storage:\*\* Aggregates total integration time, frame counts, per-filter breakdowns, and CAA/rotator angles per target.
+- **Persistent SQLite Storage:** Aggregates total integration time, frame counts, per-filter breakdowns, and CAA/rotator angles per target.
 
-\- \*\*Portfolio Curation:\*\* Supports target merging (`Merge Into...`), session splitting (`Split Selected...`), inline preview renaming, batch rig assignment, double-click editing, and context menus.
-
-
-
-\### 3. Modular Equipment \& Rig Manager
-
-\- Configure \*\*Cameras\*\* (sensor resolution, pixel size, mono/color), \*\*Optics\*\* (focal length, aperture, reducer/barlow factor), and \*\*Filters\*\* (Broadband, Narrowband, Dual-Band).
-
-\- Assemble reusable \*\*Rigs\*\* with automatic effective focal length calculation.
+- **Portfolio Curation:** Supports target merging (`Merge Into...`), session splitting (`Split Selected...`), inline preview renaming, batch rig assignment, double-click editing, and context menus.
 
 
 
-\### 4. Multi-Rig Smart Target Planner \*(In Development)\*
+### 3. Modular Equipment \& Rig Manager
 
-\- Simultaneous multi-rig target recommendations with altitude/horizon curves, moon phase separation, and FOV matching.
+- Configure **Cameras** (sensor resolution, pixel size, mono/color), **Optics** (focal length, aperture, reducer/barlow factor), and **Filters** (Broadband, Narrowband, Dual-Band).
 
-
-
-\## Requirements \& Running
+- Assemble reusable **Rigs** with automatic effective focal length calculation.
 
 
 
-\- \*\*Python 3.10+\*\* (uses Python standard library `tkinter` and `sqlite3` — no external packages required).
+### 4. Multi-Rig Smart Target Planner *(In Development)*
+
+- Simultaneous multi-rig target recommendations with altitude/horizon curves, moon phase separation, and FOV matching.
 
 
 
-```bash
+## Requirements \& Running
 
-python main.py
+
+
+- **Python 3.10+** (uses Python standard library `tkinter` and `sqlite3` — no external packages required).
+
+
 

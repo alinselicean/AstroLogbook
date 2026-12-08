@@ -1,0 +1,20 @@
+# Local SQLite database & user configuration (contains local paths and personal logs)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+config.json
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

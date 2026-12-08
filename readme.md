@@ -60,7 +60,7 @@ Rig Management:
 <img width="1468" height="738" alt="image" src="https://github.com/user-attachments/assets/ddae73e8-c64b-4b53-a2b0-9938ffeeb084" />
 
 Portfolio & Session Management:
-<img width="1468" height="738" alt="image" src="https://github.com/user-attachments/assets/a08eca96-5bfa-40bc-a1ba-ab42b67fc59b" />
+<img width="1478" height="740" alt="image" src="https://github.com/user-attachments/assets/01415c0c-7adc-4065-8b32-dfe0a2404d2c" />
 <img width="1460" height="736" alt="image" src="https://github.com/user-attachments/assets/465cf356-b2dd-4ab3-9060-07321948ef95" />
 
 

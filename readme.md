@@ -1,4 +1,4 @@
-\# Astro Session Logbook \& Multi-Rig Planner
+# Astro Session Logbook \& Multi-Rig Planner
 
 
 
@@ -6,17 +6,17 @@ A fast, local desktop application built with Python and Tkinter to manage astrop
 
 
 
-\## Key Features
+## Key Features
 
 
 
-\### 1. Fast Header-Only FITS Scanner
+### 1. Fast Header-Only FITS Scanner
 
-\- \*\*Zero-Pixel Overhead:\*\* Reads only the 2880-byte ASCII FITS header blocks up to `END` without loading image pixel arrays.
+- **Zero-Pixel Overhead:** Reads only the 2880-byte ASCII FITS header blocks up to `END` without loading image pixel arrays.
 
-\- \*\*Siril-Aware Directory Traversal:\*\* Scans `lights` folders recursively while ignoring post-processed derivatives and short test sequences below a configurable minimum exposure threshold.
+- **Siril-Aware Directory Traversal:** Scans `lights` folders recursively while ignoring post-processed derivatives and short test sequences below a configurable minimum exposure threshold.
 
-\- \*\*Incremental Indexing:\*\* Tracks scanned file paths, sizes, and modification timestamps in SQLite (`scanned\_files`) alongside logical session matching (`Target + Astronomical Night + Filter + Exposure + Rig`) to prevent duplicates even when archiving files across drives.
+- **Incremental Indexing:** Tracks scanned file paths, sizes, and modification timestamps in SQLite (`scanned\_files`) alongside logical session matching (`Target + Astronomical Night + Filter + Exposure + Rig`) to prevent duplicates even when archiving files across drives.
 
 \- \*\*Calibration Bitmask Tracking:\*\* Automatically detects sibling calibration sets (`D` = Darks, `F` = Flats, `B` = Bias, `DF` = Dark-Flats) per astronomical night.
 

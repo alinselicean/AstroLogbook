@@ -51,4 +51,16 @@ A fast, local desktop application built with Python and Tkinter to manage astrop
 - **Python 3.10+** (uses Python standard library `tkinter` and `sqlite3` — no external packages required).
 
 
+## Screenshots
+Theme support:
+<img width="1225" height="733" alt="image" src="https://github.com/user-attachments/assets/90ff70a4-ad89-48ef-bab1-2222d75e40b3" />
+<img width="1455" height="727" alt="image" src="https://github.com/user-attachments/assets/eb94f06e-38ac-4efa-a2ae-8c668063485b" />
+
+Rig Management:
+<img width="1468" height="738" alt="image" src="https://github.com/user-attachments/assets/ddae73e8-c64b-4b53-a2b0-9938ffeeb084" />
+
+Portfolio & Session Management:
+<img width="1468" height="738" alt="image" src="https://github.com/user-attachments/assets/a08eca96-5bfa-40bc-a1ba-ab42b67fc59b" />
+<img width="1460" height="736" alt="image" src="https://github.com/user-attachments/assets/465cf356-b2dd-4ab3-9060-07321948ef95" />
+
 

@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -30,6 +31,9 @@ DEFAULT_CONFIG = {
     "last_scan_dir": "",
     "exclude_keywords": list(DEFAULT_EXCLUDE_KEYWORDS),
     "min_total_exposure_min": 30.0,
+    "obs_lat": 0.0,
+    "obs_lon": 0.0,
+    "min_altitude_deg": 25.0,
 }
 
 
@@ -51,11 +55,66 @@ def parse_keywords_csv(raw_text: str) -> list[str]:
     return result
 
 
+def detect_system_coordinates() -> tuple[float, float, str]:
+    """
+    Queries the OS Location service (with system permission prompt on Windows/macOS).
+    Falls back to IP geolocation if OS location services are disabled or unavailable.
+    Returns (lat_deg, lon_deg, source_description).
+    """
+    # 1. Windows native Location API via PowerShell WinRT Geolocator
+    if sys.platform == "win32":
+        ps_script = (
+            "Add-Type -AssemblyName System.Device; "
+            "$watcher = New-Object System.Device.Location.GeoCoordinateWatcher; "
+            "$watcher.TryStart($false, [TimeSpan]::FromMilliseconds(4000)) | Out-Null; "
+            "$coord = $watcher.Position.Location; "
+            "if ($coord.IsUnknown -ne $true) { "
+            "  Write-Output \"$($coord.Latitude),$($coord.Longitude)\" "
+            "}; "
+            "$watcher.Stop()"
+        )
+        try:
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                timeout=6,
+            )
+            out = res.stdout.strip()
+            if "," in out:
+                lat_s, lon_s = out.split(",", 1)
+                return round(float(lat_s), 5), round(float(lon_s), 5), "Windows Location Service"
+        except Exception:
+            pass
+
+    # 2. Fallback: lightweight IP geolocation query
+    try:
+        req = urllib.request.Request(
+            "http://ip-api.com/json/?fields=status,lat,lon,city,country",
+            headers={"User-Agent": "AstroLogbook/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            if payload.get("status") == "success":
+                lat = round(float(payload["lat"]), 4)
+                lon = round(float(payload["lon"]), 4)
+                city = payload.get("city", "")
+                return lat, lon, f"Network Geolocation ({city})" if city else "Network Geolocation"
+    except Exception:
+        pass
+
+    raise RuntimeError(
+        "Could not detect location automatically.\n\n"
+        "Ensure Location Services are enabled in your OS privacy settings, "
+        "or enter Latitude and Longitude manually."
+    )
+
+
 def detect_system_theme() -> str:
     """Detects the operating system theme preference ('Dark' or 'Light')."""
     if sys.platform == "win32":
         try:
-            key_path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            key_path = r"Software\Microsoft\Windows\Themes\Personalize"
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
                 val, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
                 return "Light" if int(val) == 1 else "Dark"
@@ -159,17 +218,8 @@ def apply_ttk_theme(root: tk.Tk, theme_setting: str) -> dict[str, str]:
         style.configure("TLabelframe", background=palette["bg"], bordercolor=palette["border"])
         style.configure("TLabelframe.Label", background=palette["bg"], foreground=palette["fg"])
         style.configure("TLabel", background=palette["bg"], foreground=palette["fg"])
-        style.configure(
-            "TNotebook",
-            background=palette["bg"],
-            bordercolor=palette["border"],
-        )
-        style.configure(
-            "TNotebook.Tab",
-            background=palette["panel_bg"],
-            foreground=palette["muted_fg"],
-            padding=(12, 5),
-        )
+        style.configure("TNotebook", background=palette["bg"], bordercolor=palette["border"])
+        style.configure("TNotebook.Tab", background=palette["panel_bg"], foreground=palette["muted_fg"], padding=(12, 5))
         style.map(
             "TNotebook.Tab",
             background=[("selected", palette["field_bg"]), ("active", palette["btn_active"])],
@@ -203,6 +253,21 @@ def apply_ttk_theme(root: tk.Tk, theme_setting: str) -> dict[str, str]:
             foreground=palette["fg"],
             arrowcolor=palette["fg"],
             bordercolor=palette["border"],
+        )
+        style.configure(
+            "TSpinbox",
+            fieldbackground=palette["field_bg"],
+            background=palette["btn_bg"],
+            foreground=palette["fg"],
+            insertcolor=palette["fg"],
+            arrowcolor=palette["fg"],
+            bordercolor=palette["border"],
+        )
+        style.map(
+            "TSpinbox",
+            fieldbackground=[("readonly", palette["field_bg"]), ("disabled", palette["panel_bg"])],
+            foreground=[("readonly", palette["fg"]), ("disabled", palette["muted_fg"])],
+            background=[("active", palette["btn_active"])],
         )
         style.map(
             "TCombobox",
@@ -266,13 +331,7 @@ class ConfigManager:
 
     def __init__(self, config_path: Path):
         self.config_path = config_path
-        self.data = {
-            "theme": "System",
-            "default_fits_dir": "",
-            "last_scan_dir": "",
-            "exclude_keywords": list(DEFAULT_EXCLUDE_KEYWORDS),
-            "min_total_exposure_min": 30.0,
-        }
+        self.data = dict(DEFAULT_CONFIG)
         self.load()
 
     def load(self) -> dict:
@@ -300,10 +359,15 @@ class ConfigManager:
             self.data["exclude_keywords"] = list(DEFAULT_EXCLUDE_KEYWORDS)
 
         try:
-            min_exp = float(self.data.get("min_total_exposure_min", 30.0))
-            self.data["min_total_exposure_min"] = max(0.0, min_exp)
+            self.data["min_total_exposure_min"] = max(0.0, float(self.data.get("min_total_exposure_min", 30.0)))
         except (TypeError, ValueError):
             self.data["min_total_exposure_min"] = 30.0
+
+        for coord_key, default_val in (("obs_lat", 0.0), ("obs_lon", 0.0), ("min_altitude_deg", 25.0)):
+            try:
+                self.data[coord_key] = float(self.data.get(coord_key, default_val))
+            except (TypeError, ValueError):
+                self.data[coord_key] = default_val
 
         if not self.config_path.exists():
             self.save()
@@ -335,16 +399,22 @@ class ConfigManager:
             self.data["min_total_exposure_min"] = max(0.0, float(self.data.get("min_total_exposure_min", 30.0)))
         except (TypeError, ValueError):
             self.data["min_total_exposure_min"] = 30.0
+        for coord_key, default_val in (("obs_lat", 0.0), ("obs_lon", 0.0), ("min_altitude_deg", 25.0)):
+            try:
+                self.data[coord_key] = float(self.data.get(coord_key, default_val))
+            except (TypeError, ValueError):
+                self.data[coord_key] = default_val
+
         self.config_path.write_text(json.dumps(self.data, indent=4), encoding="utf-8")
 
 
 class SettingsDialog(tk.Toplevel):
-    """Modal dialog for configuring application preferences."""
+    """Modal dialog for configuring application preferences and observatory site coordinates."""
 
     def __init__(self, parent: tk.Tk, config_manager: ConfigManager, on_save_callback):
         super().__init__(parent)
         self.title("Settings")
-        self.geometry("620x325")
+        self.geometry("640x385")
         self.resizable(False, False)
         self.transient(parent)
         self.grab_set()
@@ -361,41 +431,55 @@ class SettingsDialog(tk.Toplevel):
         self.default_fits_var = tk.StringVar(value=self.config_manager.data.get("default_fits_dir", ""))
         self.exclude_kw_var = tk.StringVar(value=", ".join(self.config_manager.get_exclude_keywords()))
         self.min_exp_var = tk.StringVar(value=str(self.config_manager.get_min_total_exposure_min()))
+        self.lat_var = tk.StringVar(value=str(self.config_manager.data.get("obs_lat", 0.0)))
+        self.lon_var = tk.StringVar(value=str(self.config_manager.data.get("obs_lon", 0.0)))
+        self.min_alt_var = tk.StringVar(value=str(self.config_manager.data.get("min_altitude_deg", 25.0)))
         self._build_ui()
 
     def _build_ui(self):
         frame = ttk.Frame(self, padding=16)
         frame.pack(fill=tk.BOTH, expand=True)
 
-        ttk.Label(frame, text="Default FITS Location:").grid(row=0, column=0, sticky=tk.W, pady=8)
+        ttk.Label(frame, text="Default FITS Location:").grid(row=0, column=0, sticky=tk.W, pady=7)
         ttk.Entry(frame, textvariable=self.default_fits_var, width=46).grid(
-            row=0, column=1, sticky=tk.W, padx=(10, 6), pady=8
+            row=0, column=1, sticky=tk.W, padx=(10, 6), pady=7
         )
-        ttk.Button(frame, text="Browse...", command=self._browse_fits_dir).grid(row=0, column=2, pady=8)
+        ttk.Button(frame, text="Browse...", command=self._browse_fits_dir).grid(row=0, column=2, pady=7)
 
-        ttk.Label(frame, text="Keywords to Exclude:").grid(row=1, column=0, sticky=tk.W, pady=(8, 2))
+        ttk.Label(frame, text="Keywords to Exclude:").grid(row=1, column=0, sticky=tk.W, pady=(7, 2))
         ttk.Entry(frame, textvariable=self.exclude_kw_var, width=46).grid(
-            row=1, column=1, sticky=tk.W, padx=(10, 6), pady=(8, 2)
+            row=1, column=1, sticky=tk.W, padx=(10, 6), pady=(7, 2)
         )
-        ttk.Button(frame, text="Reset", command=self._reset_keywords).grid(row=1, column=2, pady=(8, 2))
+        ttk.Button(frame, text="Reset", command=self._reset_keywords).grid(row=1, column=2, pady=(7, 2))
 
         ttk.Label(
             frame,
-            text="Comma-separated substrings ignored in FITS filenames or FILTER tags (e.g. starless, mixed).",
+            text="Comma-separated substrings ignored in FITS filenames or FILTER tags.",
             font=("Segoe UI", 8),
-        ).grid(row=2, column=1, columnspan=2, sticky=tk.W, padx=(10, 0), pady=(0, 8))
+        ).grid(row=2, column=1, columnspan=2, sticky=tk.W, padx=(10, 0), pady=(0, 7))
 
-        ttk.Label(frame, text="Min Total Exposure (min):").grid(row=3, column=0, sticky=tk.W, pady=8)
+        ttk.Label(frame, text="Min Total Exposure (min):").grid(row=3, column=0, sticky=tk.W, pady=7)
         min_box = ttk.Frame(frame)
-        min_box.grid(row=3, column=1, columnspan=2, sticky=tk.W, padx=(10, 0), pady=8)
+        min_box.grid(row=3, column=1, columnspan=2, sticky=tk.W, padx=(10, 0), pady=7)
         ttk.Entry(min_box, textvariable=self.min_exp_var, width=10).pack(side=tk.LEFT)
         ttk.Label(
             min_box,
-            text="  Session groups shorter than this (e.g. 1-frame test shots) are auto-skipped.",
+            text="  Session groups shorter than this are auto-skipped on scan.",
             font=("Segoe UI", 8),
         ).pack(side=tk.LEFT)
 
-        ttk.Label(frame, text="Appearance Theme:").grid(row=4, column=0, sticky=tk.W, pady=8)
+        ttk.Label(frame, text="Observatory Location:").grid(row=4, column=0, sticky=tk.W, pady=7)
+        loc_box = ttk.Frame(frame)
+        loc_box.grid(row=4, column=1, columnspan=2, sticky=tk.W, padx=(10, 0), pady=7)
+        ttk.Label(loc_box, text="Lat:").pack(side=tk.LEFT)
+        ttk.Entry(loc_box, textvariable=self.lat_var, width=9).pack(side=tk.LEFT, padx=(3, 8))
+        ttk.Label(loc_box, text="Lon:").pack(side=tk.LEFT)
+        ttk.Entry(loc_box, textvariable=self.lon_var, width=9).pack(side=tk.LEFT, padx=(3, 8))
+        ttk.Label(loc_box, text="Min Alt (°):").pack(side=tk.LEFT)
+        ttk.Entry(loc_box, textvariable=self.min_alt_var, width=6).pack(side=tk.LEFT, padx=(3, 8))
+        ttk.Button(loc_box, text="Detect Location...", command=self._detect_location).pack(side=tk.LEFT)
+
+        ttk.Label(frame, text="Appearance Theme:").grid(row=5, column=0, sticky=tk.W, pady=7)
         theme_combo = ttk.Combobox(
             frame,
             textvariable=self.theme_var,
@@ -403,13 +487,26 @@ class SettingsDialog(tk.Toplevel):
             state="readonly",
             width=18,
         )
-        theme_combo.grid(row=4, column=1, sticky=tk.W, padx=(10, 0), pady=8)
+        theme_combo.grid(row=5, column=1, sticky=tk.W, padx=(10, 0), pady=7)
 
         btn_frame = ttk.Frame(frame)
-        btn_frame.grid(row=5, column=0, columnspan=3, sticky=tk.E, pady=(18, 0))
+        btn_frame.grid(row=6, column=0, columnspan=3, sticky=tk.E, pady=(16, 0))
 
         ttk.Button(btn_frame, text="Save", command=self._save).pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(btn_frame, text="Cancel", command=self.destroy).pack(side=tk.LEFT)
+
+    def _detect_location(self):
+        try:
+            lat, lon, source = detect_system_coordinates()
+            self.lat_var.set(str(lat))
+            self.lon_var.set(str(lon))
+            messagebox.showinfo(
+                "Location Detected",
+                f"Coordinates acquired via {source}:\n\nLatitude: {lat}°\nLongitude: {lon}°",
+                parent=self,
+            )
+        except Exception as exc:
+            messagebox.showwarning("Location Unavailable", str(exc), parent=self)
 
     def _browse_fits_dir(self):
         current = self.default_fits_var.get().strip()
@@ -432,10 +529,17 @@ class SettingsDialog(tk.Toplevel):
 
         try:
             min_exp = float(self.min_exp_var.get().strip() or "0")
-            if min_exp < 0:
+            lat = float(self.lat_var.get().strip() or "0")
+            lon = float(self.lon_var.get().strip() or "0")
+            min_alt = float(self.min_alt_var.get().strip() or "25")
+            if min_exp < 0 or not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
                 raise ValueError
         except ValueError:
-            messagebox.showwarning("Invalid Value", "Min Total Exposure must be 0 or a positive number.", parent=self)
+            messagebox.showwarning(
+                "Invalid Value",
+                "Check numeric values: Min Exposure >= 0, Latitude [-90..90], Longitude [-180..180].",
+                parent=self,
+            )
             return
 
         keywords = parse_keywords_csv(self.exclude_kw_var.get())
@@ -444,6 +548,9 @@ class SettingsDialog(tk.Toplevel):
             "default_fits_dir": normalize_path(self.default_fits_var.get()),
             "exclude_keywords": keywords,
             "min_total_exposure_min": min_exp,
+            "obs_lat": lat,
+            "obs_lon": lon,
+            "min_altitude_deg": min_alt,
         })
         self.on_save_callback()
         self.destroy()

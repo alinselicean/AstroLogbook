@@ -1,0 +1,807 @@
+import csv
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import json
+import math
+from pathlib import Path
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+OPENNGC_RAW_URL = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/NGC.csv"
+OPENNGC_ADDENDUM_URL = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/addendum.csv"
+SIMBAD_TAP_ENDPOINTS = (
+    "https://simbad.cds.unistra.fr/simbad/sim-tap/sync",
+    "https://simbad.u-strasbg.fr/simbad/sim-tap/sync",
+)
+
+
+def _urlopen_with_ssl_fallback(req: urllib.request.Request, timeout: int = 25):
+    """Opens an HTTPS request using default SSL verification, falling back if Windows lacks the intermediate CA."""
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.URLError as err:
+        if isinstance(err.reason, ssl.SSLCertVerificationError):
+            unverified_ctx = ssl._create_unverified_context()
+            return urllib.request.urlopen(req, timeout=timeout, context=unverified_ctx)
+        raise
+
+
+@dataclass
+class RigOpticalProfile:
+    rig_id: int
+    rig_name: str
+    camera_name: str
+    optic_name: str
+    filter_name: str
+    band_type: str
+    is_mono: bool
+    effective_focal_mm: float
+    fov_w_arcmin: float
+    fov_h_arcmin: float
+    pixel_scale_arcsec: float
+
+
+@dataclass
+class TargetRecommendation:
+    rig: RigOpticalProfile
+    canonical_name: str
+    common_name: str
+    target_type: str
+    ra_deg: float
+    dec_deg: float
+    major_arcmin: float
+    minor_arcmin: float
+    preferred_band: str
+    portfolio_status: str | None
+    logged_hours: float
+    score: float
+    useful_hours: float
+    max_alt_deg: float
+    transit_utc_str: str
+    window_start_dt: datetime
+    window_end_dt: datetime
+    moon_sep_deg: float
+    fov_fill_pct: float
+    reason_summary: str
+    is_suggested: bool = False
+
+
+def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
+    """Calculates FOV (arcmin) and pixel scale (arcsec/px) from rig sensor & optic data."""
+    eff_focal = max(1.0, float(rig_row["focal_length_mm"]) * float(rig_row.get("reducer_factor", 1.0)))
+    w_px = int(rig_row["sensor_width_px"])
+    h_px = int(rig_row["sensor_height_px"])
+    px_um = float(rig_row["pixel_size_um"])
+
+    scale_arcsec = 206.2648 * px_um / eff_focal
+    fov_w_arcmin = (w_px * scale_arcsec) / 60.0
+    fov_h_arcmin = (h_px * scale_arcsec) / 60.0
+
+    return RigOpticalProfile(
+        rig_id=rig_row["id"],
+        rig_name=rig_row["name"],
+        camera_name=rig_row["camera_name"],
+        optic_name=rig_row["optic_name"],
+        filter_name=rig_row["filter_name"],
+        band_type=rig_row["band_type"],
+        is_mono=bool(rig_row["is_mono"]),
+        effective_focal_mm=round(eff_focal, 1),
+        fov_w_arcmin=round(fov_w_arcmin, 1),
+        fov_h_arcmin=round(fov_h_arcmin, 1),
+        pixel_scale_arcsec=round(scale_arcsec, 2),
+    )
+
+
+# =============================================================================
+# CATALOG LOADERS (LOCAL OpenNGC CSV & ONLINE SIMBAD / OpenNGC CLOUD)
+# =============================================================================
+def download_openngc_catalog(dest_csv_path: Path) -> int:
+    """Downloads the OpenNGC semicolon-delimited catalog and returns the number of parsed DSO entries."""
+    req = urllib.request.Request(OPENNGC_RAW_URL, headers={"User-Agent": "AstroLogbook/1.0"})
+    with _urlopen_with_ssl_fallback(req, timeout=25) as resp:
+        raw_bytes = resp.read()
+    dest_csv_path.parent.mkdir(parents=True, exist_ok=True)
+    dest_csv_path.write_bytes(raw_bytes)
+    entries = load_openngc_catalog(dest_csv_path)
+    return len(entries)
+
+
+def _parse_hms_to_deg(hms: str) -> float | None:
+    parts = hms.strip().split(":")
+    if len(parts) < 2:
+        return None
+    try:
+        h = float(parts[0])
+        m = float(parts[1])
+        s = float(parts[2]) if len(parts) >= 3 else 0.0
+        return round((abs(h) + m / 60.0 + s / 3600.0) * 15.0, 6)
+    except ValueError:
+        return None
+
+
+def _parse_dms_to_deg(dms: str) -> float | None:
+    txt = dms.strip()
+    if not txt:
+        return None
+    sign = -1.0 if txt.startswith("-") else 1.0
+    parts = txt.lstrip("+-").split(":")
+    if len(parts) < 2:
+        return None
+    try:
+        d = float(parts[0])
+        m = float(parts[1])
+        s = float(parts[2]) if len(parts) >= 3 else 0.0
+        return round(sign * (d + m / 60.0 + s / 3600.0), 6)
+    except ValueError:
+        return None
+
+
+def _map_openngc_type(code: str) -> tuple[str, str]:
+    c = code.strip().upper()
+    if c in ("G", "GPAIR", "GTRPL", "GGROUP"):
+        return "Galaxy", "Broadband"
+    if c in ("HII", "EMN", "NEB"):
+        return "Emission Nebula", "Narrowband"
+    if c == "PN":
+        return "Planetary Nebula", "Dual-Band"
+    if c == "SNR":
+        return "Supernova Remnant", "Dual-Band"
+    if c == "RFN":
+        return "Reflection Nebula", "Broadband"
+    if c in ("OCL", "GCL", "CL+N"):
+        return "Cluster", "Broadband"
+    return "Unknown", "Broadband"
+
+
+def _parse_openngc_csv_text(csv_text: str, min_size_arcmin: float = 2.0) -> list[dict]:
+    """Parses OpenNGC semicolon-delimited CSV text (NGC.csv or addendum.csv) into DSO entries."""
+    results: list[dict] = []
+    reader = csv.DictReader(csv_text.splitlines(), delimiter=";")
+    for row in reader:
+        name_raw = (row.get("Name") or "").strip()
+        if not name_raw:
+            continue
+
+        ra_deg = _parse_hms_to_deg(row.get("RA") or "")
+        dec_deg = _parse_dms_to_deg(row.get("Dec") or "")
+        if ra_deg is None or dec_deg is None:
+            continue
+
+        try:
+            maj = float(row["MajAx"]) if (row.get("MajAx") or "").strip() else 0.0
+            min_ax = float(row["MinAx"]) if (row.get("MinAx") or "").strip() else maj
+        except ValueError:
+            maj, min_ax = 0.0, 0.0
+
+        if maj < min_size_arcmin:
+            continue
+
+        messier = (row.get("M") or "").strip()
+        canonical = f"M {int(messier)}" if messier.isdigit() else name_raw
+        common = (row.get("Common names") or "").split(",")[0].strip()
+        if messier.isdigit() and not common:
+            common = name_raw
+
+        t_type, pref_band = _map_openngc_type(row.get("Type") or "")
+        if t_type == "Unknown":
+            continue
+
+        results.append({
+            "canonical_name": canonical,
+            "common_name": common,
+            "target_type": t_type,
+            "ra_deg": ra_deg,
+            "dec_deg": dec_deg,
+            "major_arcmin": round(maj, 1),
+            "minor_arcmin": round(max(1.0, min_ax), 1),
+            "preferred_band": pref_band,
+            "portfolio_status": None,
+            "logged_hours": 0.0,
+        })
+    return results
+
+
+def load_openngc_catalog(csv_path: Path, min_size_arcmin: float = 2.0) -> list[dict]:
+    """Parses a local OpenNGC CSV file into candidate DSO dictionaries."""
+    if not csv_path.exists():
+        return []
+    csv_text = csv_path.read_text(encoding="utf-8", errors="ignore")
+    return _parse_openngc_csv_text(csv_text, min_size_arcmin=min_size_arcmin)
+
+
+def _map_simbad_otype(otype: str) -> tuple[str, str]:
+    ot = otype.strip()
+    if ot in ("G", "GiG", "GiP", "BiC", "IG", "PaG", "Sy1", "Sy2", "LIN", "SBG", "H2G"):
+        return "Galaxy", "Broadband"
+    if ot in ("HII", "EmN", "Neb", "MoC", "Cld", "SFR"):
+        return "Emission Nebula", "Narrowband"
+    if ot == "PN":
+        return "Planetary Nebula", "Dual-Band"
+    if ot == "SNR":
+        return "Supernova Remnant", "Dual-Band"
+    if ot in ("RfN", "DNe"):
+        return "Reflection Nebula", "Broadband"
+    if ot in ("OpC", "GlC", "Cl*"):
+        return "Cluster", "Broadband"
+    return "Unknown", "Broadband"
+
+
+def fetch_online_simbad_catalog(min_size_arcmin: float = 2.0, max_rows: int = 4500) -> list[dict]:
+    """
+    Queries online astronomical catalogs:
+    1. Tries SIMBAD TAP (fast query without full-table sort).
+    2. Falls back automatically to live OpenNGC + Addendum (Sh2/LDN/LBN/Barnard) via HTTPS.
+    """
+    adql = (
+        f"SELECT TOP {int(max_rows)} main_id, otype, ra, dec, galdim_majaxis, galdim_minaxis "
+        f"FROM basic "
+        f"WHERE galdim_majaxis >= {float(min_size_arcmin)} "
+        f"AND otype IN ('G','GiG','GiP','HII','EmN','Neb','PN','SNR','RfN','OpC','GlC')"
+    )
+    query_qs = urllib.parse.urlencode({
+        "REQUEST": "doQuery",
+        "LANG": "ADQL",
+        "FORMAT": "json",
+        "QUERY": adql,
+    })
+
+    for base_url in SIMBAD_TAP_ENDPOINTS:
+        try:
+            req = urllib.request.Request(
+                f"{base_url}?{query_qs}",
+                headers={"User-Agent": "AstroLogbook/1.0", "Accept": "application/json"},
+            )
+            with _urlopen_with_ssl_fallback(req, timeout=8) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            rows = payload.get("data", [])
+            if rows:
+                results: list[dict] = []
+                for r in rows:
+                    if len(r) < 6 or r[0] is None or r[2] is None or r[3] is None or r[4] is None:
+                        continue
+                    clean_name = " ".join(str(r[0]).split())
+                    if clean_name.startswith("NAME "):
+                        clean_name = clean_name[5:].strip()
+                    t_type, pref_band = _map_simbad_otype(str(r[1] or ""))
+                    if t_type == "Unknown":
+                        continue
+                    maj_val = float(r[4])
+                    min_val = float(r[5]) if r[5] is not None else maj_val
+                    results.append({
+                        "canonical_name": clean_name,
+                        "common_name": "",
+                        "target_type": t_type,
+                        "ra_deg": round(float(r[2]), 6),
+                        "dec_deg": round(float(r[3]), 6),
+                        "major_arcmin": round(maj_val, 1),
+                        "minor_arcmin": round(max(1.0, min_val), 1),
+                        "preferred_band": pref_band,
+                        "portfolio_status": None,
+                        "logged_hours": 0.0,
+                    })
+                if results:
+                    return results
+        except Exception:
+            continue
+
+    combined: list[dict] = []
+    for url in (OPENNGC_RAW_URL, OPENNGC_ADDENDUM_URL):
+        req = urllib.request.Request(url, headers={"User-Agent": "AstroLogbook/1.0"})
+        with _urlopen_with_ssl_fallback(req, timeout=15) as resp:
+            txt = resp.read().decode("utf-8", errors="ignore")
+        combined.extend(_parse_openngc_csv_text(txt, min_size_arcmin=min_size_arcmin))
+
+    return combined
+
+
+# =============================================================================
+# SPHERICAL ASTRONOMY HELPERS (SUN, MOON, ALTITUDE, DARKNESS WINDOW)
+# =============================================================================
+def _julian_date(dt_utc: datetime) -> float:
+    y = dt_utc.year
+    m = dt_utc.month
+    d = dt_utc.day + (dt_utc.hour + (dt_utc.minute + dt_utc.second / 60.0) / 60.0) / 24.0
+    if m <= 2:
+        y -= 1
+        m += 12
+    a = y // 100
+    b = 2 - a + (a // 4)
+    return int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + d + b - 1524.5
+
+
+def _gmst_deg(jd: float) -> float:
+    t = (jd - 2451545.0) / 36525.0
+    gmst = (
+        280.46061837
+        + 360.98564736629 * (jd - 2451545.0)
+        + 0.000387933 * (t ** 2)
+        - (t ** 3) / 38710000.0
+    )
+    return gmst % 360.0
+
+
+def _alt_az_deg(ra_deg: float, dec_deg: float, lat_deg: float, lon_deg: float, jd: float) -> tuple[float, float]:
+    lst = (_gmst_deg(jd) + lon_deg) % 360.0
+    ha = math.radians((lst - ra_deg) % 360.0)
+    dec = math.radians(dec_deg)
+    lat = math.radians(lat_deg)
+
+    sin_alt = math.sin(dec) * math.sin(lat) + math.cos(dec) * math.cos(lat) * math.cos(ha)
+    sin_alt = max(-1.0, min(1.0, sin_alt))
+    alt = math.asin(sin_alt)
+
+    cos_az = (math.sin(dec) - math.sin(alt) * math.sin(lat)) / max(1e-9, math.cos(alt) * math.cos(lat))
+    cos_az = max(-1.0, min(1.0, cos_az))
+    az = math.acos(cos_az)
+    if math.sin(ha) > 0:
+        az = 2.0 * math.pi - az
+
+    return math.degrees(alt), math.degrees(az)
+
+
+def _sun_ra_dec_deg(jd: float) -> tuple[float, float]:
+    n = jd - 2451545.0
+    l = (280.460 + 0.9856474 * n) % 360.0
+    g = math.radians((357.528 + 0.9856003 * n) % 360.0)
+    lam = math.radians((l + 1.915 * math.sin(g) + 0.020 * math.sin(2.0 * g)) % 360.0)
+    eps = math.radians(23.439 - 0.0000004 * n)
+
+    ra = math.degrees(math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))) % 360.0
+    dec = math.degrees(math.asin(math.sin(eps) * math.sin(lam)))
+    return ra, dec
+
+
+def _moon_ra_dec_and_illum(jd: float) -> tuple[float, float, float]:
+    d = jd - 2451543.5
+    n = math.radians((125.1228 - 0.0529538083 * d) % 360.0)
+    i = math.radians(5.1454)
+    w = math.radians((318.0634 + 0.1643573223 * d) % 360.0)
+    a = 60.2666
+    e = 0.054900
+    m = math.radians((115.3654 + 13.0649929509 * d) % 360.0)
+
+    e_anom = m + e * math.sin(m) * (1.0 + e * math.cos(m))
+    xv = a * (math.cos(e_anom) - e)
+    yv = a * (math.sqrt(1.0 - e * e) * math.sin(e_anom))
+    v = math.atan2(yv, xv)
+    r = math.sqrt(xv * xv + yv * yv)
+
+    xh = r * (math.cos(n) * math.cos(v + w) - math.sin(n) * math.sin(v + w) * math.cos(i))
+    yh = r * (math.sin(n) * math.cos(v + w) + math.cos(n) * math.sin(v + w) * math.cos(i))
+    zh = r * (math.sin(v + w) * math.sin(i))
+
+    lon_ecl = math.atan2(yh, xh)
+    lat_ecl = math.atan2(zh, math.sqrt(xh * xh + yh * yh))
+
+    eps = math.radians(23.4393 - 3.563e-7 * d)
+    xe = math.cos(lon_ecl) * math.cos(lat_ecl)
+    ye = math.sin(lon_ecl) * math.cos(lat_ecl) * math.cos(eps) - math.sin(lat_ecl) * math.sin(eps)
+    ze = math.sin(lon_ecl) * math.cos(lat_ecl) * math.sin(eps) + math.sin(lat_ecl) * math.cos(eps)
+
+    ra = math.degrees(math.atan2(ye, xe)) % 360.0
+    dec = math.degrees(math.asin(max(-1.0, min(1.0, ze))))
+
+    sun_ra, sun_dec = _sun_ra_dec_deg(jd)
+    elong = _angular_separation_deg(ra, dec, sun_ra, sun_dec)
+    illum_pct = round(50.0 * (1.0 - math.cos(math.radians(elong))), 1)
+    return ra, dec, illum_pct
+
+
+def _angular_separation_deg(ra1: float, dec1: float, ra2: float, dec2: float) -> float:
+    r1, d1 = math.radians(ra1), math.radians(dec1)
+    r2, d2 = math.radians(ra2), math.radians(dec2)
+    cos_sep = math.sin(d1) * math.sin(d2) + math.cos(d1) * math.cos(d2) * math.cos(r1 - r2)
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos_sep))))
+
+
+def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> dict:
+    """Computes astronomical darkness (Sun < -18 deg) and Moon illumination for the given night."""
+    base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0, tzinfo=timezone.utc)
+    solar_midnight = base_dt + timedelta(hours=12.0 - lon_deg / 15.0)
+    start_dt = solar_midnight - timedelta(hours=6.5)
+
+    dark_timestamps: list[datetime] = []
+    for step in range(53):
+        dt = start_dt + timedelta(minutes=15 * step)
+        jd = _julian_date(dt)
+        s_ra, s_dec = _sun_ra_dec_deg(jd)
+        s_alt, _ = _alt_az_deg(s_ra, s_dec, lat_deg, lon_deg, jd)
+        if s_alt <= -18.0:
+            dark_timestamps.append(dt)
+
+    mid_jd = _julian_date(solar_midnight)
+    moon_ra, moon_dec, moon_illum = _moon_ra_dec_and_illum(mid_jd)
+
+    if dark_timestamps:
+        dark_start = dark_timestamps[0].strftime("%H:%M UTC")
+        dark_end = dark_timestamps[-1].strftime("%H:%M UTC")
+        dark_hours = round(len(dark_timestamps) * 0.25, 2)
+    else:
+        dark_start = "None"
+        dark_end = "None"
+        dark_hours = 0.0
+
+    return {
+        "dark_timestamps": dark_timestamps,
+        "dark_start_utc": dark_start,
+        "dark_end_utc": dark_end,
+        "dark_hours": dark_hours,
+        "moon_ra": moon_ra,
+        "moon_dec": moon_dec,
+        "moon_illum_pct": moon_illum,
+    }
+
+
+def _infer_target_size_and_band(target_type: str) -> tuple[float, float, str]:
+    t = target_type.lower()
+    if "galaxy" in t:
+        return 14.0, 7.0, "Broadband"
+    if "planetary" in t:
+        return 4.0, 4.0, "Dual-Band"
+    if "reflection" in t:
+        return 25.0, 18.0, "Broadband"
+    if "supernova" in t:
+        return 45.0, 20.0, "Dual-Band"
+    if "cluster" in t:
+        return 22.0, 22.0, "Broadband"
+    return 45.0, 30.0, "Narrowband"
+
+
+def build_candidate_pool(catalog_entries: list[dict], portfolio_rows: list[dict]) -> list[dict]:
+    """Combines external DSO catalog entries with portfolio targets (no priority bias)."""
+    pool: dict[str, dict] = {}
+
+    for item in catalog_entries:
+        pool[item["canonical_name"].strip().lower()] = dict(item)
+
+    for p in portfolio_rows:
+        key = p["canonical_name"].strip().lower()
+        status = p.get("status", "In Progress")
+        logged_h = float(p.get("total_hours", 0.0))
+
+        if key in pool:
+            pool[key]["portfolio_status"] = status
+            pool[key]["logged_hours"] = logged_h
+            if p.get("common_name"):
+                pool[key]["common_name"] = p["common_name"]
+            if p.get("ra_deg") is not None:
+                pool[key]["ra_deg"] = float(p["ra_deg"])
+            if p.get("dec_deg") is not None:
+                pool[key]["dec_deg"] = float(p["dec_deg"])
+        else:
+            if p.get("ra_deg") is None or p.get("dec_deg") is None:
+                continue
+            maj, min_ax, band = _infer_target_size_and_band(p.get("target_type", "Unknown"))
+            pool[key] = {
+                "canonical_name": p["canonical_name"].strip(),
+                "common_name": p.get("common_name", ""),
+                "target_type": p.get("target_type", "Unknown"),
+                "ra_deg": float(p["ra_deg"]),
+                "dec_deg": float(p["dec_deg"]),
+                "major_arcmin": maj,
+                "minor_arcmin": min_ax,
+                "preferred_band": band,
+                "portfolio_status": status,
+                "logged_hours": logged_h,
+            }
+
+    return list(pool.values())
+
+
+def score_candidate_for_rig(
+    rig: RigOpticalProfile,
+    c: dict,
+    useful_hours: float,
+    max_alt: float,
+    transit_str: str,
+    win_start: datetime,
+    win_end: datetime,
+    moon_sep: float,
+    moon_illum: float,
+    min_alt_deg: float,
+    is_suggested: bool = False,
+) -> TargetRecommendation:
+    """Computes a TargetRecommendation for a single (rig, target) pair."""
+    fov_diag = math.hypot(rig.fov_w_arcmin, rig.fov_h_arcmin)
+    fov_min_side = min(rig.fov_w_arcmin, rig.fov_h_arcmin)
+    rig_band = rig.band_type.lower()
+    reasons: list[str] = []
+
+    dur_score = min(28.0, useful_hours * 4.5)
+    alt_score = min(12.0, max(0.0, (max_alt - min_alt_deg) / 5.0))
+    score = dur_score + alt_score
+
+    obj_maj = max(0.5, float(c["major_arcmin"]))
+    fill_ratio = obj_maj / max(1.0, fov_min_side)
+    fill_pct = round(min(200.0, fill_ratio * 100.0), 0)
+
+    if 0.25 <= fill_ratio <= 1.15:
+        fov_score = 40.0
+        reasons.append(f"Ideal framing ({int(fill_pct)}% FOV)")
+    elif 0.12 <= fill_ratio < 0.25 or 1.15 < fill_ratio <= 1.65:
+        fov_score = 26.0
+        reasons.append(f"Good framing ({int(fill_pct)}% FOV)")
+    elif obj_maj < fov_diag * 0.06:
+        fov_score = 6.0
+        reasons.append("Small target for wide FOV")
+    else:
+        fov_score = 12.0
+        reasons.append("Mosaic / cropped framing")
+    score += fov_score
+
+    pref_band = c["preferred_band"].lower()
+    is_nb_rig = ("narrow" in rig_band) or ("dual" in rig_band)
+    is_nb_target = ("narrow" in pref_band) or ("dual" in pref_band)
+
+    if is_nb_rig and is_nb_target:
+        band_score = 20.0
+        reasons.append(f"{rig.filter_name} matches emission")
+    elif (not is_nb_rig) and (not is_nb_target):
+        if moon_illum > 60.0 and moon_sep < 65.0:
+            band_score = -15.0
+            reasons.append(f"Moon glare ({moon_illum:.0f}% @ {moon_sep:.0f}°)")
+        elif moon_illum > 75.0:
+            band_score = 2.0
+            reasons.append("Bright Moon for broadband")
+        else:
+            band_score = 18.0
+            reasons.append("Dark sky broadband")
+    elif is_nb_rig and (not is_nb_target):
+        band_score = 4.0
+    else:
+        band_score = 10.0
+    score += band_score
+
+    status = c.get("portfolio_status")
+    logged_h = float(c.get("logged_hours", 0.0))
+    if status:
+        reasons.append(f"Logbook: {status} ({logged_h:.1f}h)")
+
+    return TargetRecommendation(
+        rig=rig,
+        canonical_name=c["canonical_name"],
+        common_name=c["common_name"],
+        target_type=c["target_type"],
+        ra_deg=c["ra_deg"],
+        dec_deg=c["dec_deg"],
+        major_arcmin=c["major_arcmin"],
+        minor_arcmin=c["minor_arcmin"],
+        preferred_band=c["preferred_band"],
+        portfolio_status=status,
+        logged_hours=logged_h,
+        score=round(score, 1),
+        useful_hours=round(useful_hours, 2),
+        max_alt_deg=max_alt,
+        transit_utc_str=transit_str,
+        window_start_dt=win_start,
+        window_end_dt=win_end,
+        moon_sep_deg=moon_sep,
+        fov_fill_pct=fill_pct,
+        reason_summary=" • ".join(reasons),
+        is_suggested=is_suggested,
+    )
+
+
+def evaluate_all_visible_targets(
+    rigs: list[RigOpticalProfile],
+    candidates: list[dict],
+    night_info: dict,
+    lat_deg: float,
+    lon_deg: float,
+    min_alt_deg: float = 25.0,
+    top_n_per_rig: int = 5,
+) -> tuple[list[TargetRecommendation], dict[tuple[int, str], TargetRecommendation]]:
+    """
+    Evaluates ALL visible targets for the night across the active rigs:
+    - Marks Top N suggestions per rig with is_suggested = True.
+    - Returns (unified_catalog_list, lookup_by_rig_and_target_key) so any target can be reassigned in-place.
+    """
+    dark_ts: list[datetime] = night_info["dark_timestamps"]
+    if not dark_ts or not candidates or not rigs:
+        return [], {}
+
+    moon_ra = night_info["moon_ra"]
+    moon_dec = night_info["moon_dec"]
+    moon_illum = night_info["moon_illum_pct"]
+
+    vis_cache: list[tuple[dict, float, float, str, datetime, datetime, float]] = []
+    for c in candidates:
+        ra = c["ra_deg"]
+        dec = c["dec_deg"]
+        above_timestamps: list[datetime] = []
+        max_alt = -90.0
+        best_dt = dark_ts[0]
+
+        for dt in dark_ts:
+            jd = _julian_date(dt)
+            alt, _ = _alt_az_deg(ra, dec, lat_deg, lon_deg, jd)
+            if alt >= min_alt_deg:
+                above_timestamps.append(dt)
+            if alt > max_alt:
+                max_alt = alt
+                best_dt = dt
+
+        useful_hours = len(above_timestamps) * 0.25
+        if useful_hours < 1.0:
+            continue
+
+        win_start = above_timestamps[0]
+        win_end = above_timestamps[-1] + timedelta(minutes=15)
+        moon_sep = _angular_separation_deg(ra, dec, moon_ra, moon_dec)
+        vis_cache.append((
+            c,
+            useful_hours,
+            round(max_alt, 1),
+            best_dt.strftime("%H:%M UTC"),
+            win_start,
+            win_end,
+            round(moon_sep, 1),
+        ))
+
+    lookup_map: dict[tuple[int, str], TargetRecommendation] = {}
+    by_rig: dict[int, list[TargetRecommendation]] = {r.rig_id: [] for r in rigs}
+    best_per_target: dict[str, TargetRecommendation] = {}
+
+    for rig in rigs:
+        for c, useful_hours, max_alt, transit_str, win_start, win_end, moon_sep in vis_cache:
+            rec = score_candidate_for_rig(
+                rig=rig,
+                c=c,
+                useful_hours=useful_hours,
+                max_alt=max_alt,
+                transit_str=transit_str,
+                win_start=win_start,
+                win_end=win_end,
+                moon_sep=moon_sep,
+                moon_illum=moon_illum,
+                min_alt_deg=min_alt_deg,
+                is_suggested=False,
+            )
+            t_key = c["canonical_name"].lower()
+            lookup_map[(rig.rig_id, t_key)] = rec
+            by_rig[rig.rig_id].append(rec)
+
+            if t_key not in best_per_target or rec.score > best_per_target[t_key].score:
+                best_per_target[t_key] = rec
+
+    # Flag Top N suggestions per rig
+    suggested_keys: set[str] = set()
+    for rig in rigs:
+        by_rig[rig.rig_id].sort(key=lambda r: r.score, reverse=True)
+        for rec in by_rig[rig.rig_id][:top_n_per_rig]:
+            t_key = rec.canonical_name.lower()
+            suggested_keys.add(t_key)
+            rec.is_suggested = True
+            best_per_target[t_key].is_suggested = True
+
+    unified_list = list(best_per_target.values())
+    # Sort: Suggested Top items first (by score DESC), then all remaining visible catalog targets (by score DESC)
+    unified_list.sort(key=lambda r: (0 if r.is_suggested else 1, -r.score, r.canonical_name.lower()))
+    return unified_list, lookup_map
+
+
+# =============================================================================
+# EXPORTS: PORTABLE iCALENDAR (.ICS) & N.I.N.A. SEQUENCE (.JSON)
+# =============================================================================
+def _escape_ics_text(text: str) -> str:
+    return text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def export_recommendations_to_ics(
+    recommendations: list[TargetRecommendation],
+    dest_path: Path,
+    lat_deg: float,
+    lon_deg: float,
+):
+    """Exports the planned night recommendations into a standard iCalendar (.ics) file for Google/Apple Calendar."""
+    now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//AstroLogbook//Multi-Rig Target Planner//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+    ]
+
+    for rec in recommendations:
+        dt_start = rec.window_start_dt.strftime("%Y%m%dT%H%M%SZ")
+        dt_end = rec.window_end_dt.strftime("%Y%m%dT%H%M%SZ")
+        title = f"[{rec.rig.rig_name}] {rec.canonical_name}"
+        if rec.common_name:
+            title += f" ({rec.common_name})"
+
+        desc = (
+            f"Target: {rec.canonical_name} ({rec.target_type})\\n"
+            f"Coordinates (J2000): RA {rec.ra_deg:.4f} deg, DEC {rec.dec_deg:.4f} deg\\n"
+            f"Rig: {rec.rig.rig_name} ({rec.rig.optic_name} + {rec.rig.camera_name})\\n"
+            f"Filter: {rec.rig.filter_name} | FOV: {rec.rig.fov_w_arcmin:.1f}' x {rec.rig.fov_h_arcmin:.1f}' ({rec.rig.pixel_scale_arcsec}\"/px)\\n"
+            f"Visibility: {rec.useful_hours:.1f}h above horizon | Max Alt: {rec.max_alt_deg:.0f} deg at {rec.transit_utc_str}\\n"
+            f"Moon Separation: {rec.moon_sep_deg:.0f} deg | FOV Fill: {int(rec.fov_fill_pct)}%\\n"
+            f"Notes: {rec.reason_summary}"
+        )
+
+        lines.extend([
+            "BEGIN:VEVENT",
+            f"UID:{uuid.uuid4()}@astrologbook",
+            f"DTSTAMP:{now_stamp}",
+            f"DTSTART:{dt_start}",
+            f"DTEND:{dt_end}",
+            f"SUMMARY:{_escape_ics_text(title)}",
+            f"LOCATION:{lat_deg:.4f}, {lon_deg:.4f}",
+            f"DESCRIPTION:{desc}",
+            "END:VEVENT",
+        ])
+
+    lines.append("END:VCALENDAR")
+    dest_path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+
+
+def _deg_to_hms_parts(ra_deg: float) -> tuple[int, int, float]:
+    total_h = (ra_deg % 360.0) / 15.0
+    h = int(total_h)
+    rem_m = (total_h - h) * 60.0
+    m = int(rem_m)
+    s = round((rem_m - m) * 60.0, 2)
+    return h, m, s
+
+
+def _deg_to_dms_parts(dec_deg: float) -> tuple[int, int, float]:
+    sign = -1 if dec_deg < 0 else 1
+    abs_d = abs(dec_deg)
+    d = int(abs_d)
+    rem_m = (abs_d - d) * 60.0
+    m = int(rem_m)
+    s = round((rem_m - m) * 60.0, 2)
+    return sign * d, m, s
+
+
+def export_recommendations_to_nina_sequence(
+    recommendations: list[TargetRecommendation],
+    dest_path: Path,
+):
+    """
+    Exports the selected night plan targets into a N.I.N.A. Advanced Sequencer compatible JSON container
+    with exact J2000 RA/DEC coordinates and target names ready for exposure setup on the miniPC.
+    """
+    target_containers = []
+    for idx, rec in enumerate(recommendations, start=1):
+        ra_h, ra_m, ra_s = _deg_to_hms_parts(rec.ra_deg)
+        dec_d, dec_m, dec_s = _deg_to_dms_parts(rec.dec_deg)
+        target_name = f"{rec.canonical_name} ({rec.common_name})" if rec.common_name else rec.canonical_name
+
+        target_containers.append({
+            "$id": str(idx + 1),
+            "$type": "NINA.Sequencer.Container.DeepSkyObjectContainer, NINA.Sequencer",
+            "Name": f"[{rec.rig.rig_name}] {target_name}",
+            "Target": {
+                "TargetName": rec.canonical_name,
+                "Coordinates": {
+                    "RAHours": ra_h,
+                    "RAMinutes": ra_m,
+                    "RASeconds": ra_s,
+                    "DecDegrees": dec_d,
+                    "DecMinutes": dec_m,
+                    "DecSeconds": dec_s,
+                    "Epoch": 2,  # J2000
+                },
+                "PositionAngle": 0.0,
+            },
+            "Items": {
+                "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
+                "$values": [],
+            },
+        })
+
+    nina_payload = {
+        "$id": "1",
+        "$type": "NINA.Sequencer.Container.SequentialContainer, NINA.Sequencer",
+        "Name": f"AstroLogbook Night Plan ({datetime.now().strftime('%Y-%m-%d')})",
+        "Items": {
+            "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",
+            "$values": target_containers,
+        },
+    }
+    dest_path.write_text(json.dumps(nina_payload, indent=2), encoding="utf-8")

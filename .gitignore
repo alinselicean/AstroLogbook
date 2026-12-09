@@ -4,6 +4,7 @@
 *.db-wal
 *.db-shm
 config.json
+openngc.csv
 
 # Python bytecode & virtual environments
 __pycache__/
@@ -18,3 +19,8 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
+
+# PyInstaller build artifacts
+build/
+dist/
+*.spec

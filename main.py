@@ -1,12 +1,18 @@
 from pathlib import Path
+import sys
 import tkinter as tk
 from tkinter import ttk
 from config import ConfigManager, SettingsDialog, apply_ttk_theme
 from database import LogbookDatabase
+from planner_ui import SmartTargetPlannerFrame
 from portfolio_ui import PortfolioLogbookFrame
 from rig_manager_ui import RigManagerFrame
 
-APP_DIR = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    APP_DIR = Path(__file__).resolve().parent
+
 DB_PATH = APP_DIR / "astro_logbook.db"
 CONFIG_PATH = APP_DIR / "config.json"
 
@@ -15,7 +21,7 @@ class AstroLogbookApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Astro Session Logbook & Planner")
-        self.root.geometry("1220x700")
+        self.root.geometry("1260x730")
 
         self.config_manager = ConfigManager(CONFIG_PATH)
         self.palette = apply_ttk_theme(self.root, self.config_manager.data.get("theme", "System"))
@@ -25,7 +31,6 @@ class AstroLogbookApp:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_ui(self):
-        # Top header bar with Settings button on the right
         top_bar = ttk.Frame(self.root, padding=(8, 6, 8, 0))
         top_bar.pack(fill=tk.X)
 
@@ -37,11 +42,10 @@ class AstroLogbookApp:
 
         ttk.Button(top_bar, text="Settings...", command=self._open_settings).pack(side=tk.RIGHT)
 
-        # Main workspace tabs
         self.main_notebook = ttk.Notebook(self.root)
         self.main_notebook.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
 
-        # Tab 1: Session Logbook (Master-Detail Target Portfolio)
+        # Tab 1: Session Logbook
         self.logbook_frame = PortfolioLogbookFrame(self.main_notebook, self.db, self.config_manager)
         self.main_notebook.add(self.logbook_frame, text="Session Logbook")
 
@@ -49,10 +53,23 @@ class AstroLogbookApp:
         self.rig_manager = RigManagerFrame(self.main_notebook, self.db)
         self.main_notebook.add(self.rig_manager, text="Equipment & Rigs")
 
-        # Tab 3: Smart Multi-Rig Planner (Phase 4-5)
-        self.planner_tab = ttk.Frame(self.main_notebook, padding=20)
-        self.main_notebook.add(self.planner_tab, text="Target Planner (Phase 4-5)")
-        ttk.Label(self.planner_tab, text="Multi-Rig Target Planner coming in Phase 4-5.").pack(anchor=tk.W)
+        # Tab 3: Smart Multi-Rig Target Planner
+        self.planner_frame = SmartTargetPlannerFrame(
+            self.main_notebook,
+            self.db,
+            self.config_manager,
+            on_session_planned=self.logbook_frame.refresh_portfolio,
+        )
+        self.main_notebook.add(self.planner_frame, text="Target Planner")
+
+        self.main_notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+
+    def _on_tab_changed(self, _event=None):
+        selected_tab = self.main_notebook.select()
+        if selected_tab == str(self.planner_frame):
+            self.planner_frame.reload_rigs()
+        elif selected_tab == str(self.logbook_frame):
+            self.logbook_frame.refresh_portfolio()
 
     def _open_settings(self):
         def on_saved():

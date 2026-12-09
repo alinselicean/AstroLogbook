@@ -11,7 +11,7 @@ from database import LogbookDatabase
 from fits_scanner import DetectedSessionDraft, scan_folder_for_new_sessions
 from models import CALIB_FLAGS, Session, Target, format_calib_mask
 
-OBJECT_TYPES = sorted([
+OBJECT_TYPES = [
     "Cluster",
     "Comet",
     "Emission Nebula",
@@ -21,7 +21,64 @@ OBJECT_TYPES = sorted([
     "Planetary Nebula",
     "Reflection Nebula",
     "Sun",
-    "Supernova Remnant"]) + ["Unknown"]
+    "Supernova Remnant",
+    "Unknown",
+]
+
+PORTFOLIO_STATUSES = ("Planned", "In Progress", "Completed")
+
+
+class BulkStatusDialog(tk.Toplevel):
+    """Modal dialog asking which status to apply to one or more selected targets."""
+
+    def __init__(self, parent: tk.Misc, theme_name: str, count: int, on_selected):
+        super().__init__(parent)
+        self.count = count
+        self.on_selected = on_selected
+
+        self.title("Mark Selected Targets As...")
+        self.geometry("360x165")
+        self.resizable(False, False)
+        self.transient(parent)
+        self.grab_set()
+
+        palette = get_theme_palette(theme_name)
+        self.configure(bg=palette["bg"])
+        apply_windows_titlebar_theme(self, palette["mode"] == "Dark")
+
+        self.status_var = tk.StringVar(value="Completed")
+        self._build_ui()
+
+    def _build_ui(self):
+        frame = ttk.Frame(self, padding=16)
+        frame.pack(fill=tk.BOTH, expand=True)
+
+        ttk.Label(
+            frame,
+            text=f"Set status for {self.count} selected target(s) to:",
+            font=("Segoe UI", 9, "bold"),
+        ).pack(anchor=tk.W, pady=(0, 8))
+
+        combo = ttk.Combobox(
+            frame,
+            textvariable=self.status_var,
+            values=list(PORTFOLIO_STATUSES),
+            state="readonly",
+            width=26,
+        )
+        combo.pack(anchor=tk.W, pady=(0, 16))
+        combo.focus_set()
+
+        btns = ttk.Frame(frame)
+        btns.pack(anchor=tk.E)
+        ttk.Button(btns, text="Apply Status", command=self._apply).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT)
+
+    def _apply(self):
+        chosen = self.status_var.get().strip()
+        if chosen:
+            self.on_selected(chosen)
+        self.destroy()
 
 
 class TargetDialog(tk.Toplevel):
@@ -75,7 +132,7 @@ class TargetDialog(tk.Toplevel):
         ttk.Combobox(
             frame,
             textvariable=self.status_var,
-            values=["Planned", "In Progress", "Completed"],
+            values=list(PORTFOLIO_STATUSES),
             state="readonly",
             width=27,
         ).grid(row=3, column=1, sticky=tk.W, padx=(8, 0), pady=4)
@@ -300,7 +357,7 @@ class SplitTargetDialog(tk.Toplevel):
 
 
 class ManualSessionDialog(tk.Toplevel):
-    """Modal dialog for manually adding or editing an observation session."""
+    """Modal dialog for manually adding or editing an observation session (with per-session filter tracking)."""
 
     def __init__(
         self,
@@ -333,6 +390,11 @@ class ManualSessionDialog(tk.Toplevel):
 
         self.rigs = self.db.get_rigs_detailed()
         self.rig_map = {r["name"]: r["id"] for r in self.rigs}
+        self.rig_default_filter = {r["name"]: r["filter_name"] for r in self.rigs}
+
+        saved_filters = [f.name for f in self.db.get_filters()]
+        self.filter_choices = list(dict.fromkeys(["No Filter", *saved_filters]))
+
         self.targets = self.db.get_portfolio_summary()
         target_names = [t["canonical_name"] for t in self.targets]
 
@@ -343,10 +405,12 @@ class ManualSessionDialog(tk.Toplevel):
                     initial_rig = r["name"]
                     break
 
+        initial_filter = session_row["filter_name"] if (session_row and session_row.get("filter_name")) else ""
+
         self.target_var = tk.StringVar(value=default_target_name)
         self.date_var = tk.StringVar(value=session_row["session_date"] if session_row else "")
         self.rig_var = tk.StringVar(value=initial_rig)
-        self.filter_var = tk.StringVar(value=session_row["filter_name"] if session_row else "")
+        self.filter_var = tk.StringVar(value=initial_filter)
         self.frames_var = tk.StringVar(value=str(session_row["frame_count"]) if session_row else "30")
         self.exp_var = tk.StringVar(value=str(session_row["exposure_sec"]) if session_row else "300")
         self.rot_var = tk.StringVar(
@@ -377,16 +441,23 @@ class ManualSessionDialog(tk.Toplevel):
         ttk.Entry(frame, textvariable=self.date_var, width=18).grid(row=1, column=1, sticky=tk.W, padx=(8, 0), pady=4)
 
         ttk.Label(frame, text="Rig Setup:").grid(row=2, column=0, sticky=tk.W, pady=4)
-        ttk.Combobox(
+        rig_combo = ttk.Combobox(
             frame,
             textvariable=self.rig_var,
             values=["Unassigned Rig"] + list(self.rig_map.keys()),
             state="readonly",
             width=29,
-        ).grid(row=2, column=1, sticky=tk.W, padx=(8, 0), pady=4)
+        )
+        rig_combo.grid(row=2, column=1, sticky=tk.W, padx=(8, 0), pady=4)
+        rig_combo.bind("<<ComboboxSelected>>", self._on_rig_selected)
 
-        ttk.Label(frame, text="Filter Name:").grid(row=3, column=0, sticky=tk.W, pady=4)
-        ttk.Entry(frame, textvariable=self.filter_var, width=22).grid(row=3, column=1, sticky=tk.W, padx=(8, 0), pady=4)
+        ttk.Label(frame, text="Session Filter:").grid(row=3, column=0, sticky=tk.W, pady=4)
+        ttk.Combobox(
+            frame,
+            textvariable=self.filter_var,
+            values=self.filter_choices,
+            width=29,
+        ).grid(row=3, column=1, sticky=tk.W, padx=(8, 0), pady=4)
 
         ttk.Label(frame, text="Calibration Frames:").grid(row=4, column=0, sticky=tk.W, pady=4)
         calib_box = ttk.Frame(frame)
@@ -427,6 +498,14 @@ class ManualSessionDialog(tk.Toplevel):
         ttk.Button(btns, text="Save Session", command=self._save).pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT)
 
+    def _on_rig_selected(self, _event=None):
+        """Auto-fills filter from the selected rig when creating a new session (still editable per session)."""
+        if self.session_row is not None:
+            return
+        rig_name = self.rig_var.get()
+        if rig_name in self.rig_default_filter:
+            self.filter_var.set(self.rig_default_filter[rig_name])
+
     def _save(self):
         target_name = self.target_var.get().strip()
         session_date = self.date_var.get().strip()
@@ -451,7 +530,12 @@ class ManualSessionDialog(tk.Toplevel):
         default_status = "Planned" if source_type == "PLANNED" else "In Progress"
         target_obj = self.db.get_or_create_target(target_name, default_status=default_status)
 
-        rig_id = self.rig_map.get(self.rig_var.get())
+        rig_name = self.rig_var.get()
+        rig_id = self.rig_map.get(rig_name)
+        chosen_filter = self.filter_var.get().strip()
+        if not chosen_filter:
+            chosen_filter = self.rig_default_filter.get(rig_name, "No Filter")
+
         total_sec = round(frames * exp_sec, 2)
 
         session = Session(
@@ -459,7 +543,7 @@ class ManualSessionDialog(tk.Toplevel):
             target_id=target_obj.id,
             rig_id=rig_id,
             session_date=session_date,
-            filter_name=self.filter_var.get().strip() or "No Filter",
+            filter_name=chosen_filter,
             calib_mask=calib_mask,
             frame_count=frames,
             exposure_sec=exp_sec,
@@ -508,6 +592,7 @@ class ScanImportPreviewDialog(tk.Toplevel):
 
         self.rigs = self.db.get_rigs_detailed()
         self.rig_id_to_name = {r["id"]: r["name"] for r in self.rigs}
+        self.rig_id_to_filter = {r["id"]: r["filter_name"] for r in self.rigs}
         self.rig_name_to_id = {r["name"]: r["id"] for r in self.rigs}
 
         self.analysis: list[dict] = []
@@ -727,10 +812,14 @@ class ScanImportPreviewDialog(tk.Toplevel):
         if not sel:
             return
         new_rig_id = self.rig_name_to_id.get(self.assign_rig_var.get())
+        rig_filter = self.rig_id_to_filter.get(new_rig_id, "No Filter") if new_rig_id else "No Filter"
         for item_id in sel:
             idx = int(item_id)
             entry = self.analysis[idx]
             entry["rig_id"] = new_rig_id
+            cur_flt = (entry["draft"].filter_name or "").strip()
+            if (not cur_flt or cur_flt.lower() == "no filter") and rig_filter != "No Filter":
+                entry["draft"].filter_name = rig_filter
             self._recompute_entry_status(entry)
         self._populate_tree()
         self.tree.selection_set(sel)
@@ -849,7 +938,8 @@ class PortfolioLogbookFrame(ttk.Frame):
         self.btn_stop.pack(side=tk.LEFT, padx=(0, 12))
 
         ttk.Button(top_bar, text="+ New Target", command=self._add_target).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(top_bar, text="+ Add Manual Session", command=self._add_manual_session).pack(side=tk.LEFT, padx=(0, 12))
+        ttk.Button(top_bar, text="+ Add Manual Session", command=self._add_manual_session).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(top_bar, text="Refresh", command=self._manual_refresh).pack(side=tk.LEFT, padx=(0, 12))
 
         self.status_var = tk.StringVar(value="Ready.")
         ttk.Label(top_bar, textvariable=self.status_var).pack(side=tk.RIGHT)
@@ -876,7 +966,7 @@ class PortfolioLogbookFrame(ttk.Frame):
         status_combo = ttk.Combobox(
             filter_bar,
             textvariable=self.status_filter_var,
-            values=["All", "In Progress", "Planned", "Completed"],
+            values=["All", *PORTFOLIO_STATUSES],
             state="readonly",
             width=12,
         )
@@ -885,7 +975,7 @@ class PortfolioLogbookFrame(ttk.Frame):
 
         t_cols = ("name", "status", "hours", "filters", "last_date")
         sortable_portfolio_cols = {"name", "hours", "last_date"}
-        self.target_tree = ttk.Treeview(left_frame, columns=t_cols, show="headings", selectmode="browse")
+        self.target_tree = ttk.Treeview(left_frame, columns=t_cols, show="headings", selectmode="extended")
         t_headers = {
             "name": ("Target", 125),
             "status": ("Status", 85),
@@ -909,12 +999,13 @@ class PortfolioLogbookFrame(ttk.Frame):
         self.target_tree.bind("<<TreeviewSelect>>", self._on_target_select)
         self.target_tree.bind("<Double-1>", self._on_target_double_click)
         self.target_tree.bind(rclick_event, self._on_target_right_click)
+        self.target_tree.bind("<Control-a>", self._select_all_targets)
+        self.target_tree.bind("<Control-A>", self._select_all_targets)
 
         # RIGHT PANEL: SELECTED TARGET DETAILS & SESSIONS
         right_frame = ttk.LabelFrame(paned, text="Target Details & Acquisition Sessions", padding=8)
         paned.add(right_frame, weight=2)
 
-        # Target Header Summary Card
         header_card = ttk.Frame(right_frame)
         header_card.pack(fill=tk.X, pady=(0, 8))
 
@@ -934,7 +1025,6 @@ class PortfolioLogbookFrame(ttk.Frame):
         ttk.Button(target_btns, text="Split Selected...", command=self._split_selected_sessions).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(target_btns, text="Delete Session", command=self._delete_selected_session).pack(side=tk.LEFT)
 
-        # Sessions Table (non-sortable by user click; always ordered by Night Date DESC from DB)
         s_frame = ttk.Frame(right_frame)
         s_frame.pack(fill=tk.BOTH, expand=True)
 
@@ -984,6 +1074,12 @@ class PortfolioLogbookFrame(ttk.Frame):
             activeforeground=palette["select_fg"],
         )
 
+    def _select_all_targets(self, _event=None):
+        all_items = self.target_tree.get_children()
+        if all_items:
+            self.target_tree.selection_set(all_items)
+        return "break"
+
     def _on_target_double_click(self, event):
         if self.target_tree.identify_region(event.x, event.y) != "cell":
             return
@@ -995,18 +1091,36 @@ class PortfolioLogbookFrame(ttk.Frame):
 
     def _on_target_right_click(self, event):
         row_id = self.target_tree.identify_row(event.y)
-        if row_id:
+        if row_id and row_id not in self.target_tree.selection():
             self.target_tree.selection_set(row_id)
             self._load_target_details(int(row_id))
 
+        sel = self.target_tree.selection()
+        all_items = self.target_tree.get_children()
         menu = self._build_styled_context_menu()
-        if row_id:
-            menu.add_command(label="Edit Target...", command=self._edit_selected_target)
-            menu.add_command(label="Merge Into...", command=self._merge_selected_target)
-            menu.add_command(label="+ Add Session Here...", command=self._add_session_to_selected)
+
+        if all_items:
+            menu.add_command(label="Select All", command=self._select_all_targets)
+
+        if sel:
+            count_suffix = f" ({len(sel)})" if len(sel) > 1 else ""
+            menu.add_command(
+                label=f"Mark Selected As...{count_suffix}",
+                command=self._mark_selected_targets_as,
+            )
+            if len(sel) == 1:
+                menu.add_separator()
+                menu.add_command(label="Edit Target...", command=self._edit_selected_target)
+                menu.add_command(label="Merge Into...", command=self._merge_selected_target)
+                menu.add_command(label="+ Add Session Here...", command=self._add_session_to_selected)
             menu.add_separator()
-            menu.add_command(label="Delete Target", command=self._delete_selected_target)
+            menu.add_command(
+                label=f"Delete Target{count_suffix}",
+                command=self._delete_selected_target,
+            )
         else:
+            if all_items:
+                menu.add_separator()
             menu.add_command(label="+ New Target...", command=self._add_target)
 
         try:
@@ -1046,6 +1160,10 @@ class PortfolioLogbookFrame(ttk.Frame):
     # =========================================================================
     # REFRESH, SORTING & SELECTION LOGIC
     # =========================================================================
+    def _manual_refresh(self):
+        self.refresh_portfolio(self.selected_target_id)
+        self.status_var.set("Portfolio refreshed.")
+
     def _sort_portfolio_by(self, col: str):
         if self._portfolio_sort_col == col:
             self._portfolio_sort_reverse = not self._portfolio_sort_reverse
@@ -1056,6 +1174,16 @@ class PortfolioLogbookFrame(ttk.Frame):
 
     def refresh_portfolio(self, select_target_id: int | None = None):
         target_to_select = select_target_id if select_target_id is not None else self.selected_target_id
+
+        # If a specific target was just added/updated (e.g. from Target Planner) and is hidden by active filters,
+        # reset the filter so the target becomes immediately visible and selected.
+        if select_target_id is not None:
+            target_obj = self.db.get_target_by_id(select_target_id)
+            active_status = self.status_filter_var.get()
+            if target_obj and active_status != "All" and target_obj.status != active_status:
+                self.status_filter_var.set("All")
+            if self.search_var.get().strip():
+                self.search_var.set("")
 
         for item in self.target_tree.get_children():
             self.target_tree.delete(item)
@@ -1105,11 +1233,15 @@ class PortfolioLogbookFrame(ttk.Frame):
             for item in self.session_tree.get_children():
                 self.session_tree.delete(item)
 
+        self.update_idletasks()
+
     def _on_target_select(self, _event=None):
         sel = self.target_tree.selection()
         if not sel:
             return
-        self._load_target_details(int(sel[0]))
+        focus_id = self.target_tree.focus()
+        active_id = int(focus_id) if (focus_id and focus_id in sel) else int(sel[-1])
+        self._load_target_details(active_id)
 
     def _load_target_details(self, target_id: int):
         self.selected_target_id = target_id
@@ -1175,6 +1307,19 @@ class PortfolioLogbookFrame(ttk.Frame):
         if target:
             TargetDialog(self, self.db, self._current_theme(), target, self.refresh_portfolio)
 
+    def _mark_selected_targets_as(self):
+        sel = self.target_tree.selection()
+        if not sel:
+            return
+        target_ids = [int(item_id) for item_id in sel]
+
+        def on_status_chosen(new_status: str):
+            updated = self.db.update_targets_status(target_ids, new_status)
+            self.refresh_portfolio(self.selected_target_id)
+            self.status_var.set(f"Updated {updated} target(s) to '{new_status}'.")
+
+        BulkStatusDialog(self, self._current_theme(), len(target_ids), on_status_chosen)
+
     def _merge_selected_target(self):
         if self.selected_target_id is None:
             return
@@ -1183,17 +1328,22 @@ class PortfolioLogbookFrame(ttk.Frame):
             MergeTargetDialog(self, self.db, self._current_theme(), target, self.refresh_portfolio)
 
     def _delete_selected_target(self):
-        if self.selected_target_id is None:
+        sel = self.target_tree.selection()
+        if not sel:
             return
-        target = self.db.get_target_by_id(self.selected_target_id)
-        if not target:
-            return
-        if messagebox.askyesno(
-            "Delete Target",
-            f"Delete '{target.canonical_name}' and ALL its recorded sessions?",
-            parent=self,
-        ):
-            self.db.delete_target(self.selected_target_id)
+        target_ids = [int(item_id) for item_id in sel]
+
+        if len(target_ids) == 1:
+            target = self.db.get_target_by_id(target_ids[0])
+            if not target:
+                return
+            prompt = f"Delete '{target.canonical_name}' and ALL its recorded sessions?"
+        else:
+            prompt = f"Delete {len(target_ids)} selected targets and ALL their recorded sessions?"
+
+        if messagebox.askyesno("Delete Target(s)", prompt, parent=self):
+            for tid in target_ids:
+                self.db.delete_target(tid)
             self.selected_target_id = None
             self.refresh_portfolio()
 

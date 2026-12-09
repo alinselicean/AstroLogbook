@@ -246,6 +246,32 @@ class LogbookDatabase:
         rows = self.conn.execute(query).fetchall()
         return [dict(r) for r in rows]
 
+    def get_rigs_full_specs(self) -> list[dict]:
+        """Returns all rigs with full sensor and optical specifications for FOV and sampling calculations."""
+        query = """
+            SELECT
+                r.id, r.name, r.camera_id, r.optic_id, r.filter_id, r.notes,
+                c.name AS camera_name,
+                c.sensor_width_px,
+                c.sensor_height_px,
+                c.pixel_size_um,
+                c.is_mono,
+                o.name AS optic_name,
+                o.focal_length_mm,
+                o.aperture_mm,
+                o.reducer_factor,
+                ROUND(o.focal_length_mm * o.reducer_factor, 1) AS effective_focal_mm,
+                COALESCE(f.name, 'No Filter') AS filter_name,
+                COALESCE(f.band_type, 'Broadband') AS band_type
+            FROM rigs r
+            JOIN cameras c ON r.camera_id = c.id
+            JOIN optics o ON r.optic_id = o.id
+            LEFT JOIN filters f ON r.filter_id = f.id
+            ORDER BY r.name
+        """
+        rows = self.conn.execute(query).fetchall()
+        return [dict(r) for r in rows]
+
     def delete_rig(self, rig_id: int):
         self.conn.execute("DELETE FROM rigs WHERE id = ?", (rig_id,))
         self.conn.commit()
@@ -405,6 +431,18 @@ class LogbookDatabase:
         self.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
         self.conn.commit()
 
+    def update_targets_status(self, target_ids: list[int], new_status: str) -> int:
+        """Updates status for all specified target IDs. Returns number of updated rows."""
+        if not target_ids:
+            return 0
+        placeholders = ",".join("?" for _ in target_ids)
+        cur = self.conn.execute(
+            f"UPDATE targets SET status = ? WHERE id IN ({placeholders})",
+            [new_status, *target_ids],
+        )
+        self.conn.commit()
+        return cur.rowcount
+        
     def merge_targets(self, source_target_id: int, dest_target_id: int):
         """Moves all sessions from source_target_id to dest_target_id, backfills missing metadata, and deletes source."""
         if source_target_id == dest_target_id:

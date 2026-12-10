@@ -68,6 +68,7 @@ Session / Night Planner:
 <img width="1455" height="880" alt="image" src="https://github.com/user-attachments/assets/b56d0738-e011-44b4-a383-2ef31ea4da9e" />
 
 Framing preview:
+
 <img width="603" height="603" alt="image" src="https://github.com/user-attachments/assets/54dbc4c8-472e-41c2-b090-4e58fdac621c" />
 
 Night forecast:

@@ -206,8 +206,10 @@ def match_rig_id(camera_name: str, optic_name: str, rigs_detailed: list[dict]) -
 
     for rig in rigs_detailed:
         score = 0
-        r_cam = rig["camera_name"].strip().lower()
-        r_opt = rig["optic_name"].strip().lower()
+        #r_cam = rig["camera_name"].strip().lower()
+        #r_opt = rig["optic_name"].strip().lower()
+        r_cam = (rig.get("camera_name") or "").strip().lower()
+        r_opt = (rig.get("optic_name") or rig.get("name") or "").strip().lower()
 
         if cam_low and (cam_low in r_cam or r_cam in cam_low):
             score += 2

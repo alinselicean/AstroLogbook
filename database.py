@@ -3,28 +3,6 @@ import re
 import sqlite3
 from models import Session, Target
 
-FILTER_CHANNEL_COLORS = {
-    "L": "#e2e8f0",
-    "LUM": "#e2e8f0",
-    "LUMINANCE": "#e2e8f0",
-    "R": "#ef4444",
-    "RED": "#ef4444",
-    "G": "#22c55e",
-    "GREEN": "#22c55e",
-    "B": "#3b82f6",
-    "BLUE": "#3b82f6",
-    "HA": "#f43f5e",
-    "H-ALPHA": "#f43f5e",
-    "HALPHA": "#f43f5e",
-    "OIII": "#06b6d4",
-    "O3": "#06b6d4",
-    "SII": "#f97316",
-    "S2": "#f97316",
-    "L-ENHANCE": "#ec4899",
-    "L-EXTREME": "#e11d48",
-    "L-ULTIMATE": "#be123c",
-}
-
 WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "AE AURIGAE": ("AE Aurigae Star", "Star"),
     "AE-AURIGAE": ("AE Aurigae Star", "Star"),
@@ -82,9 +60,9 @@ WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "M13": ("Hercules Globular Cluster", "Globular Cluster"),
 }
 
-# Detect standard exoplanet designations (e.g. WASP-12 b, HD 189733 b, TOI-700 d, Kepler-186 f)
+# Matches standard exoplanet host designations (e.g. TOI-3905, TOI-3905b, WASP-12 b, HD 189733 b)
 EXOPLANET_RE = re.compile(
-    r"^(?:WASP|HAT-P|TOI|KEPLER|K2|TRES|XO|QATAR|COROT|KELT|MASCARA|NGTS|HATS|TRAPPIST|GJ|HD|HIP|HR|51\s+PEG)\s*[-_ ]?\d+[A-Z]?\s*[B-H]$",
+    r"^(?:(?:WASP|HAT-P|TOI|KEPLER|K2|TRES|XO|QATAR|COROT|KELT|MASCARA|NGTS|HATS|TRAPPIST)\s*[-_ ]?\d+[A-Z]?(?:\s*[B-H])?|(?:GJ|HD|HIP|HR|51\s+PEG)\s*[-_ ]?\d+[A-Z]?\s*[B-H])$",
     re.IGNORECASE,
 )
 
@@ -249,6 +227,26 @@ class LogbookDatabase:
             );
             """
         )
+
+        # Auto-migrate legacy scanned_files schema if columns are missing
+        sf_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(scanned_files)").fetchall()
+        }
+        if "file_size" not in sf_cols:
+            self.conn.execute("ALTER TABLE scanned_files ADD COLUMN file_size INTEGER")
+        if "mtime" not in sf_cols:
+            self.conn.execute("ALTER TABLE scanned_files ADD COLUMN mtime REAL")
+        if "session_id" not in sf_cols:
+            self.conn.execute("ALTER TABLE scanned_files ADD COLUMN session_id INTEGER")
+            
+        if "size_bytes" in sf_cols:
+            self.conn.execute("UPDATE scanned_files SET file_size = size_bytes WHERE file_size IS NULL")
+
+        # Purge orphaned scan entries (skipped files or files whose session was deleted)
+        self.conn.execute(
+            "DELETE FROM scanned_files WHERE session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions)"
+        )
         self.conn.commit()
         self._ensure_default_placeholders()
 
@@ -280,11 +278,27 @@ class LogbookDatabase:
         rows = self.conn.execute("SELECT file_path, file_size, mtime FROM scanned_files").fetchall()
         return {r["file_path"]: (r["file_size"], r["mtime"]) for r in rows}
 
-    def mark_files_scanned(self, entries: list[tuple[str, int, float, int | None]]):
-        self.conn.executemany(
-            "INSERT OR REPLACE INTO scanned_files (file_path, file_size, mtime, session_id) VALUES (?, ?, ?, ?)",
-            entries,
-        )
+    def mark_files_scanned(self, records: list[tuple[str, int, float, int]]):
+        cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(scanned_files)").fetchall()
+        }
+        if "size_bytes" in cols:
+            self.conn.executemany(
+                """
+                INSERT OR REPLACE INTO scanned_files (file_path, file_size, size_bytes, mtime, session_id)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                [(p, sz, sz, mt, sid) for (p, sz, mt, sid) in records],
+            )
+        else:
+            self.conn.executemany(
+                """
+                INSERT OR REPLACE INTO scanned_files (file_path, file_size, mtime, session_id)
+                VALUES (?, ?, ?, ?)
+                """,
+                records,
+            )
         self.conn.commit()
 
     # =========================================================================
@@ -337,7 +351,7 @@ class LogbookDatabase:
     # =========================================================================
     def enrich_targets_from_catalog(self, catalog_entries: list[dict]) -> int:
         """
-        Matches portfolio targets against OpenNGC/SIMBAD entries and well-known DSO aliases
+        Matches portfolio targets against OpenNGC/SIMBAD entries and well-known DSO/Exoplanet aliases
         to populate missing friendly common names, object types, and coordinates.
         """
         cat_lookup: dict[str, dict] = {}
@@ -387,11 +401,11 @@ class LogbookDatabase:
                 if new_dec is None and cat_match.get("dec_deg") is not None:
                     new_dec = cat_match["dec_deg"]
 
-            # 2.5. Infer Exoplanet type for standard host-star + planet-letter designations
+            # 3. Infer Exoplanet type for standard host-star / transit designations
             if (not new_type or new_type == "Unknown") and EXOPLANET_RE.match(canon.strip()):
                 new_type = "Exoplanet"
 
-            # 3. Infer Star type for HIP/HD/HR/named stars if still Unknown
+            # 4. Infer Star type for HIP/HD/HR/named stars if still Unknown
             if (not new_type or new_type == "Unknown") and re.match(r"^(HIP|HD|HR|SAO|TYC)\s*\d+", norm_key):
                 new_type = "Star"
 
@@ -439,7 +453,6 @@ class LogbookDatabase:
             )
 
         known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key) or WELL_KNOWN_FRIENDLY_TARGETS.get(clean.upper())
-
         if known:
             init_common, init_type = known[0], known[1]
         elif EXOPLANET_RE.match(clean):

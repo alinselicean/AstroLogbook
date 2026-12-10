@@ -5,8 +5,6 @@ import socket
 import ssl
 import sys
 import threading
-import tkinter as tk
-from tkinter import filedialog
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -101,6 +99,7 @@ class TargetUpdateReq(BaseModel):
     status: str = "In Progress"
     notes: str = ""
 
+
 class SessionUpdateReq(BaseModel):
     session_date: str
     rig_id: int | None = None
@@ -109,6 +108,7 @@ class SessionUpdateReq(BaseModel):
     frame_count: int
     exposure_sec: float
     notes: str = ""
+
 
 class OpticReq(BaseModel):
     name: str
@@ -285,12 +285,17 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
 def api_delete_target(target_id: int):
     db = get_db()
     try:
+        db.conn.execute(
+            "DELETE FROM scanned_files WHERE session_id IN (SELECT id FROM sessions WHERE target_id = ?)",
+            (target_id,),
+        )
         db.conn.execute("DELETE FROM sessions WHERE target_id = ?", (target_id,))
         db.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
         db.conn.commit()
         return {"status": "ok"}
     finally:
         db.close()
+
 
 @app.put("/api/sessions/{session_id}")
 def api_update_session(session_id: int, req: SessionUpdateReq):
@@ -320,11 +325,13 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
         return {"status": "ok"}
     finally:
         db.close()
-        
+
+
 @app.delete("/api/sessions/{session_id}")
 def api_delete_session(session_id: int):
     db = get_db()
     try:
+        db.conn.execute("DELETE FROM scanned_files WHERE session_id = ?", (session_id,))
         db.conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -518,14 +525,19 @@ def api_detect_location():
 
 @app.post("/api/scan/pick-and-run")
 def api_scan_fits():
-    root = tk.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    folder = filedialog.askdirectory(title="Select Root Folder Containing FITS Lights")
-    root.destroy()
+    if not webview.windows:
+        raise HTTPException(status_code=500, detail="Desktop window not initialized.")
 
-    if not folder:
+    dialog_type = (
+        webview.FileDialog.FOLDER
+        if hasattr(webview, "FileDialog")
+        else webview.FOLDER_DIALOG
+    )
+    selected = webview.windows[0].create_file_dialog(dialog_type)
+    if not selected:
         return {"status": "cancelled"}
+
+    folder = selected if isinstance(selected, str) else selected[0]
 
     db = get_db()
     try:
@@ -538,8 +550,6 @@ def api_scan_fits():
             exclude_keywords=config_mgr.get_exclude_keywords(),
             min_total_exposure_sec=config_mgr.get_min_total_exposure_min() * 60.0,
         )
-        if auto_skipped:
-            db.mark_files_scanned([(p, sz, mt, None) for (p, sz, mt) in auto_skipped])
 
         imported = 0
         for d in drafts:
@@ -548,7 +558,7 @@ def api_scan_fits():
                 t_obj.id, d.session_date, d.filter_name, d.exposure_sec, d.matched_rig_id
             )
             if existing and existing["frame_count"] == d.frame_count:
-                db.mark_files_scanned([(p, sz, mt, None) for (p, sz, mt) in d.files])
+                db.mark_files_scanned([(p, sz, mt, existing["id"]) for (p, sz, mt) in d.files])
                 continue
 
             sess = Session(

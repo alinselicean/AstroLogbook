@@ -71,4 +71,5 @@ Framing preview:
 <img width="1455" height="880" alt="image" src="https://github.com/user-attachments/assets/7a1210f2-0b20-4abd-ba42-abc2b7ae188b" />
 
 Night forecast:
+
 <img width="272" height="769" alt="image" src="https://github.com/user-attachments/assets/d955a575-e411-41a3-abd0-9bff19476468" />

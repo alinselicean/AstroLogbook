@@ -84,16 +84,40 @@ WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
 
 
 def get_filter_badge_color(filter_name: str) -> str:
+    """Returns a wavelength-accurate badge color for common astronomical filters."""
     key = (filter_name or "").strip().upper()
-    if key in FILTER_CHANNEL_COLORS:
-        return FILTER_CHANNEL_COLORS[key]
-    if "HA" in key:
-        return "#f43f5e"
-    if "OIII" in key or "O3" in key:
-        return "#06b6d4"
-    if "SII" in key or "S2" in key:
-        return "#f97316"
-    return "#38bdf8"
+    if not key or key == "NO FILTER":
+        return "#94a3b8"  # Slate gray for bare sensor / no filter
+
+    # Narrowband emission lines
+    if re.search(r"\b(HA|H-ALPHA|HALPHA)\b", key):
+        return "#f43f5e"  # 656nm Crimson Red
+    if re.search(r"\b(SII|S2|S)\b", key) or "SULFUR" in key:
+        return "#f97316"  # 672nm Deep Orange
+    if re.search(r"\b(OIII|O3|O)\b", key) or "OXYGEN" in key:
+        return "#06b6d4"  # 501nm Cyan-Teal
+
+    # Dual-Band filters (Ha + OIII -> distinct magenta/rose shades)
+    if "ULTIMATE" in key:
+        return "#be123c"  # Deep Ruby
+    if "EXTREME" in key or "ALP-T" in key:
+        return "#e11d48"  # Rose Red
+    if "ENHANCE" in key or "DUO" in key or "DUAL" in key:
+        return "#ec4899"  # Magenta
+
+    # Broadband LRGB & light-pollution filters
+    if re.search(r"\b(L|LUM|LUMINANCE)\b", key):
+        return "#e2e8f0"  # White-Silver
+    if re.search(r"\b(R|RED)\b", key):
+        return "#ef4444"  # Red
+    if re.search(r"\b(G|GREEN)\b", key):
+        return "#22c55e"  # Green
+    if re.search(r"\b(B|BLUE)\b", key):
+        return "#3b82f6"  # Blue
+    if "UV" in key or "IR" in key or "CLS" in key or "L-PRO" in key:
+        return "#38bdf8"  # Sky Blue
+
+    return "#a855f7"  # Purple fallback for custom specialty filters
 
 
 def get_target_type_acronym(target_type: str) -> str:
@@ -383,9 +407,13 @@ class LogbookDatabase:
         default_status: str = "In Progress",
     ) -> Target:
         clean = canonical_name.strip()
+        norm_key = _normalize_lookup_key(clean)
         row = self.conn.execute(
             "SELECT * FROM targets WHERE LOWER(canonical_name) = LOWER(?)", (clean,)
         ).fetchone()
+        if not row:
+            all_rows = self.conn.execute("SELECT * FROM targets").fetchall()
+            row = next((r for r in all_rows if _normalize_lookup_key(r["canonical_name"]) == norm_key), None)
         if row:
             return Target(
                 id=row["id"],
@@ -398,7 +426,6 @@ class LogbookDatabase:
                 notes=row["notes"],
             )
 
-        norm_key = _normalize_lookup_key(clean)
         known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key) or WELL_KNOWN_FRIENDLY_TARGETS.get(clean.upper())
         init_common = known[0] if known else ""
         init_type = known[1] if known else ("Star" if re.match(r"^(HIP|HD|HR|SAO)\s*\d+", norm_key) else "Unknown")

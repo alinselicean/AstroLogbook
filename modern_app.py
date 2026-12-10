@@ -101,6 +101,14 @@ class TargetUpdateReq(BaseModel):
     status: str = "In Progress"
     notes: str = ""
 
+class SessionUpdateReq(BaseModel):
+    session_date: str
+    rig_id: int | None = None
+    filter_name: str = ""
+    calib_mask: int = 0
+    frame_count: int
+    exposure_sec: float
+    notes: str = ""
 
 class OpticReq(BaseModel):
     name: str
@@ -193,7 +201,6 @@ def api_bootstrap():
         portfolio = db.get_portfolio_summary()
         rigs_raw = db.get_rigs_full_specs()
         profiles = [compute_rig_optical_profile(r).__dict__ for r in rigs_raw]
-        local_entries = load_openngc_catalog(CATALOG_PATH)
 
         optics = [dict(r) for r in db.conn.execute("SELECT * FROM optics ORDER BY name").fetchall()]
         cameras = [dict(r) for r in db.conn.execute("SELECT * FROM cameras ORDER BY name").fetchall()]
@@ -235,7 +242,7 @@ def api_enrich_targets():
         return {"status": "ok", "updated": updated}
     finally:
         db.close()
-        
+
 
 @app.get("/api/targets/{target_id}/sessions")
 def api_target_sessions(target_id: int):
@@ -285,7 +292,35 @@ def api_delete_target(target_id: int):
     finally:
         db.close()
 
-
+@app.put("/api/sessions/{session_id}")
+def api_update_session(session_id: int, req: SessionUpdateReq):
+    db = get_db()
+    try:
+        total_sec = round(max(0, req.frame_count) * max(0.0, req.exposure_sec), 2)
+        db.conn.execute(
+            """
+            UPDATE sessions
+            SET session_date = ?, rig_id = ?, filter_name = ?, calib_mask = ?,
+                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, notes = ?
+            WHERE id = ?
+            """,
+            (
+                req.session_date.strip(),
+                req.rig_id,
+                req.filter_name.strip() or "No Filter",
+                int(req.calib_mask),
+                int(req.frame_count),
+                float(req.exposure_sec),
+                total_sec,
+                req.notes.strip(),
+                session_id,
+            ),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+        
 @app.delete("/api/sessions/{session_id}")
 def api_delete_session(session_id: int):
     db = get_db()
@@ -312,6 +347,7 @@ def api_add_optic(req: OpticReq):
         return {"status": "ok"}
     finally:
         db.close()
+
 
 @app.put("/api/equipment/optics/{item_id}")
 def api_edit_optic(item_id: int, req: OpticReq):
@@ -367,6 +403,7 @@ def api_edit_rig(rig_id: int, req: RigReq):
         return {"status": "ok"}
     finally:
         db.close()
+
 
 @app.delete("/api/equipment/optics/{item_id}")
 def api_del_optic(item_id: int):
@@ -703,18 +740,17 @@ def api_save_plan_logbook(req: ExportPlanRequest):
 
             rig_row = rigs_map.get(item.rig_id)
             flt_name = item.filter_name.strip() or (rig_row["filter_name"] if rig_row else "No Filter")
-            frames = max(1, int((item.useful_hours * 3600) // 300))
 
             sess = Session(
                 target_id=t_obj.id,
                 rig_id=item.rig_id,
                 session_date=req.night_date,
                 filter_name=flt_name,
-                frame_count=frames,
-                exposure_sec=300.0,
-                total_integration_sec=round(frames * 300.0, 2),
+                frame_count=0,
+                exposure_sec=0.0,
+                total_integration_sec=0.0,
                 source_type="PLANNED",
-                notes=f"Planned via Modern UI ({item.reason_summary})",
+                notes=f"Planned ({item.useful_hours:.1f}h window: {item.window_start_iso} -> {item.window_end_iso}) | {item.reason_summary}",
             )
             db.save_session(sess)
             saved += 1

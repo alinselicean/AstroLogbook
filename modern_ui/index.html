@@ -1,0 +1,1864 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AstroLogbook — 1:1 Modern Cockpit</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-main: #070b14;
+      --bg-card: rgba(15, 23, 42, 0.78);
+      --border-glow: rgba(56, 189, 248, 0.22);
+      --accent: #38bdf8;
+      --text-main: #e2e8f0;
+    }
+    html.red-mode {
+      --bg-main: #090101;
+      --bg-card: rgba(28, 4, 4, 0.88);
+      --border-glow: rgba(239, 68, 68, 0.38);
+      --accent: #ef4444;
+      --text-main: #fca5a5;
+    }
+    body {
+      background-color: var(--bg-main);
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.09), transparent 38%),
+        radial-gradient(circle at 88% 82%, rgba(251, 146, 60, 0.06), transparent 38%);
+      color: var(--text-main);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    .glass-card {
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glow);
+    }
+    @keyframes spin-once {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-once {
+      animation: spin-once 0.65s ease-in-out;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden" onclick="hideContextMenu()">
+
+  <!-- CUSTOM CONTEXT MENU (RIGHT-CLICK) -->
+  <div id="ctx-menu" class="hidden fixed z-50 min-w-[215px] rounded-xl bg-slate-900/95 border border-sky-400/30 shadow-2xl py-1.5 text-xs backdrop-blur-md"></div>
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="glass-card border-x-0 border-t-0 px-5 py-2.5 flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400">
+        🔭
+      </div>
+      <div>
+        <h1 class="text-sm font-bold tracking-wide text-sky-300">Astro Session Logbook & Multi-Rig Planner</h1>
+        <p class="text-[11px] text-slate-400">1:1 Desktop Engine • OSC & Mono (SHO/LRGB) Framing Assistant</p>
+      </div>
+    </div>
+
+    <nav class="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+      <button id="tab-btn-logbook" onclick="switchTab('logbook')" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition">
+        Session Logbook
+      </button>
+      <button id="tab-btn-rigs" onclick="switchTab('rigs')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+        Equipment & Rigs
+      </button>
+      <button id="tab-btn-planner" onclick="switchTab('planner')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+        Target Planner
+      </button>
+    </nav>
+
+    <div class="flex items-center gap-2">
+      <button onclick="scanFits()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25 transition">
+        + Scan FITS Folder
+      </button>
+      <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-200 border border-slate-700 hover:bg-slate-700 transition">
+        Settings...
+      </button>
+      <button onclick="toggleRedMode()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 text-red-300 border border-red-400/30 hover:bg-red-500/25 transition">
+        Night Vision
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- PERSISTENT APP SHELL: GLOBAL LEFT SIDEBAR (FULL HEIGHT) + TAB CONTENT   -->
+  <!-- ======================================================================= -->
+  <div class="flex-1 flex gap-3.5 p-3.5 overflow-hidden">
+
+    <!-- GLOBAL LEFT SIDEBAR -->
+    <aside class="w-[245px] shrink-0 glass-card rounded-2xl p-4 flex flex-col justify-between overflow-y-auto">
+      <div class="flex flex-col items-center text-center pb-4 border-b border-slate-800/80">
+        <div class="w-full flex items-center justify-between mb-2.5 gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Lunar Ephemeris</span>
+          <div class="flex items-center gap-1.5">
+            <span id="sidebar-date-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700/80">Tonight</span>
+            <button id="btn-refresh-sidebar" onclick="refreshGlobalNightSidebar(true)"
+              title="Re-read system date & refresh Moon, Weather and Darkness"
+              class="w-6 h-6 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 active:scale-95 text-sky-300 border border-sky-400/35 flex items-center justify-center transition shadow-sm cursor-pointer">
+              <svg id="icon-refresh-sidebar" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="relative my-1">
+          <canvas id="moon-canvas" width="132" height="132" class="rounded-full shadow-2xl"></canvas>
+        </div>
+
+        <div id="moon-phase-title" class="font-bold text-slate-100 text-sm mt-2">New Moon (0%)</div>
+        <div id="moon-phase-sub" class="text-xs text-slate-400 mt-0.5">Age: 0.0d • Waxing</div>
+      </div>
+
+      <div class="py-4 border-b border-slate-800/80 flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Night Weather</span>
+          <span id="weather-coords-badge" class="text-[10px] font-mono text-slate-500">Site</span>
+        </div>
+
+        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-3 flex items-center gap-3">
+          <span id="weather-icon" class="text-3xl leading-none">✨</span>
+          <div class="min-w-0">
+            <div id="weather-title" class="font-bold text-slate-100 text-xs truncate">Loading...</div>
+            <div id="weather-cloud-txt" class="text-[11px] text-sky-300 mt-0.5">Cloud Cover: --%</div>
+          </div>
+        </div>
+
+        <div class="w-full bg-slate-900 rounded-full h-1.5 overflow-hidden border border-slate-800">
+          <div id="weather-cloud-bar" class="bg-sky-400 h-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-center mt-0.5">
+          <div class="bg-slate-950/50 border border-slate-800/80 rounded-lg py-1.5 px-2">
+            <div class="text-[10px] text-slate-400">Min Temp</div>
+            <div id="weather-temp" class="text-xs font-bold text-amber-300 mt-0.5">-- °C</div>
+          </div>
+          <div class="bg-slate-950/50 border border-slate-800/80 rounded-lg py-1.5 px-2">
+            <div class="text-[10px] text-slate-400">Max Wind</div>
+            <div id="weather-wind" class="text-xs font-bold text-emerald-300 mt-0.5">-- km/h</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-4 flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">Astronomical Dark</span>
+          <span class="text-base">🌌</span>
+        </div>
+
+        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-3 flex flex-col gap-2">
+          <div class="flex items-baseline justify-between">
+            <span class="text-[11px] text-slate-400">Total Window</span>
+            <span id="darkness-hours" class="text-base font-extrabold text-amber-300">0.0 h</span>
+          </div>
+
+          <div class="w-full h-2.5 rounded-full bg-gradient-to-r from-indigo-950 via-amber-400/80 to-indigo-950 border border-slate-700/80"></div>
+
+          <div class="flex items-center justify-between text-[11px] font-mono text-slate-200 pt-0.5">
+            <div>
+              <div class="text-[9px] text-slate-500 uppercase">Dusk End</div>
+              <span id="darkness-start">--:-- UTC</span>
+            </div>
+            <div class="text-right">
+              <div class="text-[9px] text-slate-500 uppercase">Dawn Start</div>
+              <span id="darkness-end">--:-- UTC</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE AREA -->
+    <div class="flex-1 flex flex-col overflow-hidden">
+
+      <!-- =================================================================== -->
+      <!-- TAB 1: SESSION LOGBOOK                                              -->
+      <!-- =================================================================== -->
+      <main id="view-logbook" class="flex-1 flex flex-col gap-3 overflow-hidden">
+        <section class="grid grid-cols-4 gap-3 shrink-0">
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Integration</div>
+              <div id="kpi-hours" class="text-lg font-bold text-sky-300">0.0 h</div>
+            </div>
+            <span class="text-sky-400/50 text-lg">⏱</span>
+          </div>
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Logged Sub-Frames</div>
+              <div id="kpi-frames" class="text-lg font-bold text-slate-100">0</div>
+            </div>
+            <span class="text-slate-400/50 text-lg">🎞</span>
+          </div>
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Portfolio Targets</div>
+              <div id="kpi-targets" class="text-lg font-bold text-amber-300">0</div>
+            </div>
+            <span class="text-amber-400/50 text-lg">✨</span>
+          </div>
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Configured Rigs</div>
+              <div id="kpi-rigs" class="text-lg font-bold text-purple-300">0</div>
+            </div>
+            <span class="text-purple-400/50 text-lg">⚙</span>
+          </div>
+        </section>
+
+        <div class="flex-1 grid grid-cols-12 gap-3.5 overflow-hidden">
+          <div class="col-span-5 glass-card rounded-2xl flex flex-col overflow-hidden">
+            <div class="p-3 border-b border-slate-800/80 flex items-center gap-2">
+              <input id="log-search" oninput="renderPortfolio()" type="text" placeholder="Search target (M 31, Trunk, Veil...)"
+                class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/70 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
+              <select id="log-status" onchange="renderPortfolio()"
+                class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
+                <option value="All">All Status</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Completed">Completed</option>
+                <option value="Planned">Planned</option>
+              </select>
+              <button onclick="enrichPortfolioNames()" title="Auto-fill friendly names & 3-letter object types from catalog"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 whitespace-nowrap">
+                ✨ Enrich
+              </button>
+            </div>
+            <div id="portfolio-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/50"></div>
+          </div>
+
+          <div class="col-span-7 glass-card rounded-2xl flex flex-col overflow-hidden">
+            <div class="p-3.5 border-b border-slate-800/80 flex flex-col gap-2.5">
+              <div class="flex items-center justify-between">
+                <div class="min-w-0 pr-2">
+                  <div class="flex items-center gap-2">
+                    <span id="detail-type-badge" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-400/30">DSO</span>
+                    <h2 id="detail-title" class="text-sm font-bold text-slate-100 truncate">Select a target</h2>
+                  </div>
+                  <p id="detail-sub" class="text-xs text-slate-400 mt-0.5">Right-click any target or session row for quick actions</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button id="btn-edit-target" onclick="openEditTargetModal()" title="Edit Target Details"
+                    class="hidden p-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 transition">
+                    <span id="icon-slot-edit-target"></span>
+                  </button>
+                  <button id="btn-del-target" onclick="deleteSelectedTarget()" title="Delete Target & All Sessions"
+                    class="hidden p-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 text-slate-300 hover:text-red-400 border border-slate-700 transition">
+                    <span id="icon-slot-del-target"></span>
+                  </button>
+                  <span id="detail-badge" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                    -
+                  </span>
+                </div>
+              </div>
+
+              <!-- MONO / MULTI-FILTER CHANNEL BREAKDOWN BAR & BADGES -->
+              <div id="filter-breakdown-panel" class="hidden bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex flex-col gap-2">
+                <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400">
+                  <span>Integration by Filter Channel</span>
+                  <span id="filter-channels-count">0 channels</span>
+                </div>
+                <div id="filter-stacked-bar" class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden flex gap-0.5"></div>
+                <div id="filter-badges-row" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-950/70 text-slate-400 sticky top-0">
+                  <tr>
+                    <th class="py-2 px-3">Night Date</th>
+                    <th class="py-2 px-3">Rig Setup</th>
+                    <th class="py-2 px-3">Filter</th>
+                    <th class="py-2 px-3 text-center">Calib</th>
+                    <th class="py-2 px-3 text-center">Frames</th>
+                    <th class="py-2 px-3 text-center">Exp</th>
+                    <th class="py-2 px-3 text-right">Integration</th>
+                    <th class="py-2 px-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody id="sessions-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- =================================================================== -->
+      <!-- TAB 2: EQUIPMENT & RIGS                                             -->
+      <!-- =================================================================== -->
+      <main id="view-rigs" class="hidden flex-1 flex-col gap-3.5 overflow-y-auto">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-sky-300">Configured Optical Rigs (Telescope + Camera + Filter)</h2>
+            <div class="flex items-center gap-2 text-xs">
+              <input id="new-rig-name" placeholder="Rig Name (e.g. RC8 ASI2600MM Ha)" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 w-48" />
+              <select id="new-rig-optic" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1"></select>
+              <select id="new-rig-cam" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1"></select>
+              <select id="new-rig-flt" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1"></select>
+              <button onclick="addRig()" class="px-3 py-1 rounded-lg bg-sky-500 text-slate-950 font-semibold hover:bg-sky-400">+ Add Rig</button>
+            </div>
+          </div>
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/60 text-slate-400">
+              <tr>
+                <th class="py-2 px-3">Rig Name</th>
+                <th class="py-2 px-3">Optic</th>
+                <th class="py-2 px-3">Camera</th>
+                <th class="py-2 px-3">Default Filter</th>
+                <th class="py-2 px-3 text-center">Eff. Focal</th>
+                <th class="py-2 px-3 text-center">Scale ("/px)</th>
+                <th class="py-2 px-3 text-center">Sensor FOV</th>
+                <th class="py-2 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rigs-tbody" class="divide-y divide-slate-800/40"></tbody>
+          </table>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3.5">
+          <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-300">Optics / Telescopes</h3>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <input id="opt-name" placeholder="Name (e.g. Evolux 62ED)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <input id="opt-fl" type="number" placeholder="Focal (mm)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <input id="opt-ap" type="number" placeholder="Aperture (mm)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <input id="opt-red" type="number" step="0.01" value="1.0" placeholder="Reducer (1.0)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <button onclick="addOptic()" class="bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded px-2 py-1 hover:bg-amber-500/30">+ Add Optic</button>
+            </div>
+            <div id="optics-list" class="divide-y divide-slate-800/50 text-xs mt-1"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Cameras (OSC / Mono)</h3>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <input id="cam-name" placeholder="Name (e.g. ASI2600MM Pro)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <input id="cam-w" type="number" placeholder="Width (px)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <input id="cam-h" type="number" placeholder="Height (px)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <input id="cam-px" type="number" step="0.01" placeholder="Pixel (um)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <label class="flex items-center gap-1.5 px-2 py-1 bg-slate-950/70 border border-slate-700/80 rounded cursor-pointer text-slate-200">
+                <input id="cam-mono" type="checkbox" class="accent-sky-400" />
+                <span>Mono (LRGB/SHO)</span>
+              </label>
+              <button onclick="addCamera()" class="col-span-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded px-2 py-1 hover:bg-emerald-500/30">+ Add Camera</button>
+            </div>
+            <div id="cameras-list" class="divide-y divide-slate-800/50 text-xs mt-1"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-purple-300">Filters</h3>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <input id="flt-name" placeholder="Name (e.g. Ha 3nm)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1" />
+              <select id="flt-band" class="bg-slate-950 border border-slate-700 rounded px-2 py-1">
+                <option value="Broadband">Broadband (UV/IR Cut / LRGB)</option>
+                <option value="Dual-Band">Dual-Band (Ha+OIII)</option>
+                <option value="Narrowband">Narrowband (Ha / OIII / SII)</option>
+              </select>
+              <button onclick="addFilter()" class="bg-purple-500/20 text-purple-300 border border-purple-400/30 rounded px-2 py-1 hover:bg-purple-500/30">+ Add Filter</button>
+            </div>
+            <div id="filters-list" class="divide-y divide-slate-800/50 text-xs mt-1"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: SMART TARGET PLANNER                                         -->
+      <!-- =================================================================== -->
+      <main id="view-planner" class="hidden flex-1 flex-col gap-3 overflow-hidden">
+        <div class="glass-card rounded-2xl px-4 py-2.5 flex flex-col gap-1.5 shrink-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-400">Night Date:</span>
+              <button onclick="shiftPlanDate(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">◄</button>
+              <input id="plan-date" type="date" onchange="runPlanner()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+              <button onclick="shiftPlanDate(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">►</button>
+
+              <span class="text-slate-400 ml-2">Lat:</span>
+              <input id="plan-lat" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+              <span class="text-slate-400">Lon:</span>
+              <input id="plan-lon" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+              <button onclick="detectLocation()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Detect Location...</button>
+
+              <span class="text-slate-400 ml-2">Min Alt (°):</span>
+              <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="text-slate-400">Highlight Top N / Rig:</span>
+              <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
+              <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition">
+                Load Targets & Suggestions
+              </button>
+            </div>
+          </div>
+
+          <div id="planner-rigs-strip" class="flex flex-wrap items-center gap-4 text-xs pt-1 border-t border-slate-800/60"></div>
+
+          <div class="flex items-center gap-2 text-xs pt-1 border-t border-slate-800/60">
+            <span class="text-slate-400">Catalog Source:</span>
+            <select id="plan-source" onchange="updateCatalogStatusText()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
+              <option value="local">Local CSV (OpenNGC) + Logbook</option>
+              <option value="online">Online (SIMBAD / Cloud) + Logbook</option>
+              <option value="logbook">Logbook Targets Only</option>
+            </select>
+            <button id="btn-dl-csv" onclick="downloadLocalCsv()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              Download Local CSV
+            </button>
+            <span id="catalog-status-label" class="text-[11px] text-slate-400"></span>
+          </div>
+        </div>
+
+        <div class="flex-1 grid grid-cols-12 gap-3.5 overflow-hidden">
+          <!-- Left Pane: Suggestions & Visible Pool -->
+          <div class="col-span-6 glass-card rounded-2xl flex flex-col overflow-hidden">
+            <div class="p-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
+              <input id="plan-filter" oninput="renderCandidates()" type="text" placeholder="Filter visible targets..."
+                class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
+              <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
+                <input id="plan-only-top" onchange="renderCandidates()" type="checkbox" class="accent-amber-400" />
+                <span>★ Top</span>
+              </label>
+              <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
+                <input id="plan-only-portfolio" onchange="renderCandidates()" type="checkbox" class="accent-emerald-400" />
+                <span>Portfolio</span>
+              </label>
+              <span id="left-visible-count" class="text-[11px] text-slate-400 whitespace-nowrap">0</span>
+              <button onclick="addAllTop()" class="px-2.5 py-1 rounded-lg text-xs bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 whitespace-nowrap">
+                Add All ★ →
+              </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                  <tr>
+                    <th class="py-1.5 px-2">Pick</th>
+                    <th class="py-1.5 px-2">Target (Friendly Name)</th>
+                    <th class="py-1.5 px-2">Source</th>
+                    <th class="py-1.5 px-1.5 text-center">Type</th>
+                    <th class="py-1.5 px-2">Best Rig</th>
+                    <th class="py-1.5 px-1.5 text-center">Vis</th>
+                    <th class="py-1.5 px-1.5 text-center">Alt</th>
+                    <th class="py-1.5 px-1.5 text-center">Moon</th>
+                    <th class="py-1.5 px-2 text-center">Score</th>
+                  </tr>
+                </thead>
+                <tbody id="candidates-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right Pane: Tonight's Plan + Enlarged Framing Assistant -->
+          <div class="col-span-6 glass-card rounded-2xl flex flex-col overflow-hidden">
+            <div class="p-2.5 border-b border-slate-800/80 flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-sky-300">Tonight's Acquisition Plan</span>
+              <div class="flex items-center gap-1.5">
+                <button onclick="clearPlan()" class="px-2 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300">Clear</button>
+                <button onclick="savePlanToLogbook()" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30">
+                  + Save to Logbook
+                </button>
+                <button onclick="exportNina()" class="px-2.5 py-1 rounded-lg text-xs bg-amber-500/20 text-amber-300 border border-amber-400/30 hover:bg-amber-500/30">
+                  N.I.N.A. (.json)
+                </button>
+                <button onclick="exportIcs()" class="px-2.5 py-1 rounded-lg text-xs bg-purple-500/20 text-purple-300 border border-purple-400/30 hover:bg-purple-500/30">
+                  Calendar (.ics)
+                </button>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                  <tr>
+                    <th class="py-1.5 px-2.5">#</th>
+                    <th class="py-1.5 px-2">Target</th>
+                    <th class="py-1.5 px-2">Assigned Rig</th>
+                    <th class="py-1.5 px-2">Filter Wheel</th>
+                    <th class="py-1.5 px-2 text-center">Window</th>
+                    <th class="py-1.5 px-2 text-center">FOV %</th>
+                    <th class="py-1.5 px-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="plan-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+
+            <!-- ENLARGED FRAMING ASSISTANT -->
+            <div class="p-3 border-t border-slate-800/80 bg-slate-950/80 flex gap-3.5 items-center">
+              <div class="relative w-[320px] h-[220px] rounded-xl overflow-hidden border border-sky-500/35 bg-[#03060c] shrink-0 shadow-lg">
+                <canvas id="fov-canvas" width="320" height="220" class="w-full h-full"></canvas>
+                <div id="sky-survey-badge" class="absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded bg-slate-950/85 text-sky-300 border border-sky-500/25">
+                  DSS2 Optical Sky
+                </div>
+              </div>
+
+              <div class="flex-1 flex flex-col justify-between h-[220px] text-xs min-w-0">
+                <div>
+                  <div id="fov-title" class="font-bold text-sm text-slate-100 truncate">Select a target to frame</div>
+                  <div id="fov-coords" class="font-mono text-[11px] text-sky-300 mt-0.5"></div>
+                  <div id="fov-details" class="text-slate-400 text-[11px] mt-1.5 leading-relaxed">
+                    Hover or click any target to load real DSS2 sky survey imagery and sensor framing.
+                  </div>
+                </div>
+
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-300">Camera Rotation</span>
+                    <span class="text-amber-300 font-mono">Rot: <b id="rot-angle-lbl">0°</b></span>
+                  </div>
+                  <input id="slider-rotation" type="range" min="0" max="359" value="0" oninput="onRotationChange(this.value)"
+                    class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODALS (EDIT TARGET, EDIT EQUIPMENT & SETTINGS)                         -->
+  <!-- ======================================================================= -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center">
+    <div id="modal-edit-target" class="hidden glass-card rounded-2xl p-5 w-[420px] flex flex-col gap-3 text-xs">
+      <h3 class="text-sm font-bold text-sky-300">Edit Portfolio Target</h3>
+      <input id="edit-t-name" placeholder="Canonical Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
+      <input id="edit-t-common" placeholder="Friendly / Common Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
+      <div class="grid grid-cols-2 gap-2">
+        <select id="edit-t-type" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">
+          <option value="Emission Nebula">Emission Nebula (Nbl)</option>
+          <option value="Reflection Nebula">Reflection Nebula (Nbl)</option>
+          <option value="Planetary Nebula">Planetary Nebula (PlN)</option>
+          <option value="Supernova Remnant">Supernova Remnant (SNR)</option>
+          <option value="Galaxy">Galaxy (Glx)</option>
+          <option value="Open Cluster">Open Cluster (OCl)</option>
+          <option value="Globular Cluster">Globular Cluster (GCl)</option>
+          <option value="Star">Star (Str)</option>
+          <option value="Comet">Comet (Cmt)</option>
+          <option value="Solar System">Solar System (Sol)</option>
+          <option value="Unknown">Unknown (DSO)</option>
+        </select>
+        <select id="edit-t-status" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">
+          <option value="In Progress">In Progress</option>
+          <option value="Completed">Completed</option>
+          <option value="Planned">Planned</option>
+        </select>
+      </div>
+      <textarea id="edit-t-notes" rows="3" placeholder="Notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
+      <div class="flex justify-end gap-2 mt-1">
+        <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
+        <button onclick="saveTargetEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Changes</button>
+      </div>
+    </div>
+
+    <div id="modal-edit-equip" class="hidden glass-card rounded-2xl p-5 w-[420px] flex flex-col gap-3 text-xs">
+      <h3 id="edit-eq-title" class="text-sm font-bold text-sky-300">Edit Equipment</h3>
+      <div id="edit-eq-fields" class="flex flex-col gap-2.5"></div>
+      <div class="flex justify-end gap-2 mt-2">
+        <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
+        <button onclick="saveEquipEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Changes</button>
+      </div>
+    </div>
+
+    <div id="modal-settings" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
+      <h3 class="text-sm font-bold text-sky-300">Application & Observatory Settings</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">Default Latitude (°)</span>
+          <input id="set-lat" type="number" step="0.0001" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">Default Longitude (°)</span>
+          <input id="set-lon" type="number" step="0.0001" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">Min Altitude (°)</span>
+          <input id="set-alt" type="number" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">Min Session Integration (min)</span>
+          <input id="set-min-exp" type="number" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+        </label>
+      </div>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-400">Exclude Folder Keywords (comma-separated)</span>
+        <input id="set-excl" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+      </label>
+      <div class="flex justify-end gap-2 mt-2">
+        <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
+        <button onclick="saveSettingsModal()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let STATE = {
+      config: {},
+      stats: {},
+      portfolio: [],
+      selectedTargetId: null,
+      rigs: [],
+      activeRigIds: new Set(),
+      equipment: { optics: [], cameras: [], filters: [] },
+      candidates: [],
+      lookup: {},
+      plan: [],
+      currentFovRec: null,
+      cameraRotationDeg: 0,
+      skyImageCache: {}
+    };
+
+    let EDIT_EQUIP_CTX = { kind: null, id: null };
+
+    // =========================================================================
+    // STANDARD VECTOR ICONS (PENCIL EDIT, TRASH DELETE, MONO B&W, OSC RGB)
+    // =========================================================================
+    const ICON_PENCIL = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
+    const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>`;
+
+    function sensorBadgeHtml(isMono) {
+      if (Boolean(isMono)) {
+        // Diagonal split black & white square icon for Monochrome sensors
+        return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200 align-middle" title="Monochrome Sensor"><svg width="12" height="12" viewBox="0 0 12 12" style="display:inline-block;flex-shrink:0;border-radius:2px;border:1px solid #64748b;"><polygon points="0,0 12,0 0,12" fill="#f8fafc"/><polygon points="12,0 12,12 0,12" fill="#0f172a"/></svg></span>`;
+      }
+      // 3-sector 120-degree RGB roundel icon for One-Shot Color (OSC) sensors
+      return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200 align-middle" title="One-Shot Color (OSC RGB) Sensor"><svg width="13" height="13" viewBox="0 0 24 24" style="display:inline-block;flex-shrink:0;"><path d="M12,12 L12,1 A11,11 0 0,1 21.53,17.5 Z" fill="#ef4444"/><path d="M12,12 L21.53,17.5 A11,11 0 0,1 2.47,17.5 Z" fill="#22c55e"/><path d="M12,12 L2.47,17.5 A11,11 0 0,1 12,1 Z" fill="#3b82f6"/><line x1="12" y1="12" x2="12" y2="1" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="21.53" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="2.47" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><circle cx="12" cy="12" r="11" fill="none" stroke="#94a3b8" stroke-width="1.2"/></svg></span>`;
+    }
+
+    function typeBadgeHtml(acronym, fullType) {
+      const code = acronym || 'DSO';
+      const title = fullType || 'Deep-Sky Object';
+      return `<span class="inline-block px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-400/30" title="${title}">${code}</span>`;
+    }
+
+    function getLocalTodayIso() {
+      const now = new Date();
+      const offsetMs = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+    }
+
+    async function init() {
+      document.getElementById('icon-slot-edit-target').innerHTML = ICON_PENCIL;
+      document.getElementById('icon-slot-del-target').innerHTML = ICON_TRASH;
+
+      if (!document.getElementById('plan-date').value) {
+        document.getElementById('plan-date').value = getLocalTodayIso();
+      }
+      const res = await fetch('/api/bootstrap');
+      const data = await res.json();
+      STATE.config = data.config;
+      STATE.stats = data.stats;
+      STATE.portfolio = data.portfolio;
+      STATE.rigs = data.rigs;
+      STATE.equipment = data.equipment;
+
+      if (STATE.activeRigIds.size === 0) {
+        STATE.rigs.forEach(r => STATE.activeRigIds.add(r.rig_id));
+      }
+
+      document.getElementById('kpi-hours').textContent = `${data.stats.total_hours.toFixed(1)} h`;
+      document.getElementById('kpi-frames').textContent = data.stats.total_frames.toLocaleString();
+      document.getElementById('kpi-targets').textContent = data.stats.targets_count;
+      document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
+
+      document.getElementById('plan-lat').value = data.config.obs_lat ?? 46.57;
+      document.getElementById('plan-lon').value = data.config.obs_lon ?? 23.79;
+      document.getElementById('plan-min-alt').value = data.config.min_altitude_deg ?? 25;
+
+      drawMoonGraphic(0, true);
+      updateCatalogStatusText();
+      renderPortfolio();
+      renderEquipmentTab();
+      renderPlannerRigsStrip();
+
+      if (STATE.portfolio.length > 0) {
+        const toSel = STATE.selectedTargetId || STATE.portfolio[0].id;
+        selectTarget(toSel);
+      }
+
+      refreshGlobalNightSidebar(false);
+    }
+
+    async function refreshGlobalNightSidebar(resetToSystemToday = false) {
+      const iconEl = document.getElementById('icon-refresh-sidebar');
+      if (iconEl) {
+        iconEl.classList.remove('animate-spin-once');
+        void iconEl.offsetWidth;
+        iconEl.classList.add('animate-spin-once');
+      }
+
+      const planDateEl = document.getElementById('plan-date');
+      if (resetToSystemToday || !planDateEl.value) {
+        planDateEl.value = getLocalTodayIso();
+      }
+
+      const dateStr = planDateEl.value;
+      const lat = parseFloat(document.getElementById('plan-lat').value || '46.57');
+      const lon = parseFloat(document.getElementById('plan-lon').value || '23.79');
+
+      document.getElementById('sidebar-date-badge').textContent = dateStr;
+      document.getElementById('weather-coords-badge').textContent = `${lat.toFixed(1)}°, ${lon.toFixed(1)}°`;
+      document.getElementById('weather-title').textContent = 'Refreshing...';
+
+      try {
+        const res = await fetch('/api/planner/evaluate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            night_date: dateStr,
+            lat,
+            lon,
+            min_alt: parseFloat(document.getElementById('plan-min-alt').value || '25'),
+            top_n: parseInt(document.getElementById('plan-top-n').value || '5'),
+            source: 'logbook',
+            rig_ids: STATE.rigs.map(r => r.rig_id)
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          applyNightConditionsToSidebar(data);
+        }
+      } catch (_) {}
+    }
+
+    function applyNightConditionsToSidebar(data) {
+      const m = data.moon;
+      if (m) {
+        drawMoonGraphic(m.illum_pct, m.is_waxing);
+        document.getElementById('moon-phase-title').textContent = `${m.phase_name} (${m.illum_pct.toFixed(0)}%)`;
+        document.getElementById('moon-phase-sub').textContent = `Age: ${m.age_days}d • ${m.is_waxing ? 'Waxing' : 'Waning'}`;
+      }
+
+      const w = data.weather;
+      if (w && w.available) {
+        document.getElementById('weather-icon').textContent = w.cloud_pct <= 20 ? '✨' : (w.cloud_pct <= 50 ? '⛅' : '☁️');
+        document.getElementById('weather-title').textContent = w.sky_label;
+        document.getElementById('weather-cloud-txt').textContent = `Cloud Cover: ${w.cloud_pct}%`;
+        document.getElementById('weather-cloud-bar').style.width = `${w.cloud_pct}%`;
+        document.getElementById('weather-temp').textContent = `${w.min_temp_c} °C`;
+        document.getElementById('weather-wind').textContent = `${w.max_wind_kmh} km/h`;
+      } else if (w) {
+        document.getElementById('weather-icon').textContent = '🛰️';
+        document.getElementById('weather-title').textContent = w.summary || 'Offline';
+        document.getElementById('weather-cloud-txt').textContent = 'Cloud Cover: N/A';
+        document.getElementById('weather-cloud-bar').style.width = '0%';
+        document.getElementById('weather-temp').textContent = '-- °C';
+        document.getElementById('weather-wind').textContent = '-- km/h';
+      }
+
+      const ns = data.night_summary;
+      if (ns) {
+        document.getElementById('darkness-hours').textContent = `${ns.dark_hours.toFixed(1)} h`;
+        document.getElementById('darkness-start').textContent = ns.dark_start_utc;
+        document.getElementById('darkness-end').textContent = ns.dark_end_utc;
+      }
+    }
+
+    function switchTab(tab) {
+      ['logbook', 'rigs', 'planner'].forEach(t => {
+        const el = document.getElementById(`view-${t}`);
+        el.classList.toggle('hidden', t !== tab);
+        if (t === 'planner') el.classList.toggle('flex', t === tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.className = t === tab
+          ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
+          : 'px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      });
+    }
+
+    function toggleRedMode() {
+      document.documentElement.classList.toggle('red-mode');
+    }
+
+    // =========================================================================
+    // GRAPHIC MOON PHASE RENDERER
+    // =========================================================================
+    function drawMoonGraphic(illumPct, isWaxing) {
+      const canvas = document.getElementById('moon-canvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      const cx = w / 2, cy = h / 2, r = (w / 2) - 6;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const glow = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r + 6);
+      glow.addColorStop(0, 'rgba(254, 243, 199, 0.16)');
+      glow.addColorStop(1, 'rgba(254, 243, 199, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const f = Math.max(0, Math.min(1, illumPct / 100));
+      if (f <= 0.01) return;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+      ctx.clip();
+
+      const surfGrad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, 4, cx, cy, r);
+      surfGrad.addColorStop(0, '#fffbeb');
+      surfGrad.addColorStop(0.7, '#fde68a');
+      surfGrad.addColorStop(1, '#d97706');
+
+      ctx.fillStyle = surfGrad;
+      ctx.beginPath();
+      if (isWaxing) {
+        ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+      } else {
+        ctx.arc(cx, cy, r, Math.PI / 2, -Math.PI / 2, false);
+      }
+      ctx.fill();
+
+      const rx = r * Math.abs(1 - 2 * f);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, r, 0, 0, Math.PI * 2);
+      ctx.fillStyle = f >= 0.5 ? surfGrad : '#111827';
+      ctx.fill();
+
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = 'rgba(120, 113, 108, 0.18)';
+      [
+        [-16, -14, 16, 11],
+        [10, -18, 14, 12],
+        [-6, 12, 19, 10],
+        [18, 8, 11, 14]
+      ].forEach(([dx, dy, mw, mh]) => {
+        ctx.beginPath();
+        ctx.ellipse(cx + dx, cy + dy, mw, mh, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // CUSTOM CONTEXT MENU ENGINE
+    // =========================================================================
+    function showContextMenu(e, items) {
+      e.preventDefault();
+      e.stopPropagation();
+      const menu = document.getElementById('ctx-menu');
+      menu.innerHTML = '';
+      items.forEach(item => {
+        if (item.separator) {
+          const hr = document.createElement('div');
+          hr.className = 'my-1 border-t border-slate-700/70';
+          menu.appendChild(hr);
+          return;
+        }
+        const btn = document.createElement('button');
+        btn.className = `w-full text-left px-3.5 py-1.5 hover:bg-sky-500/20 flex items-center justify-between ${item.danger ? 'text-red-400' : 'text-slate-200'}`;
+        btn.innerHTML = `<span>${item.label}</span>${item.hint ? `<span class="text-[10px] text-slate-500">${item.hint}</span>` : ''}`;
+        btn.onclick = () => { hideContextMenu(); item.action(); };
+        menu.appendChild(btn);
+      });
+      menu.style.left = `${Math.min(e.clientX, window.innerWidth - 230)}px`;
+      menu.style.top = `${Math.min(e.clientY, window.innerHeight - 220)}px`;
+      menu.classList.remove('hidden');
+    }
+
+    function hideContextMenu() {
+      document.getElementById('ctx-menu').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // TAB 1: LOGBOOK & SESSIONS (FRIENDLY NAMES, 3-LETTER TYPES & CHANNEL BAR)
+    // =========================================================================
+    async function enrichPortfolioNames() {
+      const res = await fetch('/api/targets/enrich', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        alert(`Catalog enrichment complete: updated ${data.updated} target(s).`);
+        init();
+      }
+    }
+
+    function sensorIconOnlyHtml(isMono) {
+      if (Boolean(isMono)) {
+        // Diagonal split black & white square icon for Monochrome sensors
+        return `<span class="inline-flex items-center align-middle" title="Monochrome Sensor"><svg width="13" height="13" viewBox="0 0 12 12" style="display:inline-block;border-radius:2px;border:1px solid #64748b;"><polygon points="0,0 12,0 0,12" fill="#f8fafc"/><polygon points="12,0 12,12 0,12" fill="#0f172a"/></svg></span>`;
+      }
+      // 3-sector 120-degree RGB roundel icon for One-Shot Color (OSC) sensors
+      return `<span class="inline-flex items-center align-middle" title="One-Shot Color (OSC RGB) Sensor"><svg width="14" height="14" viewBox="0 0 24 24" style="display:inline-block;"><path d="M12,12 L12,1 A11,11 0 0,1 21.53,17.5 Z" fill="#ef4444"/><path d="M12,12 L21.53,17.5 A11,11 0 0,1 2.47,17.5 Z" fill="#22c55e"/><path d="M12,12 L2.47,17.5 A11,11 0 0,1 12,1 Z" fill="#3b82f6"/><line x1="12" y1="12" x2="12" y2="1" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="21.53" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="2.47" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><circle cx="12" cy="12" r="11" fill="none" stroke="#94a3b8" stroke-width="1.2"/></svg></span>`;
+    }
+
+    function renderPortfolio() {
+      const q = document.getElementById('log-search').value.toLowerCase();
+      const st = document.getElementById('log-status').value;
+      const box = document.getElementById('portfolio-list');
+      box.innerHTML = '';
+
+      STATE.portfolio
+        .filter(t => (st === 'All' || t.status === st) && (`${t.canonical_name} ${t.common_name} ${t.type_acronym}`.toLowerCase().includes(q)))
+        .forEach(t => {
+          const isSel = t.id === STATE.selectedTargetId;
+          const el = document.createElement('div');
+          el.className = `px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition ${isSel ? 'bg-sky-500/20 border-l-2 border-sky-400' : 'hover:bg-sky-500/10'}`;
+          el.onclick = () => selectTarget(t.id);
+          el.ondblclick = openEditTargetModal;
+          el.oncontextmenu = (e) => {
+            selectTarget(t.id);
+            showContextMenu(e, [
+              { label: 'Edit Target Details...', action: openEditTargetModal },
+              { separator: true },
+              { label: 'Set Status: In Progress', action: () => quickSetTargetStatus(t, 'In Progress') },
+              { label: 'Set Status: Completed', action: () => quickSetTargetStatus(t, 'Completed') },
+              { label: 'Set Status: Planned', action: () => quickSetTargetStatus(t, 'Planned') },
+              { separator: true },
+              { label: 'Delete Target & Sessions', danger: true, action: () => deleteTarget(t) },
+            ]);
+          };
+
+          const miniPills = (t.filter_breakdown || []).map(b =>
+            `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-900/90 border border-slate-700/80">
+               <span class="w-1.5 h-1.5 rounded-full" style="background:${b.color}"></span>
+               <span class="text-slate-200">${b.filter_name}</span>
+               <span class="text-slate-400">${b.hours.toFixed(1)}h</span>
+             </span>`
+          ).join(' ');
+
+          const friendlyHtml = t.common_name
+            ? `<span class="text-amber-200/90 font-normal"> — ${t.common_name}</span>`
+            : '';
+
+          el.innerHTML = `
+            <div class="min-w-0 pr-2">
+              <div class="flex items-center gap-1.5">
+                ${typeBadgeHtml(t.type_acronym, t.target_type)}
+                <div class="font-semibold text-xs text-slate-100 truncate">${t.canonical_name}${friendlyHtml}</div>
+              </div>
+              <div class="flex flex-wrap gap-1 mt-1">${miniPills || '<span class="text-[11px] text-slate-500">No sessions yet</span>'}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-bold text-sky-300">${t.total_hours.toFixed(2)}h</div>
+              <div class="text-[10px] text-slate-400">${t.status}</div>
+            </div>
+          `;
+          box.appendChild(el);
+        });
+    }
+
+    async function selectTarget(targetId) {
+      STATE.selectedTargetId = targetId;
+      renderPortfolio();
+      const t = STATE.portfolio.find(x => x.id === targetId);
+      if (!t) return;
+
+      document.getElementById('btn-edit-target').classList.remove('hidden');
+      document.getElementById('btn-del-target').classList.remove('hidden');
+
+      const typeBadge = document.getElementById('detail-type-badge');
+      typeBadge.textContent = t.type_acronym || 'DSO';
+      typeBadge.title = t.target_type || 'Deep-Sky Object';
+      typeBadge.classList.remove('hidden');
+
+      document.getElementById('detail-title').textContent = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
+      document.getElementById('detail-sub').textContent = `${t.target_type} • ${t.total_frames} frames • ${t.total_hours.toFixed(2)}h total`;
+      document.getElementById('detail-badge').textContent = t.status;
+
+      const res = await fetch(`/api/targets/${targetId}/sessions`);
+      const data = await res.json();
+
+      const breakdown = data.filter_breakdown || [];
+      const bdPanel = document.getElementById('filter-breakdown-panel');
+      if (breakdown.length > 0) {
+        bdPanel.classList.remove('hidden');
+        document.getElementById('filter-channels-count').textContent = `${breakdown.length} channel(s)`;
+        document.getElementById('filter-stacked-bar').innerHTML = breakdown.map(b =>
+          `<div style="width:${Math.max(4, b.pct)}%; background:${b.color}" title="${b.filter_name}: ${b.hours}h (${b.pct}%)"></div>`
+        ).join('');
+        document.getElementById('filter-badges-row').innerHTML = breakdown.map(b =>
+          `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-[11px]">
+             <span class="w-2 h-2 rounded-full" style="background:${b.color}"></span>
+             <span class="font-bold text-slate-100">${b.filter_name}:</span>
+             <span class="font-mono text-amber-300 font-semibold">${b.hours.toFixed(2)}h</span>
+             <span class="text-slate-400">(${b.frames}f • ${b.pct}%)</span>
+           </div>`
+        ).join('');
+      } else {
+        bdPanel.classList.add('hidden');
+      }
+
+      const tbody = document.getElementById('sessions-tbody');
+      tbody.innerHTML = '';
+
+      data.sessions.forEach(s => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/40 cursor-pointer';
+        tr.oncontextmenu = (e) => {
+          showContextMenu(e, [
+            { label: `Delete Session (${s.session_date} • ${s.filter_name})`, danger: true, action: () => deleteSession(s.id) }
+          ]);
+        };
+        const calibStr = (s.calib_mask && s.calib_mask !== 0) ? String(s.calib_mask) : '-';
+        const rigSensorBadge = (s.is_mono !== null && s.is_mono !== undefined)
+              ? ` <span class="ml-1.5 align-middle">${sensorIconOnlyHtml(s.is_mono)}</span>`
+              : '';
+            tr.innerHTML = `
+              <td class="py-2 px-3 font-mono text-slate-300">${s.session_date}</td>
+              <td class="py-2 px-3 text-slate-200">${s.rig_name || 'Unassigned Rig'}${rigSensorBadge}</td>
+              <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">${s.filter_name || '-'}</span></td>
+              <td class="py-2 px-3 text-center text-slate-400">${calibStr}</td>
+              <td class="py-2 px-3 text-center">${s.frame_count}</td>
+              <td class="py-2 px-3 text-center">${s.exposure_sec}s</td>
+              <td class="py-2 px-3 text-right font-semibold text-amber-300">${(s.total_integration_sec / 3600).toFixed(2)}h</td>
+              <td class="py-2 px-2 text-right">
+                <button onclick="deleteSession(${s.id})" title="Delete Session" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">
+                  ${typeof ICON_TRASH !== 'undefined' ? ICON_TRASH : '✕'}
+                </button>
+              </td>
+            `;        tbody.appendChild(tr);
+      });
+    }
+
+    async function quickSetTargetStatus(t, status) {
+      await fetch(`/api/targets/${t.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          canonical_name: t.canonical_name,
+          common_name: t.common_name || '',
+          target_type: t.target_type || 'Unknown',
+          status,
+          notes: t.notes || ''
+        })
+      });
+      init();
+    }
+
+    function deleteSelectedTarget() {
+      const t = STATE.portfolio.find(x => x.id === STATE.selectedTargetId);
+      if (t) deleteTarget(t);
+    }
+
+    async function deleteTarget(t) {
+      if (!confirm(`Delete ${t.canonical_name} and all its logged sessions?`)) return;
+      await fetch(`/api/targets/${t.id}`, { method: 'DELETE' });
+      STATE.selectedTargetId = null;
+      init();
+    }
+
+    async function deleteSession(sessionId) {
+      if (!confirm('Delete this session entry?')) return;
+      await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
+      init();
+    }
+
+    // =========================================================================
+    // TAB 2: EQUIPMENT & RIGS (PENCIL & TRASH ICONS + MONO/OSC BADGES)
+    // =========================================================================
+    function renderEquipmentTab() {
+      const optSel = document.getElementById('new-rig-optic');
+      const camSel = document.getElementById('new-rig-cam');
+      const fltSel = document.getElementById('new-rig-flt');
+
+      const sortedFilters = [...STATE.equipment.filters].sort((a, b) => {
+        if (a.name.toLowerCase() === 'no filter') return -1;
+        if (b.name.toLowerCase() === 'no filter') return 1;
+        return a.name.localeCompare(b.name);
+      });
+
+      optSel.innerHTML = STATE.equipment.optics.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+      camSel.innerHTML = STATE.equipment.cameras.map(c => `<option value="${c.id}">${c.name} ${Boolean(c.is_mono) ? '[MONO]' : '[OSC]'}</option>`).join('');
+      fltSel.innerHTML = STATE.equipment.filters.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+
+      fltSel.innerHTML = sortedFilters.map(f =>
+        `<option value="${f.id}">${f.name.toLowerCase() === 'no filter' ? 'No Filter (Bare Sensor / DSLR)' : f.name}</option>`
+      ).join('');
+
+      document.getElementById('rigs-tbody').innerHTML = STATE.rigs.map(r => `
+        <tr ondblclick="openEditEquip('rigs', ${r.rig_id})" class="hover:bg-slate-800/40 cursor-pointer">
+          <td class="py-2 px-3 font-bold text-slate-100">
+            <span class="mr-2 align-middle">${r.rig_name}</span>${sensorBadgeHtml(r.is_mono)}
+          </td>
+          <td class="py-2 px-3 text-slate-300">${r.optic_name}</td>
+          <td class="py-2 px-3 text-slate-300">${r.camera_name}</td>
+          <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">${r.filter_name}</span></td>
+          <td class="py-2 px-3 text-center">${r.effective_focal_mm} mm</td>
+          <td class="py-2 px-3 text-center text-sky-300">${r.pixel_scale_arcsec}"/px</td>
+          <td class="py-2 px-3 text-center text-amber-300">${r.fov_w_arcmin}' × ${r.fov_h_arcmin}'</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap">
+            <button onclick="openEditEquip('rigs', ${r.rig_id})" title="Edit Rig" class="p-1.5 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
+            <button onclick="delEquip('rigs', ${r.rig_id})" title="Delete Rig" class="p-1.5 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('optics-list').innerHTML = STATE.equipment.optics.map(o => `
+        <div ondblclick="openEditEquip('optics', ${o.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
+          <span>${o.name} (${o.focal_length_mm}mm ×${o.reducer_factor})</span>
+          <span class="flex items-center gap-1 shrink-0">
+            <button onclick="openEditEquip('optics', ${o.id})" title="Edit Optic" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
+            <button onclick="delEquip('optics', ${o.id})" title="Delete Optic" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
+          </span>
+        </div>
+      `).join('');
+
+      document.getElementById('cameras-list').innerHTML = STATE.equipment.cameras.map(c => `
+        <div ondblclick="openEditEquip('cameras', ${c.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
+          <span class="flex items-center gap-1.5 flex-wrap">
+            <span>${c.name} (${c.sensor_width_px}×${c.sensor_height_px}, ${c.pixel_size_um}µm)</span>
+            ${sensorBadgeHtml(c.is_mono)}
+          </span>
+          <span class="flex items-center gap-1 shrink-0">
+            <button onclick="openEditEquip('cameras', ${c.id})" title="Edit Camera" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
+            <button onclick="delEquip('cameras', ${c.id})" title="Delete Camera" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
+          </span>
+        </div>
+      `).join('');
+
+      document.getElementById('filters-list').innerHTML = STATE.equipment.filters.map(f => `
+        <div ondblclick="openEditEquip('filters', ${f.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
+          <span>${f.name} [${f.band_type}]</span>
+          <span class="flex items-center gap-1 shrink-0">
+            <button onclick="openEditEquip('filters', ${f.id})" title="Edit Filter" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
+            <button onclick="delEquip('filters', ${f.id})" title="Delete Filter" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
+          </span>
+        </div>
+      `).join('');
+    }
+
+    function openEditEquip(kind, id) {
+      EDIT_EQUIP_CTX = { kind, id };
+      const titleEl = document.getElementById('edit-eq-title');
+      const fieldsEl = document.getElementById('edit-eq-fields');
+
+      if (kind === 'optics') {
+        const o = STATE.equipment.optics.find(x => x.id === id);
+        if (!o) return;
+        titleEl.textContent = `Edit Optic — ${o.name}`;
+        fieldsEl.innerHTML = `
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Optic Name</span>
+            <input id="eeq-name" value="${o.name}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" /></label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col gap-1"><span class="text-slate-400">Focal (mm)</span>
+              <input id="eeq-fl" type="number" step="0.1" value="${o.focal_length_mm}" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></label>
+            <label class="flex flex-col gap-1"><span class="text-slate-400">Aperture (mm)</span>
+              <input id="eeq-ap" type="number" step="0.1" value="${o.aperture_mm}" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></label>
+            <label class="flex flex-col gap-1"><span class="text-slate-400">Reducer</span>
+              <input id="eeq-red" type="number" step="0.01" value="${o.reducer_factor}" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></label>
+          </div>
+        `;
+      } else if (kind === 'cameras') {
+        const c = STATE.equipment.cameras.find(x => x.id === id);
+        if (!c) return;
+        titleEl.textContent = `Edit Camera — ${c.name}`;
+        fieldsEl.innerHTML = `
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Camera Name</span>
+            <input id="eeq-name" value="${c.name}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" /></label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col gap-1"><span class="text-slate-400">Width (px)</span>
+              <input id="eeq-w" type="number" value="${c.sensor_width_px}" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></label>
+            <label class="flex flex-col gap-1"><span class="text-slate-400">Height (px)</span>
+              <input id="eeq-h" type="number" value="${c.sensor_height_px}" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></label>
+            <label class="flex flex-col gap-1"><span class="text-slate-400">Pixel (µm)</span>
+              <input id="eeq-px" type="number" step="0.01" value="${c.pixel_size_um}" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></label>
+          </div>
+          <label class="flex items-center gap-2 mt-1 cursor-pointer text-slate-200">
+            <input id="eeq-mono" type="checkbox" ${Boolean(c.is_mono) ? 'checked' : ''} class="accent-sky-400" />
+            <span>Monochrome Camera (LRGB / SHO)</span>
+          </label>
+        `;
+      } else if (kind === 'filters') {
+        const f = STATE.equipment.filters.find(x => x.id === id);
+        if (!f) return;
+        titleEl.textContent = `Edit Filter — ${f.name}`;
+        fieldsEl.innerHTML = `
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Filter Name</span>
+            <input id="eeq-name" value="${f.name}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" /></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Band Type</span>
+            <select id="eeq-band" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">
+              <option value="Broadband" ${f.band_type === 'Broadband' ? 'selected' : ''}>Broadband</option>
+              <option value="Dual-Band" ${f.band_type === 'Dual-Band' ? 'selected' : ''}>Dual-Band</option>
+              <option value="Narrowband" ${f.band_type === 'Narrowband' ? 'selected' : ''}>Narrowband</option>
+            </select>
+          </label>
+        `;
+      } else if (kind === 'rigs') {
+        const r = STATE.rigs.find(x => x.rig_id === id);
+        if (!r) return;
+        titleEl.textContent = `Edit Optical Rig — ${r.rig_name}`;
+        const optOpts = STATE.equipment.optics.map(o => `<option value="${o.id}" ${o.name === r.optic_name ? 'selected' : ''}>${o.name}</option>`).join('');
+        const camOpts = STATE.equipment.cameras.map(c => `<option value="${c.id}" ${c.name === r.camera_name ? 'selected' : ''}>${c.name}</option>`).join('');
+        const fltOpts = STATE.equipment.filters.map(f => `<option value="${f.id}" ${f.name === r.filter_name ? 'selected' : ''}>${f.name}</option>`).join('');
+        fieldsEl.innerHTML = `
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Rig Profile Name</span>
+            <input id="eeq-name" value="${r.rig_name}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" /></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Optic / Telescope</span>
+            <select id="eeq-optic" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">${optOpts}</select></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Camera</span>
+            <select id="eeq-cam" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">${camOpts}</select></label>
+          <label class="flex flex-col gap-1"><span class="text-slate-400">Default Filter</span>
+            <select id="eeq-flt" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">${fltOpts}</select></label>
+        `;
+      }
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-edit-equip').classList.remove('hidden');
+    }
+
+    async function saveEquipEdit() {
+      const { kind, id } = EDIT_EQUIP_CTX;
+      if (!kind || !id) return;
+
+      let body = {};
+      if (kind === 'optics') {
+        body = {
+          name: document.getElementById('eeq-name').value,
+          focal_length_mm: parseFloat(document.getElementById('eeq-fl').value),
+          aperture_mm: parseFloat(document.getElementById('eeq-ap').value),
+          reducer_factor: parseFloat(document.getElementById('eeq-red').value || '1')
+        };
+      } else if (kind === 'cameras') {
+        body = {
+          name: document.getElementById('eeq-name').value,
+          sensor_width_px: parseInt(document.getElementById('eeq-w').value),
+          sensor_height_px: parseInt(document.getElementById('eeq-h').value),
+          pixel_size_um: parseFloat(document.getElementById('eeq-px').value),
+          is_mono: document.getElementById('eeq-mono').checked
+        };
+      } else if (kind === 'filters') {
+        body = {
+          name: document.getElementById('eeq-name').value,
+          band_type: document.getElementById('eeq-band').value
+        };
+      } else if (kind === 'rigs') {
+        body = {
+          name: document.getElementById('eeq-name').value,
+          optic_id: parseInt(document.getElementById('eeq-optic').value),
+          camera_id: parseInt(document.getElementById('eeq-cam').value),
+          filter_id: parseInt(document.getElementById('eeq-flt').value)
+        };
+      }
+
+      const res = await fetch(`/api/equipment/${kind}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        closeModals();
+        init();
+      } else {
+        const err = await res.json();
+        alert(`Update failed: ${err.detail}`);
+      }
+    }
+
+    async function addOptic() {
+      await fetch('/api/equipment/optics', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('opt-name').value,
+          focal_length_mm: parseFloat(document.getElementById('opt-fl').value),
+          aperture_mm: parseFloat(document.getElementById('opt-ap').value),
+          reducer_factor: parseFloat(document.getElementById('opt-red').value || '1')
+        })
+      });
+      init();
+    }
+
+    async function addCamera() {
+      await fetch('/api/equipment/cameras', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('cam-name').value,
+          sensor_width_px: parseInt(document.getElementById('cam-w').value),
+          sensor_height_px: parseInt(document.getElementById('cam-h').value),
+          pixel_size_um: parseFloat(document.getElementById('cam-px').value),
+          is_mono: document.getElementById('cam-mono').checked
+        })
+      });
+      init();
+    }
+
+    async function addFilter() {
+      await fetch('/api/equipment/filters', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('flt-name').value,
+          band_type: document.getElementById('flt-band').value
+        })
+      });
+      init();
+    }
+
+    async function addRig() {
+      await fetch('/api/equipment/rigs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('new-rig-name').value,
+          optic_id: parseInt(document.getElementById('new-rig-optic').value),
+          camera_id: parseInt(document.getElementById('new-rig-cam').value),
+          filter_id: parseInt(document.getElementById('new-rig-flt').value)
+        })
+      });
+      init();
+    }
+
+    async function delEquip(kind, id) {
+      await fetch(`/api/equipment/${kind}/${id}`, { method: 'DELETE' });
+      init();
+    }
+
+    // =========================================================================
+    // TAB 3: PLANNER & FRAMING ASSISTANT
+    // =========================================================================
+    function renderPlannerRigsStrip() {
+      const strip = document.getElementById('planner-rigs-strip');
+      strip.innerHTML = '<span class="font-bold text-slate-300">Active Rigs:</span>' + STATE.rigs.map(r => `
+        <label class="flex items-center gap-1.5 cursor-pointer text-slate-200">
+          <input type="checkbox" ${STATE.activeRigIds.has(r.rig_id) ? 'checked' : ''}
+            onchange="toggleActiveRig(${r.rig_id}, this.checked)" class="accent-sky-400" />
+          <span>${r.rig_name} ${sensorBadgeHtml(r.is_mono)} <span class="text-slate-400">(${r.fov_w_arcmin}'×${r.fov_h_arcmin}' | ${r.filter_name})</span></span>
+        </label>
+      `).join('');
+    }
+
+    function toggleActiveRig(rigId, checked) {
+      if (checked) STATE.activeRigIds.add(rigId);
+      else STATE.activeRigIds.delete(rigId);
+    }
+
+    function updateCatalogStatusText(totalCandidates = null) {
+      const src = document.getElementById('plan-source').value;
+      const suffix = totalCandidates !== null ? ` — ${totalCandidates.toLocaleString()} total candidates` : '';
+      const lbl = document.getElementById('catalog-status-label');
+      if (src === 'local') {
+        lbl.textContent = `Active: Local CSV (${STATE.stats.local_catalog_count?.toLocaleString() || 0} DSOs)${suffix}`;
+      } else if (src === 'online') {
+        lbl.textContent = `Active: Online Cloud Catalog${suffix}`;
+      } else {
+        lbl.textContent = `Active: Logbook Targets Only${suffix}`;
+      }
+    }
+
+    function shiftPlanDate(days) {
+      const inp = document.getElementById('plan-date');
+      const d = new Date(inp.value || getLocalTodayIso());
+      d.setDate(d.getDate() + days);
+      inp.value = d.toISOString().slice(0, 10);
+      if (STATE.candidates.length) {
+        runPlanner();
+      } else {
+        refreshGlobalNightSidebar(false);
+      }
+    }
+
+    async function detectLocation() {
+      const res = await fetch('/api/location/detect');
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById('plan-lat').value = data.lat;
+        document.getElementById('plan-lon').value = data.lon;
+        refreshGlobalNightSidebar(false);
+        alert(`Detected via ${data.source}: ${data.lat}°, ${data.lon}°`);
+      } else {
+        alert(data.detail);
+      }
+    }
+
+    async function downloadLocalCsv() {
+      const btn = document.getElementById('btn-dl-csv');
+      btn.disabled = true;
+      btn.textContent = 'Downloading...';
+      const res = await fetch('/api/catalog/download', { method: 'POST' });
+      const data = await res.json();
+      btn.disabled = false;
+      btn.textContent = 'Download Local CSV';
+      if (res.ok) {
+        STATE.stats.local_catalog_count = data.count;
+        updateCatalogStatusText();
+        alert(`Downloaded ${data.count.toLocaleString()} DSO entries!`);
+      } else {
+        alert(`Download failed: ${data.detail}`);
+      }
+    }
+
+    async function runPlanner() {
+      const dateStr = document.getElementById('plan-date').value;
+      const lat = parseFloat(document.getElementById('plan-lat').value);
+      const lon = parseFloat(document.getElementById('plan-lon').value);
+
+      document.getElementById('sidebar-date-badge').textContent = dateStr;
+      document.getElementById('weather-coords-badge').textContent = `${lat.toFixed(1)}°, ${lon.toFixed(1)}°`;
+      document.getElementById('weather-title').textContent = 'Updating...';
+
+      const payload = {
+        night_date: dateStr,
+        lat,
+        lon,
+        min_alt: parseFloat(document.getElementById('plan-min-alt').value || '25'),
+        top_n: parseInt(document.getElementById('plan-top-n').value || '5'),
+        source: document.getElementById('plan-source').value,
+        rig_ids: Array.from(STATE.activeRigIds)
+      };
+
+      const res = await fetch('/api/planner/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(`Planner error: ${data.detail}`);
+        return;
+      }
+
+      STATE.candidates = data.targets;
+      STATE.lookup = data.lookup;
+      updateCatalogStatusText(data.total_candidates);
+      applyNightConditionsToSidebar(data);
+
+      renderCandidates();
+      if (STATE.candidates.length > 0) setFovTarget(STATE.candidates[0]);
+    }
+
+    function renderCandidates() {
+      const q = document.getElementById('plan-filter').value.toLowerCase();
+      const onlyTop = document.getElementById('plan-only-top').checked;
+      const onlyPortfolio = document.getElementById('plan-only-portfolio').checked;
+      const tbody = document.getElementById('candidates-tbody');
+      tbody.innerHTML = '';
+
+      const filtered = STATE.candidates.filter(c => {
+        if (onlyTop && !c.is_suggested) return false;
+        if (onlyPortfolio && !c.portfolio_status) return false;
+        return (`${c.canonical_name} ${c.common_name} ${c.target_type} ${c.type_acronym} ${c.rig.rig_name}`.toLowerCase().includes(q));
+      });
+      document.getElementById('left-visible-count').textContent = `${filtered.length.toLocaleString()}`;
+
+      filtered.slice(0, 300).forEach(c => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-sky-500/15 cursor-pointer transition';
+        tr.onclick = () => setFovTarget(c);
+        tr.ondblclick = () => addToPlan(c);
+        tr.oncontextmenu = (e) => {
+          setFovTarget(c);
+          const rigMenuItems = STATE.rigs.map(r => ({
+            label: `Add with ${r.rig_name} (${r.filter_name})`,
+            action: () => {
+              const alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
+              addToPlan(alt || c);
+            }
+          }));
+          showContextMenu(e, [
+            { label: `Add "${c.canonical_name}" to Plan →`, hint: '2x Click', action: () => addToPlan(c) },
+            { separator: true },
+            ...rigMenuItems,
+            { separator: true },
+            { label: 'Add All ★ Top Suggestions to Plan', action: addAllTop }
+          ]);
+        };
+
+        const sourceBadge = c.portfolio_status
+          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">Portfolio • ${c.logged_hours.toFixed(1)}h</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[10px]">Catalog</span>`;
+
+        const friendlyHtml = c.common_name ? `<span class="text-amber-200/85 font-normal"> — ${c.common_name}</span>` : '';
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2">${c.is_suggested ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">★ Top</span>' : '<span class="text-slate-600">-</span>'}</td>
+          <td class="py-1.5 px-2 font-semibold text-slate-100">${c.canonical_name}${friendlyHtml}</td>
+          <td class="py-1.5 px-2 whitespace-nowrap">${sourceBadge}</td>
+          <td class="py-1.5 px-1.5 text-center">${typeBadgeHtml(c.type_acronym, c.target_type)}</td>
+          <td class="py-1.5 px-2 text-sky-300">${c.rig.rig_name}</td>
+          <td class="py-1.5 px-1.5 text-center">${c.useful_hours}h</td>
+          <td class="py-1.5 px-1.5 text-center">${c.max_alt_deg}°</td>
+          <td class="py-1.5 px-1.5 text-center">${c.moon_sep_deg}°</td>
+          <td class="py-1.5 px-2 text-center font-bold text-amber-300">${c.score}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addToPlan(rec) {
+      const cloned = JSON.parse(JSON.stringify(rec));
+      cloned.chosen_filter = rec.rig.filter_name;
+      STATE.plan.push(cloned);
+      renderPlan();
+      setFovTarget(cloned);
+    }
+
+    function addAllTop() {
+      const existing = new Set(STATE.plan.map(p => `${p.rig.rig_id}:${p.canonical_name.toLowerCase()}:${p.chosen_filter}`));
+      STATE.candidates.filter(c => c.is_suggested).forEach(c => {
+        const key = `${c.rig.rig_id}:${c.canonical_name.toLowerCase()}:${c.rig.filter_name}`;
+        if (!existing.has(key)) {
+          const cloned = JSON.parse(JSON.stringify(c));
+          cloned.chosen_filter = c.rig.filter_name;
+          STATE.plan.push(cloned);
+          existing.add(key);
+        }
+      });
+      renderPlan();
+    }
+
+    function reassignRig(planIdx, newRigId) {
+      const item = STATE.plan[planIdx];
+      const updated = STATE.lookup[`${newRigId}:${item.canonical_name.toLowerCase()}`];
+      if (updated) {
+        const cloned = JSON.parse(JSON.stringify(updated));
+        cloned.chosen_filter = updated.rig.filter_name;
+        STATE.plan[planIdx] = cloned;
+        renderPlan();
+        setFovTarget(cloned);
+      }
+    }
+
+    function reassignFilter(planIdx, newFilterName) {
+      STATE.plan[planIdx].chosen_filter = newFilterName;
+      renderPlan();
+    }
+
+    function movePlanItem(idx, dir) {
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= STATE.plan.length) return;
+      [STATE.plan[idx], STATE.plan[targetIdx]] = [STATE.plan[targetIdx], STATE.plan[idx]];
+      renderPlan();
+    }
+
+    function clearPlan() {
+      STATE.plan = [];
+      renderPlan();
+    }
+
+    function renderPlan() {
+      const tbody = document.getElementById('plan-tbody');
+      tbody.innerHTML = '';
+
+      const availableFilters = STATE.equipment.filters.map(f => f.name);
+
+      STATE.plan.forEach((p, idx) => {
+        const rigOptions = STATE.rigs.map(r =>
+          `<option value="${r.rig_id}" ${r.rig_id === p.rig.rig_id ? 'selected' : ''}>${r.rig_name}</option>`
+        ).join('');
+
+        const curFilter = p.chosen_filter || p.rig.filter_name;
+        const filterList = availableFilters.includes(curFilter) ? availableFilters : [curFilter, ...availableFilters];
+        const filterOptions = filterList.map(fname =>
+          `<option value="${fname}" ${fname === curFilter ? 'selected' : ''}>${fname}</option>`
+        ).join('');
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/50 cursor-pointer';
+        tr.onclick = () => setFovTarget(p);
+        tr.oncontextmenu = (e) => {
+          setFovTarget(p);
+          const assignItems = STATE.rigs.map(r => ({
+            label: `Assign Rig: ${r.rig_name} (${r.filter_name})`,
+            action: () => reassignRig(idx, r.rig_id)
+          }));
+          showContextMenu(e, [
+            ...assignItems,
+            { separator: true },
+            { label: 'Move Up ▲', action: () => movePlanItem(idx, -1) },
+            { label: 'Move Down ▼', action: () => movePlanItem(idx, 1) },
+            { separator: true },
+            { label: `Remove "${p.canonical_name}" from Plan`, danger: true, action: () => { STATE.plan.splice(idx, 1); renderPlan(); } },
+            { label: 'Clear Entire Plan', danger: true, action: clearPlan }
+          ]);
+        };
+
+        const friendlyHtml = p.common_name ? `<div class="text-[10px] text-amber-200/80 font-normal">${p.common_name}</div>` : '';
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2.5 font-mono text-slate-400">${idx + 1}</td>
+          <td class="py-1.5 px-2 font-bold text-slate-100">${p.canonical_name}${friendlyHtml}</td>
+          <td class="py-1.5 px-2">
+            <select onclick="event.stopPropagation()" onchange="reassignRig(${idx}, this.value)"
+              class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-sky-300">
+              ${rigOptions}
+            </select>
+          </td>
+          <td class="py-1.5 px-2">
+            <select onclick="event.stopPropagation()" onchange="reassignFilter(${idx}, this.value)"
+              class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-amber-300 font-semibold">
+              ${filterOptions}
+            </select>
+          </td>
+          <td class="py-1.5 px-2 text-center font-mono text-[11px]">${p.window_start}–${p.window_end}</td>
+          <td class="py-1.5 px-2 text-center text-amber-300 font-semibold">${p.fov_fill_pct}%</td>
+          <td class="py-1.5 px-2 text-right whitespace-nowrap">
+            <button onclick="event.stopPropagation(); movePlanItem(${idx}, -1)" title="Move Up" class="px-1 text-slate-400 hover:text-white">▲</button>
+            <button onclick="event.stopPropagation(); movePlanItem(${idx}, 1)" title="Move Down" class="px-1 text-slate-400 hover:text-white">▼</button>
+            <button onclick="event.stopPropagation(); STATE.plan.splice(${idx}, 1); renderPlan();" title="Remove from Plan" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================================
+    // ENLARGED FRAMING ASSISTANT
+    // =========================================================================
+    function onRotationChange(val) {
+      STATE.cameraRotationDeg = parseInt(val, 10) || 0;
+      document.getElementById('rot-angle-lbl').textContent = `${STATE.cameraRotationDeg}°`;
+      redrawCurrentFov();
+    }
+
+    function setFovTarget(rec) {
+      STATE.currentFovRec = rec;
+      const title = rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
+      document.getElementById('fov-title').textContent = title;
+      document.getElementById('fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°`;
+      document.getElementById('fov-details').innerHTML =
+        `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.fov_w_arcmin}'×${rec.rig.fov_h_arcmin}')<br/>` +
+        `Size: <b>${rec.major_arcmin}'×${rec.minor_arcmin}'</b> • ${rec.reason_summary}`;
+
+      const fovDeg = Math.max(0.6, (Math.max(rec.rig.fov_w_arcmin, rec.rig.fov_h_arcmin) / 60.0) * 1.55);
+      const cacheKey = `${rec.ra_deg.toFixed(3)}_${rec.dec_deg.toFixed(3)}_${fovDeg.toFixed(2)}`;
+
+      if (!STATE.skyImageCache[cacheKey]) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&ra=${rec.ra_deg}&dec=${rec.dec_deg}&fov=${fovDeg}&width=640&height=440&format=jpg`;
+        img.onload = () => {
+          STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: true };
+          document.getElementById('sky-survey-badge').textContent = 'DSS2 Real Sky';
+          redrawCurrentFov();
+        };
+        img.onerror = () => {
+          STATE.skyImageCache[cacheKey] = { img: null, fovDeg, loaded: false };
+          document.getElementById('sky-survey-badge').textContent = 'Offline Sky Grid';
+          redrawCurrentFov();
+        };
+        STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: false };
+      } else {
+        document.getElementById('sky-survey-badge').textContent = STATE.skyImageCache[cacheKey].loaded ? 'DSS2 Real Sky' : 'Offline Sky Grid';
+      }
+
+      redrawCurrentFov();
+    }
+
+    function redrawCurrentFov() {
+      const rec = STATE.currentFovRec;
+      if (!rec) return;
+
+      const canvas = document.getElementById('fov-canvas');
+      const ctx = canvas.getContext('2d');
+      const cw = canvas.width, ch = canvas.height;
+      const cx = cw / 2, cy = ch / 2;
+
+      ctx.clearRect(0, 0, cw, ch);
+
+      const fovDeg = Math.max(0.6, (Math.max(rec.rig.fov_w_arcmin, rec.rig.fov_h_arcmin) / 60.0) * 1.55);
+      const cacheKey = `${rec.ra_deg.toFixed(3)}_${rec.dec_deg.toFixed(3)}_${fovDeg.toFixed(2)}`;
+      const skyEntry = STATE.skyImageCache[cacheKey];
+
+      if (skyEntry && skyEntry.loaded && skyEntry.img) {
+        ctx.drawImage(skyEntry.img, 0, 0, cw, ch);
+        ctx.fillStyle = 'rgba(3, 6, 14, 0.18)';
+        ctx.fillRect(0, 0, cw, ch);
+      } else {
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw * 0.65);
+        grad.addColorStop(0, '#101c33');
+        grad.addColorStop(1, '#03060c');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, cw, ch);
+
+        let seed = Math.floor((rec.ra_deg + 1) * 1000 + (rec.dec_deg + 90) * 37);
+        for (let i = 0; i < 120; i++) {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          const sx = (seed % cw);
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          const sy = (seed % ch);
+          const br = 0.25 + ((seed % 75) / 100);
+          ctx.fillStyle = `rgba(226, 232, 240, ${br})`;
+          ctx.fillRect(sx, sy, i % 11 === 0 ? 1.8 : 1.1, i % 11 === 0 ? 1.8 : 1.1);
+        }
+      }
+
+      const pxPerArcmin = cw / (fovDeg * 60.0);
+
+      const rw = rec.rig.fov_w_arcmin * pxPerArcmin;
+      const rh = rec.rig.fov_h_arcmin * pxPerArcmin;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((STATE.cameraRotationDeg * Math.PI) / 180);
+
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+
+      ctx.beginPath();
+      ctx.moveTo(0, -rh / 2);
+      ctx.lineTo(0, -rh / 2 - 7);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-7, 0); ctx.lineTo(7, 0);
+      ctx.moveTo(0, -7); ctx.lineTo(0, 7);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // EXPORTS, SAVE & MODALS
+    // =========================================================================
+    function buildExportPayload() {
+      return {
+        night_date: document.getElementById('plan-date').value,
+        lat: parseFloat(document.getElementById('plan-lat').value || '0'),
+        lon: parseFloat(document.getElementById('plan-lon').value || '0'),
+        items: STATE.plan.map(p => ({
+          rig_id: p.rig.rig_id,
+          filter_name: p.chosen_filter || p.rig.filter_name,
+          canonical_name: p.canonical_name,
+          common_name: p.common_name,
+          target_type: p.target_type,
+          ra_deg: p.ra_deg,
+          dec_deg: p.dec_deg,
+          major_arcmin: p.major_arcmin,
+          minor_arcmin: p.minor_arcmin,
+          useful_hours: p.useful_hours,
+          max_alt_deg: p.max_alt_deg,
+          transit_utc_str: p.transit_utc_str,
+          window_start_iso: p.window_start_iso,
+          window_end_iso: p.window_end_iso,
+          moon_sep_deg: p.moon_sep_deg,
+          fov_fill_pct: p.fov_fill_pct,
+          reason_summary: p.reason_summary
+        }))
+      };
+    }
+
+    async function savePlanToLogbook() {
+      if (!STATE.plan.length) return alert('Add at least one target to Tonight\'s Plan first.');
+      const res = await fetch('/api/planner/save-logbook', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildExportPayload())
+      });
+      if (res.ok) {
+        alert(`Saved ${STATE.plan.length} planned session(s) to Logbook!`);
+        init();
+      }
+    }
+
+    async function exportNina() {
+      if (!STATE.plan.length) return alert('Add at least one target to Tonight\'s Plan first.');
+      const res = await fetch('/api/planner/export-nina', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildExportPayload())
+      });
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `NINA_AstroPlan_${document.getElementById('plan-date').value}.json`;
+      a.click();
+    }
+
+    async function exportIcs() {
+      if (!STATE.plan.length) return alert('Add at least one target to Tonight\'s Plan first.');
+      const res = await fetch('/api/planner/export-ics', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildExportPayload())
+      });
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `AstroPlan_${document.getElementById('plan-date').value}.ics`;
+      a.click();
+    }
+
+    async function scanFits() {
+      const res = await fetch('/api/scan/pick-and-run', { method: 'POST' });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        alert(`Scan complete!\nImported/updated: ${data.imported_sessions} session(s)\nExcluded/skipped files: ${data.skipped_files}`);
+        init();
+      }
+    }
+
+    function openEditTargetModal() {
+      const t = STATE.portfolio.find(x => x.id === STATE.selectedTargetId);
+      if (!t) return;
+      document.getElementById('edit-t-name').value = t.canonical_name;
+      document.getElementById('edit-t-common').value = t.common_name || '';
+      document.getElementById('edit-t-type').value = t.target_type || 'Unknown';
+      document.getElementById('edit-t-status').value = t.status || 'In Progress';
+      document.getElementById('edit-t-notes').value = t.notes || '';
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-edit-target').classList.remove('hidden');
+    }
+
+    async function saveTargetEdit() {
+      if (!STATE.selectedTargetId) return;
+      await fetch(`/api/targets/${STATE.selectedTargetId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          canonical_name: document.getElementById('edit-t-name').value,
+          common_name: document.getElementById('edit-t-common').value,
+          target_type: document.getElementById('edit-t-type').value,
+          status: document.getElementById('edit-t-status').value,
+          notes: document.getElementById('edit-t-notes').value
+        })
+      });
+      closeModals();
+      init();
+    }
+
+    function openSettingsModal() {
+      document.getElementById('set-lat').value = STATE.config.obs_lat ?? 0;
+      document.getElementById('set-lon').value = STATE.config.obs_lon ?? 0;
+      document.getElementById('set-alt').value = STATE.config.min_altitude_deg ?? 25;
+      document.getElementById('set-min-exp').value = STATE.config.min_total_exposure_min ?? 0;
+      document.getElementById('set-excl').value = (STATE.config.exclude_keywords || []).join(', ');
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-settings').classList.remove('hidden');
+    }
+
+    async function saveSettingsModal() {
+      await fetch('/api/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          obs_lat: parseFloat(document.getElementById('set-lat').value),
+          obs_lon: parseFloat(document.getElementById('set-lon').value),
+          min_altitude_deg: parseFloat(document.getElementById('set-alt').value),
+          min_total_exposure_min: parseFloat(document.getElementById('set-min-exp').value),
+          exclude_keywords: document.getElementById('set-excl').value.split(',')
+        })
+      });
+      closeModals();
+      init();
+    }
+
+    function closeModals() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-edit-target').classList.add('hidden');
+      document.getElementById('modal-settings').classList.add('hidden');
+      document.getElementById('modal-edit-equip').classList.add('hidden');
+    }
+
+    init();
+  </script>
+</body>
+</html>

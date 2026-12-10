@@ -19,7 +19,6 @@ SIMBAD_TAP_ENDPOINTS = (
 
 
 def _urlopen_with_ssl_fallback(req: urllib.request.Request, timeout: int = 25):
-    """Opens an HTTPS request using default SSL verification, falling back if Windows lacks the intermediate CA."""
     try:
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.URLError as err:
@@ -43,6 +42,7 @@ class RigOpticalProfile:
     fov_h_arcmin: float
     pixel_scale_arcsec: float
 
+from database import WELL_KNOWN_FRIENDLY_TARGETS, _normalize_lookup_key, get_target_type_acronym
 
 @dataclass
 class TargetRecommendation:
@@ -67,10 +67,10 @@ class TargetRecommendation:
     fov_fill_pct: float
     reason_summary: str
     is_suggested: bool = False
-
+    channel_logged_hours: float = 0.0
+    type_acronym: str = "DSO"
 
 def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
-    """Calculates FOV (arcmin) and pixel scale (arcsec/px) from rig sensor & optic data."""
     eff_focal = max(1.0, float(rig_row["focal_length_mm"]) * float(rig_row.get("reducer_factor", 1.0)))
     w_px = int(rig_row["sensor_width_px"])
     h_px = int(rig_row["sensor_height_px"])
@@ -96,10 +96,9 @@ def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
 
 
 # =============================================================================
-# CATALOG LOADERS (LOCAL OpenNGC CSV & ONLINE SIMBAD / OpenNGC CLOUD)
+# CATALOG LOADERS
 # =============================================================================
 def download_openngc_catalog(dest_csv_path: Path) -> int:
-    """Downloads the OpenNGC semicolon-delimited catalog and returns the number of parsed DSO entries."""
     req = urllib.request.Request(OPENNGC_RAW_URL, headers={"User-Agent": "AstroLogbook/1.0"})
     with _urlopen_with_ssl_fallback(req, timeout=25) as resp:
         raw_bytes = resp.read()
@@ -157,7 +156,6 @@ def _map_openngc_type(code: str) -> tuple[str, str]:
 
 
 def _parse_openngc_csv_text(csv_text: str, min_size_arcmin: float = 2.0) -> list[dict]:
-    """Parses OpenNGC semicolon-delimited CSV text (NGC.csv or addendum.csv) into DSO entries."""
     results: list[dict] = []
     reader = csv.DictReader(csv_text.splitlines(), delimiter=";")
     for row in reader:
@@ -200,12 +198,12 @@ def _parse_openngc_csv_text(csv_text: str, min_size_arcmin: float = 2.0) -> list
             "preferred_band": pref_band,
             "portfolio_status": None,
             "logged_hours": 0.0,
+            "hours_by_filter": {},
         })
     return results
 
 
 def load_openngc_catalog(csv_path: Path, min_size_arcmin: float = 2.0) -> list[dict]:
-    """Parses a local OpenNGC CSV file into candidate DSO dictionaries."""
     if not csv_path.exists():
         return []
     csv_text = csv_path.read_text(encoding="utf-8", errors="ignore")
@@ -230,11 +228,6 @@ def _map_simbad_otype(otype: str) -> tuple[str, str]:
 
 
 def fetch_online_simbad_catalog(min_size_arcmin: float = 2.0, max_rows: int = 4500) -> list[dict]:
-    """
-    Queries online astronomical catalogs:
-    1. Tries SIMBAD TAP (fast query without full-table sort).
-    2. Falls back automatically to live OpenNGC + Addendum (Sh2/LDN/LBN/Barnard) via HTTPS.
-    """
     adql = (
         f"SELECT TOP {int(max_rows)} main_id, otype, ra, dec, galdim_majaxis, galdim_minaxis "
         f"FROM basic "
@@ -281,6 +274,7 @@ def fetch_online_simbad_catalog(min_size_arcmin: float = 2.0, max_rows: int = 45
                         "preferred_band": pref_band,
                         "portfolio_status": None,
                         "logged_hours": 0.0,
+                        "hours_by_filter": {},
                     })
                 if results:
                     return results
@@ -298,7 +292,7 @@ def fetch_online_simbad_catalog(min_size_arcmin: float = 2.0, max_rows: int = 45
 
 
 # =============================================================================
-# SPHERICAL ASTRONOMY HELPERS (SUN, MOON, ALTITUDE, DARKNESS WINDOW)
+# SPHERICAL ASTRONOMY, MOON PHASE, WEATHER & DSS2 SKY CUTOUT
 # =============================================================================
 def _julian_date(dt_utc: datetime) -> float:
     y = dt_utc.year
@@ -398,7 +392,6 @@ def _angular_separation_deg(ra1: float, dec1: float, ra2: float, dec2: float) ->
 
 
 def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> dict:
-    """Computes astronomical darkness (Sun < -18 deg) and Moon illumination for the given night."""
     base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0, tzinfo=timezone.utc)
     solar_midnight = base_dt + timedelta(hours=12.0 - lon_deg / 15.0)
     start_dt = solar_midnight - timedelta(hours=6.5)
@@ -414,6 +407,23 @@ def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> di
 
     mid_jd = _julian_date(solar_midnight)
     moon_ra, moon_dec, moon_illum = _moon_ra_dec_and_illum(mid_jd)
+    _, _, moon_illum_next = _moon_ra_dec_and_illum(mid_jd + 0.25)
+    sun_ra_mid, _ = _sun_ra_dec_deg(mid_jd)
+
+    is_waxing = moon_illum_next >= moon_illum
+    elong = (moon_ra - sun_ra_mid) % 360.0
+    moon_age_days = round((elong / 360.0) * 29.53, 1)
+
+    if moon_illum < 3.0:
+        phase_name = "New Moon"
+    elif moon_illum < 45.0:
+        phase_name = "Waxing Crescent" if is_waxing else "Waning Crescent"
+    elif moon_illum <= 55.0:
+        phase_name = "First Quarter" if is_waxing else "Last Quarter"
+    elif moon_illum < 97.0:
+        phase_name = "Waxing Gibbous" if is_waxing else "Waning Gibbous"
+    else:
+        phase_name = "Full Moon"
 
     if dark_timestamps:
         dark_start = dark_timestamps[0].strftime("%H:%M UTC")
@@ -432,7 +442,93 @@ def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> di
         "moon_ra": moon_ra,
         "moon_dec": moon_dec,
         "moon_illum_pct": moon_illum,
+        "moon_is_waxing": is_waxing,
+        "moon_age_days": moon_age_days,
+        "moon_phase_name": phase_name,
     }
+
+
+def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) -> dict:
+    try:
+        dt_start = datetime.strptime(night_date_str, "%Y-%m-%d")
+        dt_end = dt_start + timedelta(days=1)
+        params = urllib.parse.urlencode({
+            "latitude": round(lat, 4),
+            "longitude": round(lon, 4),
+            "hourly": "cloud_cover,temperature_2m,wind_speed_10m",
+            "start_date": dt_start.strftime("%Y-%m-%d"),
+            "end_date": dt_end.strftime("%Y-%m-%d"),
+            "timezone": "UTC",
+        })
+        url = f"https://api.open-meteo.com/v1/forecast?{params}"
+        req = urllib.request.Request(url, headers={"User-Agent": "AstroLogbook/1.0"})
+        with _urlopen_with_ssl_fallback(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        hourly = data.get("hourly", {})
+        times = hourly.get("time", [])
+        clouds = hourly.get("cloud_cover", [])
+        temps = hourly.get("temperature_2m", [])
+        winds = hourly.get("wind_speed_10m", [])
+
+        night_clouds = []
+        night_temps = []
+        night_winds = []
+        for t_str, c_val, tmp_val, w_val in zip(times, clouds, temps, winds):
+            if (t_str.startswith(dt_start.strftime("%Y-%m-%d")) and int(t_str[11:13]) >= 18) or (
+                t_str.startswith(dt_end.strftime("%Y-%m-%d")) and int(t_str[11:13]) <= 5
+            ):
+                if c_val is not None:
+                    night_clouds.append(float(c_val))
+                if tmp_val is not None:
+                    night_temps.append(float(tmp_val))
+                if w_val is not None:
+                    night_winds.append(float(w_val))
+
+        if not night_clouds:
+            return {"available": False, "summary": "Out of forecast range"}
+
+        avg_cloud = round(sum(night_clouds) / len(night_clouds))
+        min_temp = round(min(night_temps), 1) if night_temps else None
+        max_wind = round(max(night_winds)) if night_winds else None
+
+        if avg_cloud <= 15:
+            sky_label = "Clear Sky"
+        elif avg_cloud <= 35:
+            sky_label = "Mostly Clear"
+        elif avg_cloud <= 65:
+            sky_label = "Partly Cloudy"
+        else:
+            sky_label = "Overcast"
+
+        return {
+            "available": True,
+            "sky_label": sky_label,
+            "cloud_pct": avg_cloud,
+            "min_temp_c": min_temp,
+            "max_wind_kmh": max_wind,
+        }
+    except Exception:
+        return {"available": False, "summary": "Offline / Unavailable"}
+
+
+def fetch_dss2_sky_cutout_bytes(ra_deg: float, dec_deg: float, fov_deg: float, width: int = 320, height: int = 220) -> bytes | None:
+    try:
+        params = urllib.parse.urlencode({
+            "hips": "CDS/P/DSS2/color",
+            "ra": round(ra_deg, 5),
+            "dec": round(dec_deg, 5),
+            "fov": round(fov_deg, 4),
+            "width": width,
+            "height": height,
+            "format": "png",
+        })
+        url = f"https://alasky.cds.unistra.fr/hips-image-services/hips2fits?{params}"
+        req = urllib.request.Request(url, headers={"User-Agent": "AstroLogbook/1.0"})
+        with _urlopen_with_ssl_fallback(req, timeout=6) as resp:
+            return resp.read()
+    except Exception:
+        return None
 
 
 def _infer_target_size_and_band(target_type: str) -> tuple[float, float, str]:
@@ -449,36 +545,49 @@ def _infer_target_size_and_band(target_type: str) -> tuple[float, float, str]:
         return 22.0, 22.0, "Broadband"
     return 45.0, 30.0, "Narrowband"
 
-
 def build_candidate_pool(catalog_entries: list[dict], portfolio_rows: list[dict]) -> list[dict]:
-    """Combines external DSO catalog entries with portfolio targets (no priority bias)."""
     pool: dict[str, dict] = {}
 
     for item in catalog_entries:
-        pool[item["canonical_name"].strip().lower()] = dict(item)
+        entry = dict(item)
+        entry.setdefault("hours_by_filter", {})
+        norm_key = _normalize_lookup_key(item["canonical_name"]).lower()
+        known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key.upper())
+        if known and not entry.get("common_name"):
+            entry["common_name"] = known[0]
+        pool[norm_key] = entry
 
     for p in portfolio_rows:
-        key = p["canonical_name"].strip().lower()
+        norm_key = _normalize_lookup_key(p["canonical_name"]).lower()
         status = p.get("status", "In Progress")
         logged_h = float(p.get("total_hours", 0.0))
+        hours_by_flt = dict(p.get("hours_by_filter") or {})
+        known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key.upper())
 
-        if key in pool:
-            pool[key]["portfolio_status"] = status
-            pool[key]["logged_hours"] = logged_h
+        if norm_key in pool:
+            pool[norm_key]["portfolio_status"] = status
+            pool[norm_key]["logged_hours"] = logged_h
+            pool[norm_key]["hours_by_filter"] = hours_by_flt
             if p.get("common_name"):
-                pool[key]["common_name"] = p["common_name"]
+                pool[norm_key]["common_name"] = p["common_name"]
+            elif known and not pool[norm_key].get("common_name"):
+                pool[norm_key]["common_name"] = known[0]
+            if p.get("target_type") and p["target_type"] != "Unknown":
+                pool[norm_key]["target_type"] = p["target_type"]
             if p.get("ra_deg") is not None:
-                pool[key]["ra_deg"] = float(p["ra_deg"])
+                pool[norm_key]["ra_deg"] = float(p["ra_deg"])
             if p.get("dec_deg") is not None:
-                pool[key]["dec_deg"] = float(p["dec_deg"])
+                pool[norm_key]["dec_deg"] = float(p["dec_deg"])
         else:
             if p.get("ra_deg") is None or p.get("dec_deg") is None:
                 continue
-            maj, min_ax, band = _infer_target_size_and_band(p.get("target_type", "Unknown"))
-            pool[key] = {
+            t_type = p.get("target_type") or (known[1] if known else "Unknown")
+            c_name = p.get("common_name") or (known[0] if known else "")
+            maj, min_ax, band = _infer_target_size_and_band(t_type)
+            pool[norm_key] = {
                 "canonical_name": p["canonical_name"].strip(),
-                "common_name": p.get("common_name", ""),
-                "target_type": p.get("target_type", "Unknown"),
+                "common_name": c_name,
+                "target_type": t_type,
                 "ra_deg": float(p["ra_deg"]),
                 "dec_deg": float(p["dec_deg"]),
                 "major_arcmin": maj,
@@ -486,6 +595,7 @@ def build_candidate_pool(catalog_entries: list[dict], portfolio_rows: list[dict]
                 "preferred_band": band,
                 "portfolio_status": status,
                 "logged_hours": logged_h,
+                "hours_by_filter": hours_by_flt,
             }
 
     return list(pool.values())
@@ -504,10 +614,10 @@ def score_candidate_for_rig(
     min_alt_deg: float,
     is_suggested: bool = False,
 ) -> TargetRecommendation:
-    """Computes a TargetRecommendation for a single (rig, target) pair."""
     fov_diag = math.hypot(rig.fov_w_arcmin, rig.fov_h_arcmin)
     fov_min_side = min(rig.fov_w_arcmin, rig.fov_h_arcmin)
     rig_band = rig.band_type.lower()
+    flt_upper = (rig.filter_name or "").strip().upper()
     reasons: list[str] = []
 
     dur_score = min(28.0, useful_hours * 4.5)
@@ -533,12 +643,17 @@ def score_candidate_for_rig(
     score += fov_score
 
     pref_band = c["preferred_band"].lower()
-    is_nb_rig = ("narrow" in rig_band) or ("dual" in rig_band)
+    is_nb_rig = ("narrow" in rig_band) or ("dual" in rig_band) or flt_upper in ("HA", "OIII", "SII")
     is_nb_target = ("narrow" in pref_band) or ("dual" in pref_band)
 
     if is_nb_rig and is_nb_target:
-        band_score = 20.0
-        reasons.append(f"{rig.filter_name} matches emission")
+        # OIII suffers more from moonlight than Ha/SII
+        if flt_upper in ("OIII", "O3") and moon_illum > 65.0 and moon_sep < 65.0:
+            band_score = 6.0
+            reasons.append(f"OIII near Moon ({moon_illum:.0f}%)")
+        else:
+            band_score = 20.0
+            reasons.append(f"{rig.filter_name} matches emission")
     elif (not is_nb_rig) and (not is_nb_target):
         if moon_illum > 60.0 and moon_sep < 65.0:
             band_score = -15.0
@@ -555,10 +670,20 @@ def score_candidate_for_rig(
         band_score = 10.0
     score += band_score
 
+    # Per-channel Mono integration awareness
     status = c.get("portfolio_status")
     logged_h = float(c.get("logged_hours", 0.0))
-    if status:
-        reasons.append(f"Logbook: {status} ({logged_h:.1f}h)")
+    hours_by_flt: dict[str, float] = c.get("hours_by_filter") or {}
+    ch_hours = float(hours_by_flt.get(flt_upper, 0.0))
+
+    if status and rig.is_mono and flt_upper and flt_upper != "NO FILTER":
+        if logged_h > 0 and ch_hours < (logged_h / max(1, len(hours_by_flt))):
+            score += 6.0
+            reasons.append(f"Needs {rig.filter_name} ({ch_hours:.1f}h / {logged_h:.1f}h total)")
+        else:
+            reasons.append(f"{rig.filter_name}: {ch_hours:.1f}h logged")
+    elif status:
+        reasons.append(f"Portfolio: {logged_h:.1f}h")
 
     return TargetRecommendation(
         rig=rig,
@@ -582,6 +707,8 @@ def score_candidate_for_rig(
         fov_fill_pct=fill_pct,
         reason_summary=" • ".join(reasons),
         is_suggested=is_suggested,
+        channel_logged_hours=ch_hours,
+        type_acronym=get_target_type_acronym(c["target_type"]),
     )
 
 
@@ -594,11 +721,6 @@ def evaluate_all_visible_targets(
     min_alt_deg: float = 25.0,
     top_n_per_rig: int = 5,
 ) -> tuple[list[TargetRecommendation], dict[tuple[int, str], TargetRecommendation]]:
-    """
-    Evaluates ALL visible targets for the night across the active rigs:
-    - Marks Top N suggestions per rig with is_suggested = True.
-    - Returns (unified_catalog_list, lookup_by_rig_and_target_key) so any target can be reassigned in-place.
-    """
     dark_ts: list[datetime] = night_info["dark_timestamps"]
     if not dark_ts or not candidates or not rigs:
         return [], {}
@@ -667,18 +789,14 @@ def evaluate_all_visible_targets(
             if t_key not in best_per_target or rec.score > best_per_target[t_key].score:
                 best_per_target[t_key] = rec
 
-    # Flag Top N suggestions per rig
-    suggested_keys: set[str] = set()
     for rig in rigs:
         by_rig[rig.rig_id].sort(key=lambda r: r.score, reverse=True)
         for rec in by_rig[rig.rig_id][:top_n_per_rig]:
             t_key = rec.canonical_name.lower()
-            suggested_keys.add(t_key)
             rec.is_suggested = True
             best_per_target[t_key].is_suggested = True
 
     unified_list = list(best_per_target.values())
-    # Sort: Suggested Top items first (by score DESC), then all remaining visible catalog targets (by score DESC)
     unified_list.sort(key=lambda r: (0 if r.is_suggested else 1, -r.score, r.canonical_name.lower()))
     return unified_list, lookup_map
 
@@ -696,7 +814,6 @@ def export_recommendations_to_ics(
     lat_deg: float,
     lon_deg: float,
 ):
-    """Exports the planned night recommendations into a standard iCalendar (.ics) file for Google/Apple Calendar."""
     now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR",
@@ -709,7 +826,7 @@ def export_recommendations_to_ics(
     for rec in recommendations:
         dt_start = rec.window_start_dt.strftime("%Y%m%dT%H%M%SZ")
         dt_end = rec.window_end_dt.strftime("%Y%m%dT%H%M%SZ")
-        title = f"[{rec.rig.rig_name}] {rec.canonical_name}"
+        title = f"[{rec.rig.rig_name} • {rec.rig.filter_name}] {rec.canonical_name}"
         if rec.common_name:
             title += f" ({rec.common_name})"
 
@@ -762,10 +879,6 @@ def export_recommendations_to_nina_sequence(
     recommendations: list[TargetRecommendation],
     dest_path: Path,
 ):
-    """
-    Exports the selected night plan targets into a N.I.N.A. Advanced Sequencer compatible JSON container
-    with exact J2000 RA/DEC coordinates and target names ready for exposure setup on the miniPC.
-    """
     target_containers = []
     for idx, rec in enumerate(recommendations, start=1):
         ra_h, ra_m, ra_s = _deg_to_hms_parts(rec.ra_deg)
@@ -775,7 +888,7 @@ def export_recommendations_to_nina_sequence(
         target_containers.append({
             "$id": str(idx + 1),
             "$type": "NINA.Sequencer.Container.DeepSkyObjectContainer, NINA.Sequencer",
-            "Name": f"[{rec.rig.rig_name}] {target_name}",
+            "Name": f"[{rec.rig.rig_name} • {rec.rig.filter_name}] {target_name}",
             "Target": {
                 "TargetName": rec.canonical_name,
                 "Coordinates": {
@@ -785,7 +898,7 @@ def export_recommendations_to_nina_sequence(
                     "DecDegrees": dec_d,
                     "DecMinutes": dec_m,
                     "DecSeconds": dec_s,
-                    "Epoch": 2,  # J2000
+                    "Epoch": 2,
                 },
                 "PositionAngle": 0.0,
             },

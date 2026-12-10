@@ -1,0 +1,784 @@
+from datetime import datetime, timedelta
+import json
+from pathlib import Path
+import socket
+import ssl
+import sys
+import threading
+import tkinter as tk
+from tkinter import filedialog
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+import uvicorn
+import webview
+
+from config import ConfigManager, detect_system_coordinates
+from database import LogbookDatabase
+from fits_scanner import scan_folder_for_new_sessions
+from models import Session
+from planner_engine import (
+    TargetRecommendation,
+    _julian_date,
+    _moon_ra_dec_and_illum,
+    _sun_ra_dec_deg,
+    build_candidate_pool,
+    compute_rig_optical_profile,
+    download_openngc_catalog,
+    evaluate_all_visible_targets,
+    export_recommendations_to_ics,
+    export_recommendations_to_nina_sequence,
+    fetch_night_weather_forecast,
+    fetch_online_simbad_catalog,
+    get_night_summary,
+    load_openngc_catalog,
+)
+
+if getattr(sys, "frozen", False):
+    APP_DIR = Path(sys.executable).resolve().parent
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+else:
+    APP_DIR = Path(__file__).resolve().parent
+    BUNDLE_DIR = APP_DIR
+
+DB_PATH = APP_DIR / "astro_logbook.db"
+CONFIG_PATH = APP_DIR / "config.json"
+CATALOG_PATH = APP_DIR / "openngc.csv"
+UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
+
+app = FastAPI(title="AstroLogbook 1:1 Modern Engine")
+config_mgr = ConfigManager(CONFIG_PATH)
+
+
+def get_db() -> LogbookDatabase:
+    return LogbookDatabase(DB_PATH)
+
+
+def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
+    base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0)
+    solar_midnight = base_dt + timedelta(hours=12.0 - lon_deg / 15.0)
+    jd_mid = _julian_date(solar_midnight)
+    jd_next = jd_mid + 0.25
+
+    m_ra, m_dec, illum = _moon_ra_dec_and_illum(jd_mid)
+    s_ra, _ = _sun_ra_dec_deg(jd_mid)
+    _, _, illum_next = _moon_ra_dec_and_illum(jd_next)
+
+    is_waxing = illum_next >= illum
+    elong = (m_ra - s_ra) % 360.0
+    age_days = round((elong / 360.0) * 29.53, 1)
+
+    if illum < 3.0:
+        phase_name = "New Moon"
+    elif illum < 45.0:
+        phase_name = "Waxing Crescent" if is_waxing else "Waning Crescent"
+    elif illum <= 55.0:
+        phase_name = "First Quarter" if is_waxing else "Last Quarter"
+    elif illum < 97.0:
+        phase_name = "Waxing Gibbous" if is_waxing else "Waning Gibbous"
+    else:
+        phase_name = "Full Moon"
+
+    return {
+        "illum_pct": illum,
+        "is_waxing": is_waxing,
+        "age_days": age_days,
+        "phase_name": phase_name,
+    }
+
+
+# =============================================================================
+# PYDANTIC SCHEMAS
+# =============================================================================
+class TargetUpdateReq(BaseModel):
+    canonical_name: str
+    common_name: str = ""
+    target_type: str = "Unknown"
+    status: str = "In Progress"
+    notes: str = ""
+
+
+class OpticReq(BaseModel):
+    name: str
+    focal_length_mm: float
+    aperture_mm: float
+    reducer_factor: float = 1.0
+
+
+class CameraReq(BaseModel):
+    name: str
+    sensor_width_px: int
+    sensor_height_px: int
+    pixel_size_um: float
+    is_mono: bool = False
+
+
+class FilterReq(BaseModel):
+    name: str
+    band_type: str = "Broadband"
+
+
+class RigReq(BaseModel):
+    name: str
+    optic_id: int
+    camera_id: int
+    filter_id: int
+
+
+class SettingsReq(BaseModel):
+    obs_lat: float
+    obs_lon: float
+    min_altitude_deg: float
+    min_total_exposure_min: float
+    exclude_keywords: list[str]
+
+
+class PlanRequest(BaseModel):
+    night_date: str
+    lat: float
+    lon: float
+    min_alt: float = 25.0
+    top_n: int = 5
+    source: str = "local"
+    rig_ids: list[int] = []
+
+
+class ExportPlanItem(BaseModel):
+    rig_id: int
+    filter_name: str = ""
+    canonical_name: str
+    common_name: str = ""
+    target_type: str = "Unknown"
+    ra_deg: float
+    dec_deg: float
+    major_arcmin: float = 10.0
+    minor_arcmin: float = 10.0
+    useful_hours: float = 2.0
+    max_alt_deg: float = 60.0
+    transit_utc_str: str = "00:00 UTC"
+    window_start_iso: str = ""
+    window_end_iso: str = ""
+    moon_sep_deg: float = 90.0
+    fov_fill_pct: float = 50.0
+    reason_summary: str = ""
+
+
+class ExportPlanRequest(BaseModel):
+    night_date: str
+    lat: float
+    lon: float
+    items: list[ExportPlanItem]
+
+
+# =============================================================================
+# STATIC UI & BOOTSTRAP
+# =============================================================================
+@app.get("/")
+def serve_index():
+    if not UI_INDEX_PATH.exists():
+        raise HTTPException(status_code=404, detail="modern_ui/index.html not found")
+    return FileResponse(UI_INDEX_PATH)
+
+
+@app.get("/api/bootstrap")
+def api_bootstrap():
+    db = get_db()
+    try:
+        local_entries = load_openngc_catalog(CATALOG_PATH)
+        db.enrich_targets_from_catalog(local_entries)
+        portfolio = db.get_portfolio_summary()
+        rigs_raw = db.get_rigs_full_specs()
+        profiles = [compute_rig_optical_profile(r).__dict__ for r in rigs_raw]
+        local_entries = load_openngc_catalog(CATALOG_PATH)
+
+        optics = [dict(r) for r in db.conn.execute("SELECT * FROM optics ORDER BY name").fetchall()]
+        cameras = [dict(r) for r in db.conn.execute("SELECT * FROM cameras ORDER BY name").fetchall()]
+        filters = [dict(r) for r in db.conn.execute("SELECT * FROM filters ORDER BY name").fetchall()]
+
+        total_hours = round(sum(p["total_hours"] for p in portfolio), 2)
+        total_frames = sum(p["total_frames"] for p in portfolio)
+
+        return {
+            "config": config_mgr.data,
+            "stats": {
+                "targets_count": len(portfolio),
+                "total_hours": total_hours,
+                "total_frames": total_frames,
+                "rigs_count": len(profiles),
+                "local_catalog_count": len(local_entries),
+            },
+            "portfolio": portfolio,
+            "rigs": profiles,
+            "equipment": {
+                "optics": optics,
+                "cameras": cameras,
+                "filters": filters,
+            },
+        }
+    finally:
+        db.close()
+
+
+# =============================================================================
+# LOGBOOK & TARGETS CRUD
+# =============================================================================
+@app.post("/api/targets/enrich")
+def api_enrich_targets():
+    db = get_db()
+    try:
+        local_entries = load_openngc_catalog(CATALOG_PATH)
+        updated = db.enrich_targets_from_catalog(local_entries)
+        return {"status": "ok", "updated": updated}
+    finally:
+        db.close()
+        
+
+@app.get("/api/targets/{target_id}/sessions")
+def api_target_sessions(target_id: int):
+    db = get_db()
+    try:
+        return {
+            "sessions": db.get_sessions_for_target(target_id),
+            "filter_breakdown": db.get_target_filter_breakdown(target_id),
+        }
+    finally:
+        db.close()
+
+
+@app.put("/api/targets/{target_id}")
+def api_update_target(target_id: int, req: TargetUpdateReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            """
+            UPDATE targets
+            SET canonical_name = ?, common_name = ?, target_type = ?, status = ?, notes = ?
+            WHERE id = ?
+            """,
+            (
+                req.canonical_name.strip(),
+                req.common_name.strip(),
+                req.target_type.strip(),
+                req.status.strip(),
+                req.notes.strip(),
+                target_id,
+            ),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.delete("/api/targets/{target_id}")
+def api_delete_target(target_id: int):
+    db = get_db()
+    try:
+        db.conn.execute("DELETE FROM sessions WHERE target_id = ?", (target_id,))
+        db.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.delete("/api/sessions/{session_id}")
+def api_delete_session(session_id: int):
+    db = get_db()
+    try:
+        db.conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+# =============================================================================
+# EQUIPMENT & RIGS CRUD
+# =============================================================================
+@app.post("/api/equipment/optics")
+def api_add_optic(req: OpticReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "INSERT INTO optics (name, focal_length_mm, aperture_mm, reducer_factor) VALUES (?, ?, ?, ?)",
+            (req.name.strip(), req.focal_length_mm, req.aperture_mm, req.reducer_factor),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+@app.put("/api/equipment/optics/{item_id}")
+def api_edit_optic(item_id: int, req: OpticReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "UPDATE optics SET name = ?, focal_length_mm = ?, aperture_mm = ?, reducer_factor = ? WHERE id = ?",
+            (req.name.strip(), req.focal_length_mm, req.aperture_mm, req.reducer_factor, item_id),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.put("/api/equipment/cameras/{item_id}")
+def api_edit_camera(item_id: int, req: CameraReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "UPDATE cameras SET name = ?, sensor_width_px = ?, sensor_height_px = ?, pixel_size_um = ?, is_mono = ? WHERE id = ?",
+            (req.name.strip(), req.sensor_width_px, req.sensor_height_px, req.pixel_size_um, 1 if req.is_mono else 0, item_id),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.put("/api/equipment/filters/{item_id}")
+def api_edit_filter(item_id: int, req: FilterReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "UPDATE filters SET name = ?, band_type = ? WHERE id = ?",
+            (req.name.strip(), req.band_type.strip(), item_id),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.put("/api/equipment/rigs/{rig_id}")
+def api_edit_rig(rig_id: int, req: RigReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "UPDATE rigs SET name = ?, optic_id = ?, camera_id = ?, filter_id = ? WHERE id = ?",
+            (req.name.strip(), req.optic_id, req.camera_id, req.filter_id, rig_id),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+@app.delete("/api/equipment/optics/{item_id}")
+def api_del_optic(item_id: int):
+    db = get_db()
+    try:
+        db.conn.execute("DELETE FROM optics WHERE id = ?", (item_id,))
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.post("/api/equipment/cameras")
+def api_add_camera(req: CameraReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "INSERT INTO cameras (name, sensor_width_px, sensor_height_px, pixel_size_um, is_mono) VALUES (?, ?, ?, ?, ?)",
+            (req.name.strip(), req.sensor_width_px, req.sensor_height_px, req.pixel_size_um, 1 if req.is_mono else 0),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.delete("/api/equipment/cameras/{item_id}")
+def api_del_camera(item_id: int):
+    db = get_db()
+    try:
+        db.conn.execute("DELETE FROM cameras WHERE id = ?", (item_id,))
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.post("/api/equipment/filters")
+def api_add_filter(req: FilterReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "INSERT INTO filters (name, band_type) VALUES (?, ?)",
+            (req.name.strip(), req.band_type.strip()),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.delete("/api/equipment/filters/{item_id}")
+def api_del_filter(item_id: int):
+    db = get_db()
+    try:
+        db.conn.execute("DELETE FROM filters WHERE id = ?", (item_id,))
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.post("/api/equipment/rigs")
+def api_add_rig(req: RigReq):
+    db = get_db()
+    try:
+        db.conn.execute(
+            "INSERT INTO rigs (name, optic_id, camera_id, filter_id) VALUES (?, ?, ?, ?)",
+            (req.name.strip(), req.optic_id, req.camera_id, req.filter_id),
+        )
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+@app.delete("/api/equipment/rigs/{rig_id}")
+def api_del_rig(rig_id: int):
+    db = get_db()
+    try:
+        db.conn.execute("DELETE FROM rigs WHERE id = ?", (rig_id,))
+        db.conn.commit()
+        return {"status": "ok"}
+    finally:
+        db.close()
+
+
+# =============================================================================
+# SETTINGS, LOCATION & FITS SCANNER
+# =============================================================================
+@app.post("/api/settings")
+def api_save_settings(req: SettingsReq):
+    config_mgr.save({
+        "obs_lat": req.obs_lat,
+        "obs_lon": req.obs_lon,
+        "min_altitude_deg": req.min_altitude_deg,
+        "min_total_exposure_min": req.min_total_exposure_min,
+        "exclude_keywords": [k.strip() for k in req.exclude_keywords if k.strip()],
+    })
+    return {"status": "ok", "config": config_mgr.data}
+
+
+@app.get("/api/location/detect")
+def api_detect_location():
+    try:
+        lat, lon, source = detect_system_coordinates()
+        config_mgr.save({"obs_lat": lat, "obs_lon": lon})
+        return {"lat": lat, "lon": lon, "source": source}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/scan/pick-and-run")
+def api_scan_fits():
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    folder = filedialog.askdirectory(title="Select Root Folder Containing FITS Lights")
+    root.destroy()
+
+    if not folder:
+        return {"status": "cancelled"}
+
+    db = get_db()
+    try:
+        already_scanned = db.get_scanned_files_index()
+        rigs_detailed = db.get_rigs_detailed()
+        drafts, auto_skipped = scan_folder_for_new_sessions(
+            root_dir=folder,
+            already_scanned=already_scanned,
+            rigs_detailed=rigs_detailed,
+            exclude_keywords=config_mgr.get_exclude_keywords(),
+            min_total_exposure_sec=config_mgr.get_min_total_exposure_min() * 60.0,
+        )
+        if auto_skipped:
+            db.mark_files_scanned([(p, sz, mt, None) for (p, sz, mt) in auto_skipped])
+
+        imported = 0
+        for d in drafts:
+            t_obj = db.get_or_create_target(d.target_name, ra_deg=d.ra_deg, dec_deg=d.dec_deg)
+            existing = db.find_existing_session(
+                t_obj.id, d.session_date, d.filter_name, d.exposure_sec, d.matched_rig_id
+            )
+            if existing and existing["frame_count"] == d.frame_count:
+                db.mark_files_scanned([(p, sz, mt, None) for (p, sz, mt) in d.files])
+                continue
+
+            sess = Session(
+                id=existing["id"] if existing else None,
+                target_id=t_obj.id,
+                rig_id=d.matched_rig_id,
+                session_date=d.session_date,
+                filter_name=d.filter_name,
+                calib_mask=d.calib_mask,
+                frame_count=d.frame_count,
+                exposure_sec=d.exposure_sec,
+                total_integration_sec=round(d.total_integration_sec, 2),
+                rotation_angle=d.rotation_angle,
+                gain=d.gain,
+                sensor_temp=d.sensor_temp,
+                source_type="FITS",
+                folder_path=d.folder_path,
+            )
+            sid = db.save_session(sess)
+            db.mark_files_scanned([(p, sz, mt, sid) for (p, sz, mt) in d.files])
+            imported += 1
+
+        return {
+            "status": "ok",
+            "imported_sessions": imported,
+            "skipped_files": len(auto_skipped),
+            "scanned_folder": folder,
+        }
+    finally:
+        db.close()
+
+
+# =============================================================================
+# PLANNER, CATALOG & EXPORTS (N.I.N.A. .JSON & iCALENDAR .ICS)
+# =============================================================================
+@app.post("/api/catalog/download")
+def api_download_catalog():
+    try:
+        count = download_openngc_catalog(CATALOG_PATH)
+        return {"status": "ok", "count": count}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post("/api/planner/evaluate")
+def api_evaluate_night(req: PlanRequest):
+    db = get_db()
+    try:
+        config_mgr.save({"obs_lat": req.lat, "obs_lon": req.lon, "min_altitude_deg": req.min_alt})
+        all_rigs = [compute_rig_optical_profile(r) for r in db.get_rigs_full_specs()]
+        selected_rigs = [r for r in all_rigs if not req.rig_ids or r.rig_id in req.rig_ids]
+        if not selected_rigs:
+            raise HTTPException(status_code=400, detail="No active rigs selected.")
+
+        if req.source == "local":
+            base_catalog = load_openngc_catalog(CATALOG_PATH)
+        elif req.source == "online":
+            base_catalog = fetch_online_simbad_catalog(min_size_arcmin=2.0)
+        else:
+            base_catalog = []
+
+        portfolio = db.get_portfolio_summary()
+        candidates = build_candidate_pool(base_catalog, portfolio)
+        night_info = get_night_summary(req.night_date, req.lat, req.lon)
+        moon_details = _compute_moon_phase_details(req.night_date, req.lon)
+        weather_details = fetch_night_weather_forecast(req.night_date, req.lat, req.lon)
+
+        unified, lookup = evaluate_all_visible_targets(
+            rigs=selected_rigs,
+            candidates=candidates,
+            night_info=night_info,
+            lat_deg=req.lat,
+            lon_deg=req.lon,
+            min_alt_deg=req.min_alt,
+            top_n_per_rig=req.top_n,
+        )
+
+        def serialize_rec(rec):
+            return {
+                "rig": rec.rig.__dict__,
+                "canonical_name": rec.canonical_name,
+                "common_name": rec.common_name,
+                "target_type": rec.target_type,
+                "type_acronym": rec.type_acronym,
+                "ra_deg": rec.ra_deg,
+                "dec_deg": rec.dec_deg,
+                "major_arcmin": rec.major_arcmin,
+                "minor_arcmin": rec.minor_arcmin,
+                "preferred_band": rec.preferred_band,
+                "portfolio_status": rec.portfolio_status,
+                "logged_hours": rec.logged_hours,
+                "channel_logged_hours": rec.channel_logged_hours,
+                "score": rec.score,
+                "useful_hours": rec.useful_hours,
+                "max_alt_deg": rec.max_alt_deg,
+                "transit_utc_str": rec.transit_utc_str,
+                "window_start": rec.window_start_dt.strftime("%H:%M"),
+                "window_end": rec.window_end_dt.strftime("%H:%M"),
+                "window_start_iso": rec.window_start_dt.isoformat(),
+                "window_end_iso": rec.window_end_dt.isoformat(),
+                "moon_sep_deg": rec.moon_sep_deg,
+                "fov_fill_pct": rec.fov_fill_pct,
+                "reason_summary": rec.reason_summary,
+                "is_suggested": rec.is_suggested,
+            }
+
+        lookup_serialized = {
+            f"{rid}:{t_key}": serialize_rec(rec) for (rid, t_key), rec in lookup.items()
+        }
+
+        return {
+            "night_summary": {
+                "dark_start_utc": night_info["dark_start_utc"],
+                "dark_end_utc": night_info["dark_end_utc"],
+                "dark_hours": night_info["dark_hours"],
+                "moon_illum_pct": night_info["moon_illum_pct"],
+            },
+            "moon": moon_details,
+            "weather": weather_details,
+            "total_candidates": len(candidates),
+            "targets": [serialize_rec(r) for r in unified],
+            "lookup": lookup_serialized,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    finally:
+        db.close()
+
+
+def _reconstruct_recs(db: LogbookDatabase, items: list[ExportPlanItem]) -> list[TargetRecommendation]:
+    rigs_map = {r["id"]: compute_rig_optical_profile(r) for r in db.get_rigs_full_specs()}
+    recs: list[TargetRecommendation] = []
+    now_dt = datetime.now()
+    for item in items:
+        rig_prof = rigs_map.get(item.rig_id)
+        if not rig_prof:
+            continue
+        if item.filter_name.strip():
+            rig_prof.filter_name = item.filter_name.strip()
+        w_start = datetime.fromisoformat(item.window_start_iso) if item.window_start_iso else now_dt
+        w_end = datetime.fromisoformat(item.window_end_iso) if item.window_end_iso else now_dt
+        recs.append(
+            TargetRecommendation(
+                rig=rig_prof,
+                canonical_name=item.canonical_name,
+                common_name=item.common_name,
+                target_type=item.target_type,
+                ra_deg=item.ra_deg,
+                dec_deg=item.dec_deg,
+                major_arcmin=item.major_arcmin,
+                minor_arcmin=item.minor_arcmin,
+                preferred_band="Broadband",
+                portfolio_status=None,
+                logged_hours=0.0,
+                score=100.0,
+                useful_hours=item.useful_hours,
+                max_alt_deg=item.max_alt_deg,
+                transit_utc_str=item.transit_utc_str,
+                window_start_dt=w_start,
+                window_end_dt=w_end,
+                moon_sep_deg=item.moon_sep_deg,
+                fov_fill_pct=item.fov_fill_pct,
+                reason_summary=item.reason_summary,
+            )
+        )
+    return recs
+
+
+@app.post("/api/planner/save-logbook")
+def api_save_plan_logbook(req: ExportPlanRequest):
+    db = get_db()
+    try:
+        rigs_map = {r["id"]: r for r in db.get_rigs_full_specs()}
+        saved = 0
+        for item in req.items:
+            t_obj = db.get_or_create_target(
+                item.canonical_name,
+                ra_deg=item.ra_deg,
+                dec_deg=item.dec_deg,
+                default_status="Planned",
+            )
+            if not t_obj.common_name and item.common_name:
+                t_obj.common_name = item.common_name
+            if t_obj.target_type == "Unknown" and item.target_type:
+                t_obj.target_type = item.target_type
+            db.save_target(t_obj)
+
+            rig_row = rigs_map.get(item.rig_id)
+            flt_name = item.filter_name.strip() or (rig_row["filter_name"] if rig_row else "No Filter")
+            frames = max(1, int((item.useful_hours * 3600) // 300))
+
+            sess = Session(
+                target_id=t_obj.id,
+                rig_id=item.rig_id,
+                session_date=req.night_date,
+                filter_name=flt_name,
+                frame_count=frames,
+                exposure_sec=300.0,
+                total_integration_sec=round(frames * 300.0, 2),
+                source_type="PLANNED",
+                notes=f"Planned via Modern UI ({item.reason_summary})",
+            )
+            db.save_session(sess)
+            saved += 1
+        return {"status": "ok", "saved": saved}
+    finally:
+        db.close()
+
+
+@app.post("/api/planner/export-nina")
+def api_export_nina(req: ExportPlanRequest):
+    db = get_db()
+    try:
+        recs = _reconstruct_recs(db, req.items)
+        tmp_path = APP_DIR / f"_tmp_nina_{req.night_date}.json"
+        export_recommendations_to_nina_sequence(recs, tmp_path)
+        content = tmp_path.read_text(encoding="utf-8")
+        tmp_path.unlink(missing_ok=True)
+        return Response(
+            content=content,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="NINA_AstroPlan_{req.night_date}.json"'},
+        )
+    finally:
+        db.close()
+
+
+@app.post("/api/planner/export-ics")
+def api_export_ics(req: ExportPlanRequest):
+    db = get_db()
+    try:
+        recs = _reconstruct_recs(db, req.items)
+        tmp_path = APP_DIR / f"_tmp_ics_{req.night_date}.ics"
+        export_recommendations_to_ics(recs, tmp_path, req.lat, req.lon)
+        content = tmp_path.read_text(encoding="utf-8")
+        tmp_path.unlink(missing_ok=True)
+        return Response(
+            content=content,
+            media_type="text/calendar",
+            headers={"Content-Disposition": f'attachment; filename="AstroPlan_{req.night_date}.ics"'},
+        )
+    finally:
+        db.close()
+
+
+def find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def start_api_server(port: int):
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    port = find_free_port()
+    t = threading.Thread(target=start_api_server, args=(port,), daemon=True)
+    t.start()
+
+    webview.create_window(
+        title="AstroLogbook — Deep-Sky Session & Multi-Rig Planner",
+        url=f"http://127.0.0.1:{port}/",
+        width=1460,
+        height=880,
+        background_color="#070b14",
+    )
+    webview.start()

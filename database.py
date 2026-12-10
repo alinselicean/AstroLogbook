@@ -1,55 +1,181 @@
-import sqlite3
 from pathlib import Path
-from models import Camera, Optic, Filter, Rig, Target, Session
+import re
+import sqlite3
+from models import Session, Target
+
+FILTER_CHANNEL_COLORS = {
+    "L": "#e2e8f0",
+    "LUM": "#e2e8f0",
+    "LUMINANCE": "#e2e8f0",
+    "R": "#ef4444",
+    "RED": "#ef4444",
+    "G": "#22c55e",
+    "GREEN": "#22c55e",
+    "B": "#3b82f6",
+    "BLUE": "#3b82f6",
+    "HA": "#f43f5e",
+    "H-ALPHA": "#f43f5e",
+    "HALPHA": "#f43f5e",
+    "OIII": "#06b6d4",
+    "O3": "#06b6d4",
+    "SII": "#f97316",
+    "S2": "#f97316",
+    "L-ENHANCE": "#ec4899",
+    "L-EXTREME": "#e11d48",
+    "L-ULTIMATE": "#be123c",
+}
+
+WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
+    "AE AURIGAE": ("AE Aurigae Star", "Star"),
+    "AE-AURIGAE": ("AE Aurigae Star", "Star"),
+    "IC 1396": ("Elephant's Trunk Nebula", "Emission Nebula"),
+    "IC1396": ("Elephant's Trunk Nebula", "Emission Nebula"),
+    "IC 405": ("Flaming Star Nebula", "Emission Nebula"),
+    "IC405": ("Flaming Star Nebula", "Emission Nebula"),
+    "IC 410": ("Tadpoles Nebula", "Emission Nebula"),
+    "IC410": ("Tadpoles Nebula", "Emission Nebula"),
+    "IC 1805": ("Heart Nebula", "Emission Nebula"),
+    "IC1805": ("Heart Nebula", "Emission Nebula"),
+    "IC 1848": ("Soul Nebula", "Emission Nebula"),
+    "IC1848": ("Soul Nebula", "Emission Nebula"),
+    "IC 434": ("Horsehead Nebula", "Emission Nebula"),
+    "IC434": ("Horsehead Nebula", "Emission Nebula"),
+    "NGC 7000": ("North America Nebula", "Emission Nebula"),
+    "NGC7000": ("North America Nebula", "Emission Nebula"),
+    "NGC 6960": ("Western Veil Nebula", "Supernova Remnant"),
+    "NGC6960": ("Western Veil Nebula", "Supernova Remnant"),
+    "NGC 6992": ("Eastern Veil Nebula", "Supernova Remnant"),
+    "NGC6992": ("Eastern Veil Nebula", "Supernova Remnant"),
+    "NGC 281": ("Pacman Nebula", "Emission Nebula"),
+    "NGC281": ("Pacman Nebula", "Emission Nebula"),
+    "NGC 1491": ("Fossil Footprint Nebula", "Emission Nebula"),
+    "NGC1491": ("Fossil Footprint Nebula", "Emission Nebula"),
+    "NGC 7635": ("Bubble Nebula", "Emission Nebula"),
+    "NGC7635": ("Bubble Nebula", "Emission Nebula"),
+    "NGC 2244": ("Rosette Nebula", "Emission Nebula"),
+    "NGC2244": ("Rosette Nebula", "Emission Nebula"),
+    "M 31": ("Andromeda Galaxy", "Galaxy"),
+    "M31": ("Andromeda Galaxy", "Galaxy"),
+    "M 33": ("Triangulum Galaxy", "Galaxy"),
+    "M33": ("Triangulum Galaxy", "Galaxy"),
+    "M 42": ("Orion Nebula", "Emission Nebula"),
+    "M42": ("Orion Nebula", "Emission Nebula"),
+    "M 45": ("Pleiades", "Open Cluster"),
+    "M45": ("Pleiades", "Open Cluster"),
+    "M 51": ("Whirlpool Galaxy", "Galaxy"),
+    "M51": ("Whirlpool Galaxy", "Galaxy"),
+    "M 81": ("Bode's Galaxy", "Galaxy"),
+    "M81": ("Bode's Galaxy", "Galaxy"),
+    "M 82": ("Cigar Galaxy", "Galaxy"),
+    "M82": ("Cigar Galaxy", "Galaxy"),
+    "M 101": ("Pinwheel Galaxy", "Galaxy"),
+    "M101": ("Pinwheel Galaxy", "Galaxy"),
+    "M 104": ("Sombrero Galaxy", "Galaxy"),
+    "M104": ("Sombrero Galaxy", "Galaxy"),
+    "M 27": ("Dumbbell Nebula", "Planetary Nebula"),
+    "M27": ("Dumbbell Nebula", "Planetary Nebula"),
+    "M 57": ("Ring Nebula", "Planetary Nebula"),
+    "M57": ("Ring Nebula", "Planetary Nebula"),
+    "M 1": ("Crab Nebula", "Supernova Remnant"),
+    "M1": ("Crab Nebula", "Supernova Remnant"),
+    "M 13": ("Hercules Globular Cluster", "Globular Cluster"),
+    "M13": ("Hercules Globular Cluster", "Globular Cluster"),
+}
+
+
+def get_filter_badge_color(filter_name: str) -> str:
+    key = (filter_name or "").strip().upper()
+    if key in FILTER_CHANNEL_COLORS:
+        return FILTER_CHANNEL_COLORS[key]
+    if "HA" in key:
+        return "#f43f5e"
+    if "OIII" in key or "O3" in key:
+        return "#06b6d4"
+    if "SII" in key or "S2" in key:
+        return "#f97316"
+    return "#38bdf8"
+
+
+def get_target_type_acronym(target_type: str) -> str:
+    """Maps a full astronomical object type string to a standard 3-letter acronym."""
+    t = (target_type or "").strip().lower()
+    if not t or t == "unknown":
+        return "DSO"
+    if "planetary" in t or t == "pln":
+        return "PlN"
+    if "supernova" in t or "remnant" in t or t == "snr":
+        return "SNR"
+    if "nebula" in t or "hii" in t or t == "nbl":
+        return "Nbl"
+    if "galaxy" in t or t == "glx":
+        return "Glx"
+    if "globular" in t or t == "gcl":
+        return "GCl"
+    if "open" in t or "cluster" in t or t == "ocl":
+        return "OCl"
+    if "star" in t or "double" in t or "variable" in t or t == "str":
+        return "Str"
+    if "comet" in t or t == "cmt":
+        return "Cmt"
+    if "planet" in t or "moon" in t or "solar" in t or t == "sol":
+        return "Sol"
+    return t[:3].capitalize()
+
+
+def _normalize_lookup_key(name: str) -> str:
+    """Normalizes catalog IDs (e.g., 'NGC0281', 'NGC 281-20240714', 'IC1396') to a clean lookup key."""
+    s = (name or "").strip().upper()
+    s = re.sub(r"[-_]\d{6,8}$", "", s)
+    m = re.match(r"^(M|NGC|IC|SH2|LDN|LBN|HIP|B)\s*[-_ ]*0*(\d+.*)$", s)
+    if m:
+        prefix = "SH2-" if m.group(1) == "SH2" else f"{m.group(1)} "
+        return f"{prefix}{m.group(2)}".strip()
+    return s
 
 
 class LogbookDatabase:
-    """Manages SQLite persistence for equipment, rigs, target portfolio, and sessions."""
-
-    def __init__(self, db_path: str | Path):
-        self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path))
+    def __init__(self, db_path: Path):
+        self.db_path = db_path
+        self.conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON;")
-        self._create_tables()
+        self._init_schema()
 
-    def _create_tables(self):
-        cur = self.conn.cursor()
-        cur.executescript("""
+    def _init_schema(self):
+        self.conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS optics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                focal_length_mm REAL NOT NULL,
+                aperture_mm REAL NOT NULL,
+                reducer_factor REAL DEFAULT 1.0
+            );
+
             CREATE TABLE IF NOT EXISTS cameras (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
                 sensor_width_px INTEGER NOT NULL,
                 sensor_height_px INTEGER NOT NULL,
                 pixel_size_um REAL NOT NULL,
-                is_mono INTEGER NOT NULL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS optics (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL UNIQUE,
-                focal_length_mm REAL NOT NULL,
-                aperture_mm REAL NOT NULL,
-                reducer_factor REAL NOT NULL DEFAULT 1.0
+                is_mono INTEGER DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS filters (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
-                band_type TEXT NOT NULL
+                band_type TEXT DEFAULT 'Broadband'
             );
 
             CREATE TABLE IF NOT EXISTS rigs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
-                camera_id INTEGER NOT NULL,
                 optic_id INTEGER NOT NULL,
-                filter_id INTEGER,
-                notes TEXT DEFAULT '',
-                FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
-                FOREIGN KEY (optic_id) REFERENCES optics(id) ON DELETE RESTRICT,
-                FOREIGN KEY (filter_id) REFERENCES filters(id) ON DELETE SET NULL
+                camera_id INTEGER NOT NULL,
+                filter_id INTEGER NOT NULL,
+                FOREIGN KEY (optic_id) REFERENCES optics(id),
+                FOREIGN KEY (camera_id) REFERENCES cameras(id),
+                FOREIGN KEY (filter_id) REFERENCES filters(id)
             );
 
             CREATE TABLE IF NOT EXISTS targets (
@@ -59,7 +185,7 @@ class LogbookDatabase:
                 target_type TEXT DEFAULT 'Unknown',
                 ra_deg REAL,
                 dec_deg REAL,
-                status TEXT NOT NULL DEFAULT 'In Progress',
+                status TEXT DEFAULT 'In Progress',
                 notes TEXT DEFAULT ''
             );
 
@@ -69,14 +195,14 @@ class LogbookDatabase:
                 rig_id INTEGER,
                 session_date TEXT NOT NULL,
                 filter_name TEXT DEFAULT '',
-                calib_mask INTEGER NOT NULL DEFAULT 0,
-                frame_count INTEGER NOT NULL DEFAULT 0,
-                exposure_sec REAL NOT NULL DEFAULT 0,
-                total_integration_sec REAL NOT NULL DEFAULT 0,
+                calib_mask TEXT DEFAULT '',
+                frame_count INTEGER NOT NULL,
+                exposure_sec REAL NOT NULL,
+                total_integration_sec REAL NOT NULL,
                 rotation_angle REAL,
                 gain INTEGER,
                 sensor_temp REAL,
-                source_type TEXT NOT NULL DEFAULT 'FITS',
+                source_type TEXT DEFAULT 'FITS',
                 folder_path TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
                 FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
@@ -85,235 +211,169 @@ class LogbookDatabase:
 
             CREATE TABLE IF NOT EXISTS scanned_files (
                 file_path TEXT PRIMARY KEY,
-                size_bytes INTEGER NOT NULL,
-                mtime REAL NOT NULL,
-                session_id INTEGER,
-                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE SET NULL
+                file_size INTEGER,
+                mtime REAL,
+                session_id INTEGER
             );
-
-            CREATE INDEX IF NOT EXISTS idx_sessions_target ON sessions(target_id);
-            CREATE INDEX IF NOT EXISTS idx_sessions_date ON sessions(session_date);
-        """)
-        existing_cols = {row[1] for row in cur.execute("PRAGMA table_info(sessions)").fetchall()}
-        if "calib_mask" not in existing_cols:
-            cur.execute("ALTER TABLE sessions ADD COLUMN calib_mask INTEGER NOT NULL DEFAULT 0")
+            """
+        )
         self.conn.commit()
+        self._ensure_default_placeholders()
 
-    # =========================================================================
-    # CAMERA OPERATIONS
-    # =========================================================================
-    def save_camera(self, cam: Camera) -> int:
+    def _ensure_default_placeholders(self):
         cur = self.conn.cursor()
-        if cam.id is None:
-            cur.execute(
-                """INSERT INTO cameras (name, sensor_width_px, sensor_height_px, pixel_size_um, is_mono)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (cam.name, cam.sensor_width_px, cam.sensor_height_px, cam.pixel_size_um, int(cam.is_mono)),
-            )
-            cam.id = cur.lastrowid
-        else:
-            cur.execute(
-                """UPDATE cameras
-                   SET name=?, sensor_width_px=?, sensor_height_px=?, pixel_size_um=?, is_mono=?
-                   WHERE id=?""",
-                (cam.name, cam.sensor_width_px, cam.sensor_height_px, cam.pixel_size_um, int(cam.is_mono), cam.id),
-            )
-        self.conn.commit()
-        return cam.id
+        cur.execute("SELECT COUNT(*) FROM filters")
+        if cur.fetchone()[0] == 0:
+            default_filters = [
+                ("No Filter", "Broadband"),
+                ("UV/IR Cut", "Broadband"),
+                ("L", "Broadband"),
+                ("R", "Broadband"),
+                ("G", "Broadband"),
+                ("B", "Broadband"),
+                ("Ha", "Narrowband"),
+                ("OIII", "Narrowband"),
+                ("SII", "Narrowband"),
+                ("L-Enhance", "Dual-Band"),
+                ("L-Extreme", "Dual-Band"),
+                ("L-Ultimate", "Dual-Band"),
+            ]
+            cur.executemany("INSERT OR IGNORE INTO filters (name, band_type) VALUES (?, ?)", default_filters)
+            self.conn.commit()
 
-    def get_cameras(self) -> list[Camera]:
-        rows = self.conn.execute("SELECT * FROM cameras ORDER BY name").fetchall()
-        return [
-            Camera(
-                id=r["id"],
-                name=r["name"],
-                sensor_width_px=r["sensor_width_px"],
-                sensor_height_px=r["sensor_height_px"],
-                pixel_size_um=r["pixel_size_um"],
-                is_mono=bool(r["is_mono"]),
-            )
-            for r in rows
-        ]
+    # =========================================================================
+    # SCANNED FILES INDEX
+    # =========================================================================
+    def get_scanned_files_index(self) -> dict[str, tuple[int, float]]:
+        rows = self.conn.execute("SELECT file_path, file_size, mtime FROM scanned_files").fetchall()
+        return {r["file_path"]: (r["file_size"], r["mtime"]) for r in rows}
 
-    def delete_camera(self, camera_id: int):
-        self.conn.execute("DELETE FROM cameras WHERE id = ?", (camera_id,))
+    def mark_files_scanned(self, entries: list[tuple[str, int, float, int | None]]):
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO scanned_files (file_path, file_size, mtime, session_id) VALUES (?, ?, ?, ?)",
+            entries,
+        )
         self.conn.commit()
 
     # =========================================================================
-    # OPTIC OPERATIONS
+    # RIGS & EQUIPMENT QUERIES
     # =========================================================================
-    def save_optic(self, opt: Optic) -> int:
-        cur = self.conn.cursor()
-        if opt.id is None:
-            cur.execute(
-                """INSERT INTO optics (name, focal_length_mm, aperture_mm, reducer_factor)
-                   VALUES (?, ?, ?, ?)""",
-                (opt.name, opt.focal_length_mm, opt.aperture_mm, opt.reducer_factor),
-            )
-            opt.id = cur.lastrowid
-        else:
-            cur.execute(
-                """UPDATE optics
-                   SET name=?, focal_length_mm=?, aperture_mm=?, reducer_factor=?
-                   WHERE id=?""",
-                (opt.name, opt.focal_length_mm, opt.aperture_mm, opt.reducer_factor, opt.id),
-            )
-        self.conn.commit()
-        return opt.id
-
-    def get_optics(self) -> list[Optic]:
-        rows = self.conn.execute("SELECT * FROM optics ORDER BY name").fetchall()
-        return [
-            Optic(
-                id=r["id"],
-                name=r["name"],
-                focal_length_mm=r["focal_length_mm"],
-                aperture_mm=r["aperture_mm"],
-                reducer_factor=r["reducer_factor"],
-            )
-            for r in rows
-        ]
-
-    def delete_optic(self, optic_id: int):
-        self.conn.execute("DELETE FROM optics WHERE id = ?", (optic_id,))
-        self.conn.commit()
-
-    # =========================================================================
-    # FILTER OPERATIONS
-    # =========================================================================
-    def save_filter(self, flt: Filter) -> int:
-        cur = self.conn.cursor()
-        if flt.id is None:
-            cur.execute(
-                "INSERT INTO filters (name, band_type) VALUES (?, ?)",
-                (flt.name, flt.band_type),
-            )
-            flt.id = cur.lastrowid
-        else:
-            cur.execute(
-                "UPDATE filters SET name=?, band_type=? WHERE id=?",
-                (flt.name, flt.band_type, flt.id),
-            )
-        self.conn.commit()
-        return flt.id
-
-    def get_filters(self) -> list[Filter]:
-        rows = self.conn.execute("SELECT * FROM filters ORDER BY name").fetchall()
-        return [Filter(id=r["id"], name=r["name"], band_type=r["band_type"]) for r in rows]
-
-    def delete_filter(self, filter_id: int):
-        self.conn.execute("DELETE FROM filters WHERE id = ?", (filter_id,))
-        self.conn.commit()
-
-    # =========================================================================
-    # RIG OPERATIONS
-    # =========================================================================
-    def save_rig(self, rig: Rig) -> int:
-        cur = self.conn.cursor()
-        if rig.id is None:
-            cur.execute(
-                """INSERT INTO rigs (name, camera_id, optic_id, filter_id, notes)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (rig.name, rig.camera_id, rig.optic_id, rig.filter_id, rig.notes),
-            )
-            rig.id = cur.lastrowid
-        else:
-            cur.execute(
-                """UPDATE rigs
-                   SET name=?, camera_id=?, optic_id=?, filter_id=?, notes=?
-                   WHERE id=?""",
-                (rig.name, rig.camera_id, rig.optic_id, rig.filter_id, rig.notes, rig.id),
-            )
-        self.conn.commit()
-        return rig.id
-
     def get_rigs_detailed(self) -> list[dict]:
-        """Returns all rigs joined with component names and calculated effective focal length."""
-        query = """
-            SELECT 
-                r.id, r.name, r.camera_id, r.optic_id, r.filter_id, r.notes,
-                c.name AS camera_name, c.is_mono,
-                o.name AS optic_name,
-                ROUND(o.focal_length_mm * o.reducer_factor, 1) AS effective_focal_mm,
-                COALESCE(f.name, 'No Filter') AS filter_name,
-                COALESCE(f.band_type, 'Broadband') AS band_type
+        rows = self.conn.execute(
+            """
+            SELECT r.id, r.name, c.name AS camera_name, c.is_mono, o.focal_length_mm, o.reducer_factor, f.name AS filter_name
             FROM rigs r
             JOIN cameras c ON r.camera_id = c.id
             JOIN optics o ON r.optic_id = o.id
-            LEFT JOIN filters f ON r.filter_id = f.id
+            JOIN filters f ON r.filter_id = f.id
             ORDER BY r.name
-        """
-        rows = self.conn.execute(query).fetchall()
+            """
+        ).fetchall()
         return [dict(r) for r in rows]
 
     def get_rigs_full_specs(self) -> list[dict]:
-        """Returns all rigs with full sensor and optical specifications for FOV and sampling calculations."""
-        query = """
+        rows = self.conn.execute(
+            """
             SELECT
-                r.id, r.name, r.camera_id, r.optic_id, r.filter_id, r.notes,
-                c.name AS camera_name,
-                c.sensor_width_px,
-                c.sensor_height_px,
-                c.pixel_size_um,
-                c.is_mono,
-                o.name AS optic_name,
-                o.focal_length_mm,
-                o.aperture_mm,
-                o.reducer_factor,
-                ROUND(o.focal_length_mm * o.reducer_factor, 1) AS effective_focal_mm,
+                r.id,
+                r.name,
+                c.id AS camera_id,
+                COALESCE(c.name, 'Unknown Camera') AS camera_name,
+                COALESCE(c.sensor_width_px, 3000) AS sensor_width_px,
+                COALESCE(c.sensor_height_px, 3000) AS sensor_height_px,
+                COALESCE(c.pixel_size_um, 3.76) AS pixel_size_um,
+                COALESCE(c.is_mono, 0) AS is_mono,
+                o.id AS optic_id,
+                COALESCE(o.name, 'Unknown Optic') AS optic_name,
+                COALESCE(o.focal_length_mm, 500.0) AS focal_length_mm,
+                COALESCE(o.aperture_mm, 80.0) AS aperture_mm,
+                COALESCE(o.reducer_factor, 1.0) AS reducer_factor,
+                f.id AS filter_id,
                 COALESCE(f.name, 'No Filter') AS filter_name,
                 COALESCE(f.band_type, 'Broadband') AS band_type
             FROM rigs r
-            JOIN cameras c ON r.camera_id = c.id
-            JOIN optics o ON r.optic_id = o.id
+            LEFT JOIN cameras c ON r.camera_id = c.id
+            LEFT JOIN optics o ON r.optic_id = o.id
             LEFT JOIN filters f ON r.filter_id = f.id
             ORDER BY r.name
-        """
-        rows = self.conn.execute(query).fetchall()
+            """
+        ).fetchall()
         return [dict(r) for r in rows]
 
-    def delete_rig(self, rig_id: int):
-        self.conn.execute("DELETE FROM rigs WHERE id = ?", (rig_id,))
-        self.conn.commit()
+    # =========================================================================
+    # TARGETS, METADATA ENRICHMENT & SESSIONS CRUD
+    # =========================================================================
+    def enrich_targets_from_catalog(self, catalog_entries: list[dict]) -> int:
+        """
+        Matches portfolio targets against OpenNGC/SIMBAD entries and well-known DSO aliases
+        to populate missing friendly common names, object types, and coordinates.
+        """
+        cat_lookup: dict[str, dict] = {}
+        for item in catalog_entries:
+            norm = _normalize_lookup_key(item.get("canonical_name") or "")
+            if norm:
+                cat_lookup[norm] = item
+            raw_up = (item.get("canonical_name") or "").strip().upper()
+            if raw_up:
+                cat_lookup[raw_up] = item
 
-    # =========================================================================
-    # TARGET & PORTFOLIO OPERATIONS
-    # =========================================================================
-    def save_target(self, target: Target) -> int:
-        cur = self.conn.cursor()
-        if target.id is None:
-            cur.execute(
-                """INSERT INTO targets (canonical_name, common_name, target_type, ra_deg, dec_deg, status, notes)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    target.canonical_name,
-                    target.common_name,
-                    target.target_type,
-                    target.ra_deg,
-                    target.dec_deg,
-                    target.status,
-                    target.notes,
-                ),
-            )
-            target.id = cur.lastrowid
-        else:
-            cur.execute(
-                """UPDATE targets
-                   SET canonical_name=?, common_name=?, target_type=?, ra_deg=?, dec_deg=?, status=?, notes=?
-                   WHERE id=?""",
-                (
-                    target.canonical_name,
-                    target.common_name,
-                    target.target_type,
-                    target.ra_deg,
-                    target.dec_deg,
-                    target.status,
-                    target.notes,
-                    target.id,
-                ),
-            )
-        self.conn.commit()
-        return target.id
+        rows = self.conn.execute("SELECT * FROM targets").fetchall()
+        updated_count = 0
+
+        for r in rows:
+            canon = r["canonical_name"] or ""
+            norm_key = _normalize_lookup_key(canon)
+            raw_key = canon.strip().upper()
+
+            cur_common = (r["common_name"] or "").strip()
+            cur_type = (r["target_type"] or "Unknown").strip()
+            cur_ra = r["ra_deg"]
+            cur_dec = r["dec_deg"]
+
+            new_common = cur_common
+            new_type = cur_type
+            new_ra = cur_ra
+            new_dec = cur_dec
+
+            # 1. Check built-in friendly names first
+            known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key) or WELL_KNOWN_FRIENDLY_TARGETS.get(raw_key)
+            if known:
+                if not new_common:
+                    new_common = known[0]
+                if not new_type or new_type == "Unknown":
+                    new_type = known[1]
+
+            # 2. Check OpenNGC / external catalog entries
+            cat_match = cat_lookup.get(norm_key) or cat_lookup.get(raw_key)
+            if cat_match:
+                if not new_common and cat_match.get("common_name"):
+                    new_common = cat_match["common_name"]
+                if (not new_type or new_type == "Unknown") and cat_match.get("target_type") not in (None, "", "Unknown"):
+                    new_type = cat_match["target_type"]
+                if new_ra is None and cat_match.get("ra_deg") is not None:
+                    new_ra = cat_match["ra_deg"]
+                if new_dec is None and cat_match.get("dec_deg") is not None:
+                    new_dec = cat_match["dec_deg"]
+
+            # 3. Infer Star type for HIP/HD/HR/named stars if still Unknown
+            if (not new_type or new_type == "Unknown") and re.match(r"^(HIP|HD|HR|SAO|TYC)\s*\d+", norm_key):
+                new_type = "Star"
+
+            if (
+                new_common != cur_common
+                or new_type != cur_type
+                or new_ra != cur_ra
+                or new_dec != cur_dec
+            ):
+                self.conn.execute(
+                    "UPDATE targets SET common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ? WHERE id = ?",
+                    (new_common, new_type, new_ra, new_dec, r["id"]),
+                )
+                updated_count += 1
+
+        if updated_count > 0:
+            self.conn.commit()
+        return updated_count
 
     def get_or_create_target(
         self,
@@ -322,14 +382,12 @@ class LogbookDatabase:
         dec_deg: float | None = None,
         default_status: str = "In Progress",
     ) -> Target:
-        """Finds a target by case-insensitive canonical name or creates a new one."""
+        clean = canonical_name.strip()
         row = self.conn.execute(
-            "SELECT * FROM targets WHERE LOWER(canonical_name) = LOWER(?)",
-            (canonical_name.strip(),),
+            "SELECT * FROM targets WHERE LOWER(canonical_name) = LOWER(?)", (clean,)
         ).fetchone()
-
         if row:
-            target = Target(
+            return Target(
                 id=row["id"],
                 canonical_name=row["canonical_name"],
                 common_name=row["common_name"],
@@ -339,242 +397,40 @@ class LogbookDatabase:
                 status=row["status"],
                 notes=row["notes"],
             )
-            if (target.ra_deg is None and ra_deg is not None) or (target.dec_deg is None and dec_deg is not None):
-                target.ra_deg = target.ra_deg if target.ra_deg is not None else ra_deg
-                target.dec_deg = target.dec_deg if target.dec_deg is not None else dec_deg
-                self.save_target(target)
-            return target
 
-        new_target = Target(
-            canonical_name=canonical_name.strip(),
+        norm_key = _normalize_lookup_key(clean)
+        known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key) or WELL_KNOWN_FRIENDLY_TARGETS.get(clean.upper())
+        init_common = known[0] if known else ""
+        init_type = known[1] if known else ("Star" if re.match(r"^(HIP|HD|HR|SAO)\s*\d+", norm_key) else "Unknown")
+
+        cur = self.conn.execute(
+            """
+            INSERT INTO targets (canonical_name, common_name, target_type, ra_deg, dec_deg, status)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (clean, init_common, init_type, ra_deg, dec_deg, default_status),
+        )
+        self.conn.commit()
+        return Target(
+            id=cur.lastrowid,
+            canonical_name=clean,
+            common_name=init_common,
+            target_type=init_type,
             ra_deg=ra_deg,
             dec_deg=dec_deg,
             status=default_status,
         )
-        self.save_target(new_target)
-        return new_target
 
-    def get_target_by_id(self, target_id: int) -> Target | None:
-        row = self.conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone()
-        if not row:
-            return None
-        return Target(
-            id=row["id"],
-            canonical_name=row["canonical_name"],
-            common_name=row["common_name"],
-            target_type=row["target_type"],
-            ra_deg=row["ra_deg"],
-            dec_deg=row["dec_deg"],
-            status=row["status"],
-            notes=row["notes"],
-        )
-
-    def get_portfolio_summary(self, search_text: str = "", status_filter: str = "All") -> list[dict]:
-        """Returns all targets with aggregated integration time, filter breakdown, and last session date."""
-        where_clauses = ["1=1"]
-        params = []
-
-        if search_text.strip():
-            where_clauses.append("(LOWER(t.canonical_name) LIKE ? OR LOWER(t.common_name) LIKE ?)")
-            pattern = f"%{search_text.strip().lower()}%"
-            params.extend([pattern, pattern])
-
-        if status_filter and status_filter != "All":
-            where_clauses.append("t.status = ?")
-            params.append(status_filter)
-
-        query = f"""
-            SELECT
-                t.id,
-                t.canonical_name,
-                t.common_name,
-                t.target_type,
-                t.ra_deg,
-                t.dec_deg,
-                t.status,
-                t.notes,
-                COALESCE(SUM(CASE WHEN s.source_type <> 'PLANNED' THEN s.total_integration_sec ELSE 0 END), 0) AS total_sec,
-                COALESCE(SUM(CASE WHEN s.source_type <> 'PLANNED' THEN s.frame_count ELSE 0 END), 0) AS total_frames,
-                MAX(s.session_date) AS last_session_date
-            FROM targets t
-            LEFT JOIN sessions s ON s.target_id = t.id
-            WHERE {' AND '.join(where_clauses)}
-            GROUP BY t.id
-            ORDER BY last_session_date DESC NULLS LAST, t.canonical_name ASC
-        """
-        targets = [dict(r) for r in self.conn.execute(query, params).fetchall()]
-
-        filter_rows = self.conn.execute("""
-            SELECT
-                target_id,
-                COALESCE(NULLIF(TRIM(filter_name), ''), 'NoFilter') AS flt,
-                SUM(total_integration_sec) AS sec
-            FROM sessions
-            WHERE source_type <> 'PLANNED'
-            GROUP BY target_id, flt
-            ORDER BY sec DESC
-        """).fetchall()
-
-        breakdown_map: dict[int, list[str]] = {}
-        for fr in filter_rows:
-            hours = fr["sec"] / 3600.0
-            if hours > 0:
-                breakdown_map.setdefault(fr["target_id"], []).append(f"{fr['flt']}: {hours:.1f}h")
-
-        for t in targets:
-            t["total_hours"] = round(t["total_sec"] / 3600.0, 2)
-            t["filters_summary"] = " | ".join(breakdown_map.get(t["id"], [])) or "-"
-
-        return targets
-
-    def delete_target(self, target_id: int):
-        self.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
-        self.conn.commit()
-
-    def update_targets_status(self, target_ids: list[int], new_status: str) -> int:
-        """Updates status for all specified target IDs. Returns number of updated rows."""
-        if not target_ids:
-            return 0
-        placeholders = ",".join("?" for _ in target_ids)
-        cur = self.conn.execute(
-            f"UPDATE targets SET status = ? WHERE id IN ({placeholders})",
-            [new_status, *target_ids],
-        )
-        self.conn.commit()
-        return cur.rowcount
-        
-    def merge_targets(self, source_target_id: int, dest_target_id: int):
-        """Moves all sessions from source_target_id to dest_target_id, backfills missing metadata, and deletes source."""
-        if source_target_id == dest_target_id:
-            return
-
-        src = self.get_target_by_id(source_target_id)
-        dst = self.get_target_by_id(dest_target_id)
-        if not src or not dst:
-            return
-
+    def save_target(self, t: Target):
         self.conn.execute(
-            "UPDATE sessions SET target_id = ? WHERE target_id = ?",
-            (dest_target_id, source_target_id),
+            """
+            UPDATE targets
+            SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?, status = ?, notes = ?
+            WHERE id = ?
+            """,
+            (t.canonical_name, t.common_name, t.target_type, t.ra_deg, t.dec_deg, t.status, t.notes, t.id),
         )
-
-        if dst.ra_deg is None and src.ra_deg is not None:
-            dst.ra_deg = src.ra_deg
-        if dst.dec_deg is None and src.dec_deg is not None:
-            dst.dec_deg = src.dec_deg
-        if not dst.common_name and src.common_name:
-            dst.common_name = src.common_name
-        if src.notes:
-            dst.notes = f"{dst.notes} | {src.notes}".strip(" |")
-
-        self.save_target(dst)
-        self.conn.execute("DELETE FROM targets WHERE id = ?", (source_target_id,))
         self.conn.commit()
-
-    def split_sessions_to_target(
-        self,
-        session_ids: list[int],
-        dest_target_name: str,
-        delete_empty_source_id: int | None = None,
-    ) -> int:
-        """
-        Moves the specified sessions to a new or existing target identified by dest_target_name.
-        Optionally deletes delete_empty_source_id if it has no remaining sessions.
-        Returns the destination target ID.
-        """
-        if not session_ids or not dest_target_name.strip():
-            raise ValueError("Sessions and destination target name are required.")
-
-        dest_target = self.get_or_create_target(dest_target_name.strip(), default_status="In Progress")
-
-        placeholders = ",".join("?" for _ in session_ids)
-        self.conn.execute(
-            f"UPDATE sessions SET target_id = ? WHERE id IN ({placeholders})",
-            [dest_target.id, *session_ids],
-        )
-
-        if delete_empty_source_id is not None and delete_empty_source_id != dest_target.id:
-            rem = self.conn.execute(
-                "SELECT COUNT(*) AS cnt FROM sessions WHERE target_id = ?",
-                (delete_empty_source_id,),
-            ).fetchone()
-            if rem and rem["cnt"] == 0:
-                self.conn.execute("DELETE FROM targets WHERE id = ?", (delete_empty_source_id,))
-
-        self.conn.commit()
-        return dest_target.id
-
-    # =========================================================================
-    # SESSION & INCREMENTAL SCAN OPERATIONS
-    # =========================================================================
-    def save_session(self, session: Session) -> int:
-        cur = self.conn.cursor()
-        if session.id is None:
-            cur.execute(
-                """INSERT INTO sessions (
-                       target_id, rig_id, session_date, filter_name, calib_mask, frame_count,
-                       exposure_sec, total_integration_sec, rotation_angle, gain,
-                       sensor_temp, source_type, folder_path, notes
-                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    session.target_id,
-                    session.rig_id,
-                    session.session_date,
-                    session.filter_name,
-                    session.calib_mask,
-                    session.frame_count,
-                    session.exposure_sec,
-                    session.total_integration_sec,
-                    session.rotation_angle,
-                    session.gain,
-                    session.sensor_temp,
-                    session.source_type,
-                    session.folder_path,
-                    session.notes,
-                ),
-            )
-            session.id = cur.lastrowid
-        else:
-            cur.execute(
-                """UPDATE sessions
-                   SET target_id=?, rig_id=?, session_date=?, filter_name=?, calib_mask=?, frame_count=?,
-                       exposure_sec=?, total_integration_sec=?, rotation_angle=?, gain=?,
-                       sensor_temp=?, source_type=?, folder_path=?, notes=?
-                   WHERE id=?""",
-                (
-                    session.target_id,
-                    session.rig_id,
-                    session.session_date,
-                    session.filter_name,
-                    session.calib_mask,
-                    session.frame_count,
-                    session.exposure_sec,
-                    session.total_integration_sec,
-                    session.rotation_angle,
-                    session.gain,
-                    session.sensor_temp,
-                    session.source_type,
-                    session.folder_path,
-                    session.notes,
-                    session.id,
-                ),
-            )
-        self.conn.commit()
-        return session.id
-
-    def get_sessions_for_target(self, target_id: int) -> list[dict]:
-        """Returns all sessions for a specific target, joined with the rig name."""
-        query = """
-            SELECT
-                s.*,
-                COALESCE(r.name, 'Unassigned Rig') AS rig_name
-            FROM sessions s
-            LEFT JOIN rigs r ON s.rig_id = r.id
-            WHERE s.target_id = ?
-            ORDER BY s.session_date DESC, s.id DESC
-        """
-        rows = self.conn.execute(query, (target_id,)).fetchall()
-        return [dict(r) for r in rows]
 
     def find_existing_session(
         self,
@@ -584,42 +440,172 @@ class LogbookDatabase:
         exposure_sec: float,
         rig_id: int | None,
     ) -> dict | None:
-        """Checks if a matching non-planned session already exists for the same target, night, filter, and exposure."""
-        query = """
-            SELECT * FROM sessions
-            WHERE target_id = ?
-              AND session_date = ?
-              AND LOWER(TRIM(filter_name)) = LOWER(TRIM(?))
-              AND ABS(exposure_sec - ?) < 0.05
-              AND source_type <> 'PLANNED'
-              AND (rig_id IS ? OR rig_id = ?)
-            LIMIT 1
-        """
         row = self.conn.execute(
-            query,
+            """
+            SELECT * FROM sessions
+            WHERE target_id = ? AND session_date = ? AND LOWER(filter_name) = LOWER(?)
+              AND ABS(exposure_sec - ?) < 0.01 AND (rig_id IS ? OR rig_id = ?)
+            """,
             (target_id, session_date, filter_name, exposure_sec, rig_id, rig_id),
         ).fetchone()
         return dict(row) if row else None
 
-    def delete_session(self, session_id: int):
-        self.conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-        self.conn.commit()
+    def save_session(self, s: Session) -> int:
+        if s.id is not None:
+            self.conn.execute(
+                """
+                UPDATE sessions
+                SET target_id = ?, rig_id = ?, session_date = ?, filter_name = ?, calib_mask = ?,
+                    frame_count = ?, exposure_sec = ?, total_integration_sec = ?, rotation_angle = ?,
+                    gain = ?, sensor_temp = ?, source_type = ?, folder_path = ?, notes = ?
+                WHERE id = ?
+                """,
+                (
+                    s.target_id,
+                    s.rig_id,
+                    s.session_date,
+                    s.filter_name,
+                    s.calib_mask,
+                    s.frame_count,
+                    s.exposure_sec,
+                    s.total_integration_sec,
+                    s.rotation_angle,
+                    s.gain,
+                    s.sensor_temp,
+                    s.source_type,
+                    s.folder_path,
+                    s.notes,
+                    s.id,
+                ),
+            )
+            self.conn.commit()
+            return s.id
 
-    def get_scanned_files_index(self) -> dict[str, tuple[int, float]]:
-        """Returns {file_path: (size_bytes, mtime)} for fast incremental scan filtering."""
-        rows = self.conn.execute("SELECT file_path, size_bytes, mtime FROM scanned_files").fetchall()
-        return {r["file_path"]: (r["size_bytes"], r["mtime"]) for r in rows}
-
-    def mark_files_scanned(self, file_records: list[tuple[str, int, float, int | None]]):
-        """Records processed FITS files so subsequent scans ignore already imported frames."""
-        if not file_records:
-            return
-        self.conn.executemany(
-            """INSERT OR REPLACE INTO scanned_files (file_path, size_bytes, mtime, session_id)
-               VALUES (?, ?, ?, ?)""",
-            file_records,
+        cur = self.conn.execute(
+            """
+            INSERT INTO sessions (
+                target_id, rig_id, session_date, filter_name, calib_mask,
+                frame_count, exposure_sec, total_integration_sec, rotation_angle,
+                gain, sensor_temp, source_type, folder_path, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                s.target_id,
+                s.rig_id,
+                s.session_date,
+                s.filter_name,
+                s.calib_mask,
+                s.frame_count,
+                s.exposure_sec,
+                s.total_integration_sec,
+                s.rotation_angle,
+                s.gain,
+                s.sensor_temp,
+                s.source_type,
+                s.folder_path,
+                s.notes,
+            ),
         )
         self.conn.commit()
+        return cur.lastrowid
+
+    def get_sessions_for_target(self, target_id: int) -> list[dict]:
+        rows = self.conn.execute(
+            """
+            SELECT
+                s.*,
+                COALESCE(r.name, 'Unassigned Rig') AS rig_name,
+                c.is_mono AS is_mono
+            FROM sessions s
+            LEFT JOIN rigs r ON s.rig_id = r.id
+            LEFT JOIN cameras c ON r.camera_id = c.id
+            WHERE s.target_id = ?
+            ORDER BY s.session_date DESC, s.id DESC
+            """,
+            (target_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_target_filter_breakdown(self, target_id: int) -> list[dict]:
+        rows = self.conn.execute(
+            """
+            SELECT
+                COALESCE(NULLIF(TRIM(filter_name), ''), 'No Filter') AS filter_name,
+                SUM(frame_count) AS frames,
+                SUM(total_integration_sec) AS total_sec
+            FROM sessions
+            WHERE target_id = ?
+            GROUP BY LOWER(COALESCE(NULLIF(TRIM(filter_name), ''), 'No Filter'))
+            ORDER BY total_sec DESC
+            """,
+            (target_id,),
+        ).fetchall()
+
+        total_all_sec = sum(float(r["total_sec"] or 0.0) for r in rows) or 1.0
+        breakdown = []
+        for r in rows:
+            sec = float(r["total_sec"] or 0.0)
+            fname = r["filter_name"]
+            breakdown.append({
+                "filter_name": fname,
+                "frames": int(r["frames"] or 0),
+                "hours": round(sec / 3600.0, 2),
+                "pct": round((sec / total_all_sec) * 100.0, 1),
+                "color": get_filter_badge_color(fname),
+            })
+        return breakdown
+
+    def get_portfolio_summary(self) -> list[dict]:
+        targets = self.conn.execute("SELECT * FROM targets ORDER BY canonical_name").fetchall()
+        results: list[dict] = []
+
+        for t in targets:
+            tid = t["id"]
+            sess_rows = self.conn.execute(
+                """
+                SELECT
+                    COUNT(id) AS session_count,
+                    COALESCE(SUM(frame_count), 0) AS total_frames,
+                    COALESCE(SUM(total_integration_sec), 0.0) AS total_sec,
+                    MAX(session_date) AS last_date
+                FROM sessions
+                WHERE target_id = ?
+                """,
+                (tid,),
+            ).fetchone()
+
+            breakdown = self.get_target_filter_breakdown(tid)
+            total_sec = float(sess_rows["total_sec"] or 0.0)
+            total_hours = round(total_sec / 3600.0, 2)
+
+            if breakdown:
+                filters_summary = " • ".join(f"{b['filter_name']}: {b['hours']:.1f}h" for b in breakdown)
+                hours_by_filter = {b["filter_name"].upper(): b["hours"] for b in breakdown}
+            else:
+                filters_summary = "No sessions yet"
+                hours_by_filter = {}
+
+            t_type = t["target_type"] or "Unknown"
+            results.append({
+                "id": tid,
+                "canonical_name": t["canonical_name"],
+                "common_name": t["common_name"],
+                "target_type": t_type,
+                "type_acronym": get_target_type_acronym(t_type),
+                "ra_deg": t["ra_deg"],
+                "dec_deg": t["dec_deg"],
+                "status": t["status"],
+                "notes": t["notes"],
+                "session_count": int(sess_rows["session_count"] or 0),
+                "total_frames": int(sess_rows["total_frames"] or 0),
+                "total_hours": total_hours,
+                "last_date": sess_rows["last_date"] or "-",
+                "filters_summary": filters_summary,
+                "filter_breakdown": breakdown,
+                "hours_by_filter": hours_by_filter,
+            })
+
+        return results
 
     def close(self):
         self.conn.close()

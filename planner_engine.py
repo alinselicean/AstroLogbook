@@ -533,6 +533,8 @@ def fetch_dss2_sky_cutout_bytes(ra_deg: float, dec_deg: float, fov_deg: float, w
 
 def _infer_target_size_and_band(target_type: str) -> tuple[float, float, str]:
     t = target_type.lower()
+    if "exoplanet" in t or "star" in t:
+        return 1.0, 1.0, "Broadband"
     if "galaxy" in t:
         return 14.0, 7.0, "Broadband"
     if "planetary" in t:

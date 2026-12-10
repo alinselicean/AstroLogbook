@@ -82,6 +82,12 @@ WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "M13": ("Hercules Globular Cluster", "Globular Cluster"),
 }
 
+# Detect standard exoplanet designations (e.g. WASP-12 b, HD 189733 b, TOI-700 d, Kepler-186 f)
+EXOPLANET_RE = re.compile(
+    r"^(?:WASP|HAT-P|TOI|KEPLER|K2|TRES|XO|QATAR|COROT|KELT|MASCARA|NGTS|HATS|TRAPPIST|GJ|HD|HIP|HR|51\s+PEG)\s*[-_ ]?\d+[A-Z]?\s*[B-H]$",
+    re.IGNORECASE,
+)
+
 
 def get_filter_badge_color(filter_name: str) -> str:
     """Returns a wavelength-accurate badge color for common astronomical filters."""
@@ -125,6 +131,8 @@ def get_target_type_acronym(target_type: str) -> str:
     t = (target_type or "").strip().lower()
     if not t or t == "unknown":
         return "DSO"
+    if "exoplanet" in t or t == "exo":
+        return "Exo"
     if "planetary" in t or t == "pln":
         return "PlN"
     if "supernova" in t or "remnant" in t or t == "snr":
@@ -379,6 +387,10 @@ class LogbookDatabase:
                 if new_dec is None and cat_match.get("dec_deg") is not None:
                     new_dec = cat_match["dec_deg"]
 
+            # 2.5. Infer Exoplanet type for standard host-star + planet-letter designations
+            if (not new_type or new_type == "Unknown") and EXOPLANET_RE.match(canon.strip()):
+                new_type = "Exoplanet"
+
             # 3. Infer Star type for HIP/HD/HR/named stars if still Unknown
             if (not new_type or new_type == "Unknown") and re.match(r"^(HIP|HD|HR|SAO|TYC)\s*\d+", norm_key):
                 new_type = "Star"
@@ -427,8 +439,15 @@ class LogbookDatabase:
             )
 
         known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key) or WELL_KNOWN_FRIENDLY_TARGETS.get(clean.upper())
-        init_common = known[0] if known else ""
-        init_type = known[1] if known else ("Star" if re.match(r"^(HIP|HD|HR|SAO)\s*\d+", norm_key) else "Unknown")
+
+        if known:
+            init_common, init_type = known[0], known[1]
+        elif EXOPLANET_RE.match(clean):
+            init_common, init_type = "", "Exoplanet"
+        elif re.match(r"^(HIP|HD|HR|SAO)\s*\d+", norm_key):
+            init_common, init_type = "", "Star"
+        else:
+            init_common, init_type = "", "Unknown"
 
         cur = self.conn.execute(
             """

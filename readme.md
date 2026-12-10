@@ -63,4 +63,6 @@ Portfolio & Session Management:
 <img width="1478" height="740" alt="image" src="https://github.com/user-attachments/assets/01415c0c-7adc-4065-8b32-dfe0a2404d2c" />
 <img width="1460" height="736" alt="image" src="https://github.com/user-attachments/assets/465cf356-b2dd-4ab3-9060-07321948ef95" />
 
+Session / Night Planner:
+<img width="1908" height="988" alt="image" src="https://github.com/user-attachments/assets/e96e8574-3c7b-4d26-b056-c0e24ceee1ee" />
 

@@ -52,17 +52,25 @@ A fast, local desktop application built with Python and Tkinter to manage astrop
 
 
 ## Screenshots
-Theme support:
-<img width="1225" height="733" alt="image" src="https://github.com/user-attachments/assets/90ff70a4-ad89-48ef-bab1-2222d75e40b3" />
-<img width="1455" height="727" alt="image" src="https://github.com/user-attachments/assets/eb94f06e-38ac-4efa-a2ae-8c668063485b" />
+Theme support -- Default theme:
+<img width="1908" height="995" alt="image" src="https://github.com/user-attachments/assets/46717b68-906d-4b42-b6ca-20c75ae8775c" />
+Theme support -- Night Vision:
+<img width="1911" height="997" alt="image" src="https://github.com/user-attachments/assets/10aad23c-32dd-4980-a71c-6f503e2ecbcd" />
 
 Rig Management:
-<img width="1468" height="738" alt="image" src="https://github.com/user-attachments/assets/ddae73e8-c64b-4b53-a2b0-9938ffeeb084" />
+<img width="1902" height="984" alt="image" src="https://github.com/user-attachments/assets/768f0bf9-1796-43b6-a0d8-59a818811372" />
 
 Portfolio & Session Management:
-<img width="1478" height="740" alt="image" src="https://github.com/user-attachments/assets/01415c0c-7adc-4065-8b32-dfe0a2404d2c" />
-<img width="1460" height="736" alt="image" src="https://github.com/user-attachments/assets/465cf356-b2dd-4ab3-9060-07321948ef95" />
+<img width="1451" height="882" alt="image" src="https://github.com/user-attachments/assets/a32ff1d0-7671-4cc6-91ec-fd460df618b9" />
 
 Session / Night Planner:
-<img width="1908" height="988" alt="image" src="https://github.com/user-attachments/assets/e96e8574-3c7b-4d26-b056-c0e24ceee1ee" />
+<img width="1908" height="993" alt="image" src="https://github.com/user-attachments/assets/831cc3ab-dfdf-4ad9-8618-154979a6004d" />
+<img width="1455" height="880" alt="image" src="https://github.com/user-attachments/assets/b56d0738-e011-44b4-a383-2ef31ea4da9e" />
 
+Framing preview:
+
+<img width="603" height="603" alt="image" src="https://github.com/user-attachments/assets/54dbc4c8-472e-41c2-b090-4e58fdac621c" />
+
+Night forecast:
+
+<img width="272" height="769" alt="image" src="https://github.com/user-attachments/assets/d955a575-e411-41a3-abd0-9bff19476468" />

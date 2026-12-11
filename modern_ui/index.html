@@ -2105,13 +2105,32 @@ function renderCandidates() {
     function setFovTarget(rec) {
       STATE.currentFovRec = rec;
 
+      if (rec.rotation_angle !== undefined && rec.rotation_angle !== null) {
+        STATE.cameraRotationDeg = Math.max(0, Math.min(180, parseInt(rec.rotation_angle, 10) || 0));
+        const slider = document.getElementById('slider-rotation');
+        const lbl = document.getElementById('rot-angle-lbl');
+        if (slider) slider.value = STATE.cameraRotationDeg;
+        if (lbl) lbl.textContent = `${STATE.cameraRotationDeg}°`;
+      }
+
+      const title = rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
+      document.getElementById('fov-title').textContent = title;
+      document.getElementById('fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°`;
+
       const curPosTxt = rec.current_dir
         ? ` • Now: <b class="text-emerald-300">${Math.round(rec.current_alt_deg)}° ${rec.current_dir}</b>`
         : '';
 
+      const moonColor = rec.moon_risk_level === 'high'
+        ? 'text-red-400'
+        : (rec.moon_risk_level === 'watch' ? 'text-amber-300' : 'text-sky-300');
+      const moonSepTxt = rec.moon_sep_deg !== undefined
+        ? ` • Moon Sep: <b class="${moonColor}">${rec.moon_sep_deg}°</b>`
+        : '';
+
       document.getElementById('fov-details').innerHTML =
         `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.fov_w_arcmin}'×${rec.rig.fov_h_arcmin}')${curPosTxt}<br/>` +
-        `Size: <b>${rec.major_arcmin}'×${rec.minor_arcmin}'</b> • ${rec.reason_summary}`;
+        `Size: <b>${rec.major_arcmin}'×${rec.minor_arcmin}'</b>${moonSepTxt} • ${rec.reason_summary}`;
 
       const moonWarnEl = document.getElementById('fov-moon-warning');
       if (moonWarnEl) {
@@ -2125,41 +2144,36 @@ function renderCandidates() {
         }
       }
 
-      if (rec.rotation_angle !== undefined && rec.rotation_angle !== null) {
-        STATE.cameraRotationDeg = Math.max(0, Math.min(180, parseInt(rec.rotation_angle, 10) || 0));
-        const slider = document.getElementById('slider-rotation');
-        const lbl = document.getElementById('rot-angle-lbl');
-        if (slider) slider.value = STATE.cameraRotationDeg;
-        if (lbl) lbl.textContent = `${STATE.cameraRotationDeg}°`;
-      }
-
-      const title = rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
-      document.getElementById('fov-title').textContent = title;
-      document.getElementById('fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°`;
-      document.getElementById('fov-details').innerHTML =
-        `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.fov_w_arcmin}'×${rec.rig.fov_h_arcmin}')<br/>` +
-        `Size: <b>${rec.major_arcmin}'×${rec.minor_arcmin}'</b> • ${rec.reason_summary}`;
-
       const fovDeg = Math.max(0.6, (Math.max(rec.rig.fov_w_arcmin, rec.rig.fov_h_arcmin) / 60.0) * 1.55);
       const cacheKey = `${rec.ra_deg.toFixed(3)}_${rec.dec_deg.toFixed(3)}_${fovDeg.toFixed(2)}`;
+      const badgeEl = document.getElementById('sky-survey-badge');
 
       if (!STATE.skyImageCache[cacheKey]) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.src = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&ra=${rec.ra_deg}&dec=${rec.dec_deg}&fov=${fovDeg}&width=640&height=440&format=jpg`;
+        STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: false };
+        if (badgeEl) badgeEl.textContent = 'Loading DSS2...';
+
         img.onload = () => {
           STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: true };
-          document.getElementById('sky-survey-badge').textContent = 'DSS2 Real Sky';
-          redrawCurrentFov();
+          if (STATE.currentFovRec && STATE.currentFovRec.canonical_name === rec.canonical_name) {
+            if (badgeEl) badgeEl.textContent = 'DSS2 Real Sky';
+            redrawCurrentFov();
+          }
         };
         img.onerror = () => {
-          STATE.skyImageCache[cacheKey] = { img: null, fovDeg, loaded: false };
-          document.getElementById('sky-survey-badge').textContent = 'Offline Sky Grid';
-          redrawCurrentFov();
+          delete STATE.skyImageCache[cacheKey];
+          if (STATE.currentFovRec && STATE.currentFovRec.canonical_name === rec.canonical_name) {
+            if (badgeEl) badgeEl.textContent = 'Offline Sky Grid';
+            redrawCurrentFov();
+          }
         };
-        STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: false };
+
+        img.src = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&ra=${rec.ra_deg}&dec=${rec.dec_deg}&fov=${fovDeg}&width=640&height=440&format=jpg`;
       } else {
-        document.getElementById('sky-survey-badge').textContent = STATE.skyImageCache[cacheKey].loaded ? 'DSS2 Real Sky' : 'Offline Sky Grid';
+        if (badgeEl) {
+          badgeEl.textContent = STATE.skyImageCache[cacheKey].loaded ? 'DSS2 Real Sky' : 'Loading DSS2...';
+        }
       }
 
       redrawCurrentFov();
@@ -2233,6 +2247,27 @@ function renderCandidates() {
       ctx.stroke();
 
       ctx.restore();
+
+      if (rec.moon_sep_deg !== undefined) {
+        const badgeText = `☾ ${rec.moon_sep_deg}°`;
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        const tw = ctx.measureText(badgeText).width;
+        const bx = cw - tw - 16;
+        const by = 8;
+
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+        ctx.fillRect(bx, by, tw + 10, 18);
+        ctx.strokeStyle = rec.moon_risk_level === 'high'
+          ? 'rgba(248, 113, 113, 0.55)'
+          : (rec.moon_risk_level === 'watch' ? 'rgba(251, 191, 36, 0.55)' : 'rgba(56, 189, 248, 0.35)');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, tw + 10, 18);
+
+        ctx.fillStyle = rec.moon_risk_level === 'high'
+          ? '#fca5a5'
+          : (rec.moon_risk_level === 'watch' ? '#fcd34d' : '#bae6fd');
+        ctx.fillText(badgeText, bx + 5, by + 12.5);
+      }
     }
 
     // =========================================================================

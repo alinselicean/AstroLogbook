@@ -9,12 +9,21 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from fastapi.responses import Response
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 import uvicorn
 import webview
+
+from fits_inspector import (
+    analyze_sensor_tilt,
+    read_full_fits_header,
+    render_stretched_fits_jpeg,
+    scan_fits_folder,
+    toggle_reject_fits_file,
+)
 
 from config import ConfigManager, detect_system_coordinates
 from database import LogbookDatabase
@@ -895,6 +904,58 @@ def find_free_port() -> int:
 def start_api_server(port: int):
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
+@app.get("/api/fits/browse")
+def api_fits_browse(initial_dir: str = ""):
+    from pathlib import Path
+    import tkinter as tk
+    from tkinter import filedialog
+
+    start_dir = ""
+    if initial_dir:
+        p = Path(initial_dir.strip())
+        if p.exists() and p.is_dir():
+            start_dir = str(p)
+        elif p.parent.exists() and p.parent.is_dir():
+            start_dir = str(p.parent)
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    folder = filedialog.askdirectory(
+        title="Select FITS Subframes Folder",
+        initialdir=start_dir or None,
+    )
+    root.destroy()
+    return {"folder": folder or ""}
+
+@app.post("/api/fits/scan")
+def api_fits_scan(body: dict):
+    folder = (body.get("folder") or "").strip()
+    if not folder:
+        return {"error": "No folder specified", "frames": []}
+    return scan_fits_folder(folder)
+
+
+@app.get("/api/fits/header")
+def api_fits_header(path: str):
+    return {"cards": read_full_fits_header(path)}
+
+
+@app.get("/api/fits/preview")
+def api_fits_preview(path: str, zoom: str = "fit", w: int = 1100, stretch: float = 0.22):
+    from fastapi.responses import Response
+    safe_w = max(400, min(3200, int(w or 1100)))
+    jpg_bytes = render_stretched_fits_jpeg(path, safe_w, zoom, stretch)
+    return Response(content=jpg_bytes, media_type="image/jpeg")
+
+
+@app.post("/api/fits/reject")
+def api_fits_reject(body: dict):
+    return toggle_reject_fits_file(body.get("path", ""), body.get("base_folder", ""))
+
+@app.get("/api/fits/tilt")
+def api_fits_tilt(path: str):
+    return analyze_sensor_tilt(path)
 
 if __name__ == "__main__":
     port = find_free_port()

@@ -93,6 +93,9 @@ body {
       <button id="tab-btn-planner" onclick="switchTab('planner')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
         Target Planner
       </button>
+      <button id="tab-btn-fits" onclick="switchTab('fits')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+        FITS Inspector
+      </button>
     </nav>
 
     <div class="flex items-center gap-2">
@@ -606,6 +609,128 @@ body {
           </div>
         </div>
       </main>
+
+      <!-- =================================================================== -->
+      <!-- TAB 4: FITS SUBFRAME & HEADER INSPECTOR                             -->
+      <!-- =================================================================== -->
+      <main id="view-fits" class="hidden flex-1 flex-col gap-3 overflow-hidden">
+        <!-- Top Control Bar -->
+        <div class="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
+          <div class="flex items-center gap-2 flex-1 min-w-[300px]">
+            <span class="text-slate-400 shrink-0">Subframes Folder:</span>
+            <input id="fits-folder-input" type="text" placeholder="Select a session or browse folder (D:\Astro\M31\Light)..."
+              class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-xs text-slate-200" />
+            <button onclick="browseFitsFolder()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 shrink-0">
+              Browse...
+            </button>
+            <button id="btn-fits-scan" onclick="runFitsInspection()" class="px-3.5 py-1 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition shrink-0">
+              Analyze Subframes
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3 font-mono text-[11px] shrink-0">
+            <span class="text-slate-400">Frames: <b id="fits-stat-total" class="text-slate-100">0</b></span>
+            <span class="text-slate-400">OK: <b id="fits-stat-ok" class="text-emerald-300">0</b></span>
+            <span class="text-slate-400">Rej: <b id="fits-stat-rej" class="text-red-400">0</b></span>
+            <span class="text-slate-400">Med HFR: <b id="fits-stat-hfr" class="text-amber-300">--</b></span>
+          </div>
+        </div>
+
+        <!-- Split Workspace: Left (Telemetry Chart + Subframe Table) | Right (STF Preview + Header) -->
+        <div class="flex-1 grid grid-cols-12 gap-3.5 overflow-hidden">
+          <!-- Left 7 Cols -->
+          <div class="col-span-6 glass-card rounded-2xl flex flex-col overflow-hidden">
+            <!-- Telemetry Graph (HFR & Sky ADU over session) -->
+            <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/60 shrink-0">
+              <div class="flex items-center justify-between text-[10px] mb-1">
+                <span class="font-bold uppercase tracking-wider text-sky-400">Session Quality Telemetry (↑/↓ Blink Navigation)</span>
+                <div class="flex items-center gap-3 font-mono">
+                  <span class="text-amber-300">● HFR (px)</span>
+                  <span class="text-sky-400">● Sky Background (ADU)</span>
+                </div>
+              </div>
+              <canvas id="fits-telemetry-canvas" width="640" height="92" class="w-full h-[92px] rounded-lg bg-[#03060c] border border-slate-800/90"></canvas>
+            </div>
+
+            <!-- Subframes Table -->
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                  <tr>
+                    <th class="py-1.5 px-2">#</th>
+                    <th class="py-1.5 px-2">Subframe File</th>
+                    <th class="py-1.5 px-1.5 text-center">Filter</th>
+                    <th class="py-1.5 px-1.5 text-center">Exp</th>
+                    <th class="py-1.5 px-1.5 text-center">Temp</th>
+                    <th class="py-1.5 px-1.5 text-center">HFR</th>
+                    <th class="py-1.5 px-1.5 text-center">Ecc</th>
+                    <th class="py-1.5 px-1.5 text-center">Stars</th>
+                    <th class="py-1.5 px-1.5 text-center">Sky ADU</th>
+                    <th class="py-1.5 px-2 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="fits-frames-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right 5 Cols -->
+          <div class="col-span-6 glass-card rounded-2xl flex flex-col overflow-hidden">
+            <!-- STF Auto-Stretched Image Preview -->
+            <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-2 shrink-0">
+              <div class="flex items-center justify-between text-xs">
+                <span id="fits-preview-title" class="font-bold text-slate-100 truncate pr-2">Select a subframe to inspect</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[11px]" title="STF Auto-Stretch Intensity (click label to reset)">
+                    <span onclick="onFitsStretchCommit(22)" class="text-slate-400 cursor-pointer hover:text-emerald-300">STF:</span>
+                    <input id="fits-stretch-slider" type="range" min="6" max="50" value="22"
+                      oninput="onFitsStretchInput(this.value)" onchange="onFitsStretchCommit(this.value)"
+                      class="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
+                    <span id="fits-stretch-lbl" class="font-mono text-emerald-300 w-7 text-right">22%</span>
+                  </div>
+                  <button id="btn-fits-tilt" onclick="openFitsTiltModal()" class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[11px] text-amber-300 border border-amber-400/30 font-semibold" title="ASTAP-style 3x3 Sensor Tilt & Backfocus Analysis">
+                    Tilt
+                  </button>
+                  <button id="btn-fits-zoom" onclick="toggleFitsZoom()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 border border-slate-700">
+                    100% Center
+                  </button>
+                  <button id="btn-fits-reject" onclick="toggleRejectSelectedFits()" class="px-2.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-[11px] text-red-300 border border-red-400/30 font-semibold">
+                    Reject Frame
+                  </button>
+                </div>
+              </div>
+
+              <div ondblclick="openFitsFullscreenModal()" title="Double-click for Fullscreen Inspector"
+                class="relative w-full h-[390px] rounded-xl overflow-hidden border border-slate-800 bg-[#020409] flex items-center justify-center cursor-zoom-in">
+                <img id="fits-preview-img" class="hidden max-w-full max-h-full object-contain" alt="STF FITS Preview" />
+                <span id="fits-preview-placeholder" class="text-[11px] text-slate-500">PixInsight-style STF auto-stretch preview</span>
+                <div id="fits-preview-badge" class="hidden absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded bg-slate-950/85 text-emerald-300 border border-emerald-500/25 font-mono">
+                  STF Auto-Stretch
+                </div>
+              </div>
+            </div>
+
+            <!-- FITS Header Explorer -->
+            <div class="p-2 border-b border-slate-800/80 flex items-center justify-between gap-2 shrink-0">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">FITS Header Telemetry</span>
+              <input id="fits-header-filter" oninput="renderFitsHeaderTable()" type="text" placeholder="Filter keys (FOCPOS, GAIN...)"
+                class="w-44 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-[11px]" />
+            </div>
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-[11px] font-mono">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                  <tr>
+                    <th class="py-1 px-2.5">Keyword</th>
+                    <th class="py-1 px-2">Value</th>
+                    <th class="py-1 px-2">Comment</th>
+                  </tr>
+                </thead>
+                <tbody id="fits-header-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
   </div>
 
@@ -728,6 +853,109 @@ body {
       <div class="flex justify-end gap-2 mt-2">
         <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
         <button onclick="saveSettingsModal()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Settings</button>
+      </div>
+    </div>
+  </div>
+  <!-- ======================================================================= -->
+  <!-- FULLSCREEN FITS LIGHTBOX MODAL (DBL-CLICK TO ZOOM)                      -->
+  <!-- ======================================================================= -->
+  <div id="fits-fullscreen-modal" onclick="closeFitsFullscreenModal()"
+    class="hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col p-4">
+    <!-- Top Info & Controls Bar -->
+    <div onclick="event.stopPropagation()"
+      class="flex items-center justify-between gap-3 px-4 py-2 rounded-xl bg-slate-900/90 border border-sky-400/30 text-xs shrink-0 mb-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <span id="fits-fs-title" class="font-bold text-sky-300 truncate">Frame.fit</span>
+        <span id="fits-fs-metrics" class="font-mono text-[11px] text-slate-300 hidden sm:inline"></span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="navigateFitsFullscreen(-1)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="Previous Frame (← / ↑)">
+          ◄ Prev
+        </button>
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-[11px]" title="STF Auto-Stretch Intensity">
+          <span class="text-slate-400">STF:</span>
+          <input id="fits-fs-stretch-slider" type="range" min="6" max="50" value="22"
+            oninput="onFitsStretchInput(this.value)" onchange="onFitsStretchCommit(this.value)"
+            class="w-24 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
+          <span id="fits-fs-stretch-lbl" class="font-mono text-emerald-300 w-7 text-right">22%</span>
+        </div>
+        <button onclick="navigateFitsFullscreen(1)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="Next Frame (→ / ↓)">
+          Next ►
+        </button>
+        <button id="btn-fs-zoom-toggle" onclick="toggleFitsFullscreenNativeZoom()"
+          class="px-3 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 font-semibold">
+          1:1 Native Zoom
+        </button>
+        <button id="btn-fs-reject" onclick="toggleRejectSelectedFits()"
+          class="px-3 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/30 font-semibold">
+          Reject Frame
+        </button>
+        <button onclick="closeFitsFullscreenModal()"
+          class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold" title="Close (Esc)">
+          ✕ Close
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable / Zoomable Image Viewport -->
+    <div id="fits-fs-viewport" onclick="event.stopPropagation()" ondblclick="toggleFitsFullscreenNativeZoom()"
+      class="flex-1 overflow-auto rounded-2xl border border-slate-800 bg-[#020409] flex items-center justify-center relative cursor-zoom-in">
+      <img id="fits-fs-img" class="max-w-full max-h-full object-contain transition-all duration-150" alt="Fullscreen STF Preview" />
+      <div id="fits-fs-loading" class="hidden absolute px-3 py-1.5 rounded-lg bg-slate-950/90 text-sky-300 border border-sky-400/30 text-xs font-mono">
+        Rendering high-resolution STF preview...
+      </div>
+    </div>
+  </div>
+  <!-- ======================================================================= -->
+  <!-- SENSOR TILT & BACKFOCUS 3x3 INSPECTOR MODAL                             -->
+  <!-- ======================================================================= -->
+  <div id="fits-tilt-modal" onclick="closeFitsTiltModal()"
+    class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()"
+      class="glass-card rounded-2xl p-5 w-[640px] max-w-full flex flex-col gap-3.5 text-xs shadow-2xl border border-sky-400/35">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div>
+          <h3 class="text-sm font-bold text-sky-300">Sensor Tilt & Backfocus Analyzer (3×3 Grid)</h3>
+          <p id="tilt-modal-subtitle" class="text-[11px] text-slate-400 font-mono mt-0.5">Analyzing subframe...</p>
+        </div>
+        <button onclick="closeFitsTiltModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">✕</button>
+      </div>
+
+      <div id="tilt-loading-state" class="py-12 text-center text-sky-300 font-mono">
+        Measuring star HFR & eccentricity across 9 sensor zones...
+      </div>
+
+      <div id="tilt-content-state" class="hidden flex flex-col gap-3.5">
+        <!-- Summary KPI Strip -->
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400 uppercase">Corner Tilt</div>
+            <div id="tilt-kpi-pct" class="text-base font-extrabold font-mono text-emerald-300 mt-0.5">0.0%</div>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400 uppercase">Severity</div>
+            <div id="tilt-kpi-grade" class="text-xs font-bold text-slate-100 mt-1">--</div>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400 uppercase">Center HFR</div>
+            <div id="tilt-kpi-center" class="text-base font-extrabold font-mono text-sky-300 mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400 uppercase">Off-Axis / BF</div>
+            <div id="tilt-kpi-offaxis" class="text-base font-extrabold font-mono text-amber-300 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- Visual ASTAP Polygon Canvas + 3x3 HFR Grid -->
+        <div class="grid grid-cols-12 gap-3 items-center">
+          <div class="col-span-5 bg-[#03060c] border border-slate-800 rounded-xl p-2 flex flex-col items-center">
+            <span class="text-[10px] uppercase tracking-wider text-slate-400 mb-1">ASTAP Tilt Polygon</span>
+            <canvas id="tilt-polygon-canvas" width="210" height="175" class="w-full h-[175px]"></canvas>
+          </div>
+          <div id="tilt-grid-3x3" class="col-span-7 grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <div id="tilt-advice-box" class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 leading-relaxed"></div>
       </div>
     </div>
   </div>
@@ -1067,7 +1295,7 @@ body {
     }
 
     function switchTab(tab) {
-      ['logbook', 'rigs', 'planner'].forEach(t => {
+      ['logbook', 'rigs', 'planner', 'fits'].forEach(t => {
         const el = document.getElementById(`view-${t}`);
         el.classList.toggle('hidden', t !== tab);
         el.classList.toggle('flex', t === tab);
@@ -1319,6 +1547,7 @@ body {
             { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) }
           ];
           if (folderPath) {
+            menuItems.push({ label: 'Analyze with FITS Inspector', action: () => openFitsInspectorForFolder(folderPath) });
             menuItems.push({ label: 'Open Session Folder in Explorer', action: () => openSessionFolder(folderPath, escapedLabel) });
           }
           menuItems.push(
@@ -2409,6 +2638,494 @@ function renderCandidates() {
       document.getElementById('modal-edit-session').classList.add('hidden');
     }
 
+    // =========================================================================
+    // TAB 4: FITS SUBFRAME & HEADER INSPECTOR
+    // =========================================================================
+    let FITS_STATE = {
+      folder: '',
+      frames: [],
+      selectedIdx: -1,
+      zoomMode: 'fit',
+      stretch: 0.22,
+      headerCards: []
+    };
+
+    function onFitsStretchInput(val) {
+      const pct = Math.max(6, Math.min(50, parseInt(val, 10) || 22));
+      FITS_STATE.stretch = +(pct / 100).toFixed(2);
+      const s1 = document.getElementById('fits-stretch-slider');
+      const s2 = document.getElementById('fits-fs-stretch-slider');
+      const l1 = document.getElementById('fits-stretch-lbl');
+      const l2 = document.getElementById('fits-fs-stretch-lbl');
+      if (s1) s1.value = pct;
+      if (s2) s2.value = pct;
+      if (l1) l1.textContent = `${pct}%`;
+      if (l2) l2.textContent = `${pct}%`;
+    }
+
+    function onFitsStretchCommit(val) {
+      onFitsStretchInput(val);
+      if (FITS_STATE.selectedIdx >= 0) {
+        selectFitsFrame(FITS_STATE.selectedIdx);
+        const fsModal = document.getElementById('fits-fullscreen-modal');
+        if (fsModal && !fsModal.classList.contains('hidden')) {
+          updateFitsFullscreenImage();
+        }
+      }
+    }
+    
+    function openFitsInspectorForFolder(folderPath) {
+      switchTab('fits');
+      document.getElementById('fits-folder-input').value = folderPath;
+      runFitsInspection();
+    }
+
+    async function browseFitsFolder() {
+      const currentPath = document.getElementById('fits-folder-input').value.trim();
+      const qs = currentPath ? `?initial_dir=${encodeURIComponent(currentPath)}` : '';
+      const res = await fetch(`/api/fits/browse${qs}`);
+      const data = await res.json();
+      if (data.folder) {
+        document.getElementById('fits-folder-input').value = data.folder;
+        runFitsInspection();
+      }
+    }
+
+    async function runFitsInspection() {
+      const folder = document.getElementById('fits-folder-input').value.trim();
+      if (!folder) return;
+
+      const btn = document.getElementById('btn-fits-scan');
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+
+      try {
+        const res = await fetch('/api/fits/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folder })
+        });
+        const data = await res.json();
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+        FITS_STATE.folder = data.folder || folder;
+        FITS_STATE.frames = data.frames || [];
+        FITS_STATE.selectedIdx = FITS_STATE.frames.length > 0 ? 0 : -1;
+
+        updateFitsStatsAndChart();
+        renderFitsFramesTable();
+        if (FITS_STATE.selectedIdx >= 0) {
+          selectFitsFrame(0);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Analyze Subframes';
+      }
+    }
+
+    function updateFitsStatsAndChart() {
+      const frames = FITS_STATE.frames;
+      const active = frames.filter(f => !f.is_rejected);
+      const rejCount = frames.length - active.length;
+      const hfrs = active.map(f => f.hfr).filter(v => v > 0).sort((a, b) => a - b);
+      const medHfr = hfrs.length ? hfrs[Math.floor(hfrs.length / 2)].toFixed(2) + ' px' : '--';
+
+      document.getElementById('fits-stat-total').textContent = frames.length;
+      document.getElementById('fits-stat-ok').textContent = active.length;
+      document.getElementById('fits-stat-rej').textContent = rejCount;
+      document.getElementById('fits-stat-hfr').textContent = medHfr;
+
+      drawFitsTelemetryChart();
+    }
+
+    function drawFitsTelemetryChart() {
+      const canvas = document.getElementById('fits-telemetry-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const frames = FITS_STATE.frames;
+      if (frames.length < 2) return;
+
+      const padX = 14, padY = 12;
+      const plotW = w - padX * 2, plotH = h - padY * 2;
+
+      const hfrVals = frames.map(f => f.hfr || 0);
+      const skyVals = frames.map(f => f.sky_adu || 0);
+      const minHfr = Math.min(...hfrVals), maxHfr = Math.max(...hfrVals, minHfr + 0.5);
+      const minSky = Math.min(...skyVals), maxSky = Math.max(...skyVals, minSky + 10);
+
+      // Selected vertical marker
+      if (FITS_STATE.selectedIdx >= 0) {
+        const sx = padX + (FITS_STATE.selectedIdx / (frames.length - 1)) * plotW;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx, 2);
+        ctx.lineTo(sx, h - 2);
+        ctx.stroke();
+      }
+
+      // Sky ADU curve (sky blue)
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      frames.forEach((f, i) => {
+        const x = padX + (i / (frames.length - 1)) * plotW;
+        const y = padY + plotH - ((f.sky_adu - minSky) / (maxSky - minSky)) * plotH;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // HFR curve (amber)
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      frames.forEach((f, i) => {
+        const x = padX + (i / (frames.length - 1)) * plotW;
+        const y = padY + plotH - ((f.hfr - minHfr) / (maxHfr - minHfr)) * plotH;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function renderFitsFramesTable() {
+      const tbody = document.getElementById('fits-frames-tbody');
+      tbody.innerHTML = '';
+
+      FITS_STATE.frames.forEach((f, idx) => {
+        const isSel = idx === FITS_STATE.selectedIdx;
+        const tr = document.createElement('tr');
+        tr.className = `cursor-pointer transition ${isSel ? 'bg-sky-500/20' : 'hover:bg-slate-800/45'} ${f.is_rejected ? 'opacity-50' : ''}`;
+        tr.onclick = () => selectFitsFrame(idx);
+        tr.ondblclick = () => { selectFitsFrame(idx); openFitsFullscreenModal(); };
+
+        const eccCls = f.eccentricity > 0.65 ? 'text-red-400 font-bold' : (f.eccentricity > 0.52 ? 'text-amber-300' : 'text-slate-300');
+        const statusBadge = f.is_rejected
+          ? `<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 text-[10px] font-bold">REJECTED</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">OK</span>`;
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2 font-mono text-slate-500">${idx + 1}</td>
+          <td class="py-1.5 px-2 font-mono text-[11px] text-slate-200 truncate max-w-[190px]" title="${f.filename}">${f.filename}</td>
+          <td class="py-1.5 px-1.5 text-center text-sky-300">${f.filter}</td>
+          <td class="py-1.5 px-1.5 text-center">${f.exptime}s</td>
+          <td class="py-1.5 px-1.5 text-center font-mono">${f.ccd_temp !== null ? f.ccd_temp + '°' : '-'}</td>
+          <td class="py-1.5 px-1.5 text-center font-bold text-amber-300">${f.hfr || '-'}</td>
+          <td class="py-1.5 px-1.5 text-center ${eccCls}">${f.eccentricity || '-'}</td>
+          <td class="py-1.5 px-1.5 text-center text-slate-300">${f.stars}</td>
+          <td class="py-1.5 px-1.5 text-center font-mono text-slate-400">${f.sky_adu}</td>
+          <td class="py-1.5 px-2 text-right">${statusBadge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function selectFitsFrame(idx) {
+      if (idx < 0 || idx >= FITS_STATE.frames.length) return;
+      FITS_STATE.selectedIdx = idx;
+      const f = FITS_STATE.frames[idx];
+
+      renderFitsFramesTable();
+      drawFitsTelemetryChart();
+
+      document.getElementById('fits-preview-title').textContent = `${f.filename} (${f.width}×${f.height})`;
+      const rejBtn = document.getElementById('btn-fits-reject');
+      rejBtn.textContent = f.is_rejected ? 'Restore Frame' : 'Reject Frame';
+
+      const img = document.getElementById('fits-preview-img');
+      const ph = document.getElementById('fits-preview-placeholder');
+      const badge = document.getElementById('fits-preview-badge');
+      ph.textContent = 'Stretching linear FITS data...';
+      ph.classList.remove('hidden');
+      img.classList.add('hidden');
+
+      img.onload = () => {
+        ph.classList.add('hidden');
+        img.classList.remove('hidden');
+        badge.textContent = FITS_STATE.zoomMode === 'center100' ? 'STF • 100% Center Crop' : 'STF • Full Frame';
+        badge.classList.remove('hidden');
+      };
+      img.src = `/api/fits/preview?path=${encodeURIComponent(f.path)}&zoom=${FITS_STATE.zoomMode}&stretch=${FITS_STATE.stretch}&t=${Date.now()}`;
+
+      const hdrRes = await fetch(`/api/fits/header?path=${encodeURIComponent(f.path)}`);
+      const hdrData = await hdrRes.json();
+      FITS_STATE.headerCards = hdrData.cards || [];
+      renderFitsHeaderTable();
+    }
+
+    function toggleFitsZoom() {
+      FITS_STATE.zoomMode = FITS_STATE.zoomMode === 'fit' ? 'center100' : 'fit';
+      document.getElementById('btn-fits-zoom').textContent = FITS_STATE.zoomMode === 'center100' ? 'Fit Full Frame' : '100% Center';
+      if (FITS_STATE.selectedIdx >= 0) selectFitsFrame(FITS_STATE.selectedIdx);
+    }
+
+    async function toggleRejectSelectedFits() {
+      if (FITS_STATE.selectedIdx < 0) return;
+      const f = FITS_STATE.frames[FITS_STATE.selectedIdx];
+      const res = await fetch('/api/fits/reject', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: f.path, base_folder: FITS_STATE.folder })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        f.path = data.new_path;
+        f.is_rejected = data.is_rejected;
+        updateFitsStatsAndChart();
+        renderFitsFramesTable();
+        selectFitsFrame(FITS_STATE.selectedIdx);
+      }
+      if (!document.getElementById('fits-fullscreen-modal').classList.contains('hidden')) updateFitsFullscreenImage();
+    }
+
+    function renderFitsHeaderTable() {
+      const q = document.getElementById('fits-header-filter').value.toLowerCase();
+      const tbody = document.getElementById('fits-header-tbody');
+      tbody.innerHTML = FITS_STATE.headerCards
+        .filter(c => `${c.key} ${c.value} ${c.comment}`.toLowerCase().includes(q))
+        .map(c => `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-1 px-2.5 text-sky-300 font-bold">${c.key}</td>
+            <td class="py-1 px-2 text-amber-200">${c.value}</td>
+            <td class="py-1 px-2 text-slate-500">${c.comment}</td>
+          </tr>
+        `).join('');
+    }
+
+    // Keyboard Up/Down Blink support when FITS Inspector tab is active
+    document.addEventListener('keydown', (e) => {
+      const fitsView = document.getElementById('view-fits');
+      if (!fitsView || fitsView.classList.contains('hidden')) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selectFitsFrame(Math.min(FITS_STATE.frames.length - 1, FITS_STATE.selectedIdx + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selectFitsFrame(Math.max(0, FITS_STATE.selectedIdx - 1));
+      }
+    });
+
+let FITS_FS_NATIVE = false;
+
+    function openFitsFullscreenModal() {
+      if (FITS_STATE.selectedIdx < 0 || !FITS_STATE.frames.length) return;
+      FITS_FS_NATIVE = false;
+      document.getElementById('fits-fullscreen-modal').classList.remove('hidden');
+      updateFitsFullscreenImage();
+    }
+
+    function closeFitsFullscreenModal() {
+      document.getElementById('fits-fullscreen-modal').classList.add('hidden');
+    }
+
+    function toggleFitsFullscreenNativeZoom() {
+      FITS_FS_NATIVE = !FITS_FS_NATIVE;
+      const img = document.getElementById('fits-fs-img');
+      const vp = document.getElementById('fits-fs-viewport');
+      const btn = document.getElementById('btn-fs-zoom-toggle');
+
+      if (FITS_FS_NATIVE) {
+        img.className = 'max-w-none max-h-none cursor-zoom-out';
+        vp.classList.remove('items-center', 'justify-center');
+        btn.textContent = 'Fit to Screen';
+      } else {
+        img.className = 'max-w-full max-h-full object-contain cursor-zoom-in';
+        vp.classList.add('items-center', 'justify-center');
+        btn.textContent = '1:1 Native Zoom';
+      }
+    }
+
+    function navigateFitsFullscreen(delta) {
+      if (FITS_STATE.selectedIdx < 0) return;
+      const nextIdx = Math.max(0, Math.min(FITS_STATE.frames.length - 1, FITS_STATE.selectedIdx + delta));
+      if (nextIdx !== FITS_STATE.selectedIdx) {
+        selectFitsFrame(nextIdx);
+        updateFitsFullscreenImage();
+      }
+    }
+
+    function updateFitsFullscreenImage() {
+      const f = FITS_STATE.frames[FITS_STATE.selectedIdx];
+      if (!f) return;
+
+      document.getElementById('fits-fs-title').textContent =
+        `[${FITS_STATE.selectedIdx + 1}/${FITS_STATE.frames.length}] ${f.filename} (${f.width}×${f.height})`;
+      document.getElementById('fits-fs-metrics').textContent =
+        `HFR: ${f.hfr}px • Ecc: ${f.eccentricity} • Stars: ${f.stars} • Sky: ${f.sky_adu} ADU`;
+
+      const rejBtn = document.getElementById('btn-fs-reject');
+      if (rejBtn) rejBtn.textContent = f.is_rejected ? 'Restore Frame' : 'Reject Frame';
+
+      const img = document.getElementById('fits-fs-img');
+      const loader = document.getElementById('fits-fs-loading');
+      loader.classList.remove('hidden');
+
+      img.onload = () => {
+        loader.classList.add('hidden');
+      };
+      img.src = `/api/fits/preview?path=${encodeURIComponent(f.path)}&zoom=fit&w=2400&stretch=${FITS_STATE.stretch}&t=${Date.now()}`;
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const fsModal = document.getElementById('fits-fullscreen-modal');
+      if (!fsModal || fsModal.classList.contains('hidden')) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeFitsFullscreenModal();
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        navigateFitsFullscreen(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        navigateFitsFullscreen(-1);
+      }
+    });
+
+// =========================================================================
+    // SENSOR TILT & BACKFOCUS 3x3 ANALYZER
+    // =========================================================================
+    function closeFitsTiltModal() {
+      document.getElementById('fits-tilt-modal').classList.add('hidden');
+    }
+
+    async function openFitsTiltModal() {
+      if (FITS_STATE.selectedIdx < 0 || !FITS_STATE.frames.length) {
+        alert('Select a subframe first to analyze sensor tilt.');
+        return;
+      }
+      const f = FITS_STATE.frames[FITS_STATE.selectedIdx];
+      document.getElementById('tilt-modal-subtitle').textContent = `${f.filename} (${f.width}×${f.height})`;
+      document.getElementById('tilt-loading-state').classList.remove('hidden');
+      document.getElementById('tilt-content-state').classList.add('hidden');
+      document.getElementById('fits-tilt-modal').classList.remove('hidden');
+
+      try {
+        const res = await fetch(`/api/fits/tilt?path=${encodeURIComponent(f.path)}`);
+        const data = await res.json();
+        if (data.error) {
+          closeFitsTiltModal();
+          alert(data.error);
+          return;
+        }
+        renderFitsTiltReport(data);
+      } catch (err) {
+        closeFitsTiltModal();
+        alert(`Tilt analysis failed: ${err}`);
+      }
+    }
+
+    function renderFitsTiltReport(data) {
+      document.getElementById('tilt-loading-state').classList.add('hidden');
+      document.getElementById('tilt-content-state').classList.remove('hidden');
+
+      const pctEl = document.getElementById('tilt-kpi-pct');
+      pctEl.textContent = `${data.tilt_pct}%`;
+      pctEl.className = data.tilt_level === 'high'
+        ? 'text-base font-extrabold font-mono text-red-400 mt-0.5'
+        : (data.tilt_level === 'watch' ? 'text-base font-extrabold font-mono text-amber-300 mt-0.5' : 'text-base font-extrabold font-mono text-emerald-300 mt-0.5');
+
+      document.getElementById('tilt-kpi-grade').textContent = data.tilt_grade;
+      document.getElementById('tilt-kpi-center').textContent = `${data.center_hfr} px`;
+      document.getElementById('tilt-kpi-offaxis').textContent = `${data.off_axis_pct >= 0 ? '+' : ''}${data.off_axis_pct}%`;
+      document.getElementById('tilt-advice-box').textContent = data.advice;
+
+      const order = ['TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR'];
+      const labels = {
+        TL: 'Top-Left', T: 'Top', TR: 'Top-Right',
+        L: 'Left', C: 'Center', R: 'Right',
+        BL: 'Bot-Left', B: 'Bottom', BR: 'Bot-Right'
+      };
+      const gridEl = document.getElementById('tilt-grid-3x3');
+      gridEl.innerHTML = order.map(code => {
+        const cell = data.regions[code] || { hfr: 0, ecc: 0, stars: 0 };
+        const isCenter = code === 'C';
+        const isWorst = code === data.worst_corner;
+        const isBest = code === data.best_corner;
+        const borderCls = isCenter
+          ? 'border-sky-400/50 bg-sky-500/10'
+          : (isWorst ? 'border-red-400/50 bg-red-500/10' : (isBest ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-slate-800 bg-slate-950/70'));
+        const hfrColor = isWorst ? 'text-red-300' : (isBest ? 'text-emerald-300' : 'text-amber-300');
+
+        return `
+          <div class="rounded-xl border ${borderCls} p-2 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[10px]">
+              <span class="font-bold text-slate-300">${labels[code]}</span>
+              <span class="font-mono text-slate-500">${cell.stars}★</span>
+            </div>
+            <div class="font-mono text-sm font-extrabold ${hfrColor} mt-1">${cell.hfr ? cell.hfr + ' px' : '--'}</div>
+            <div class="font-mono text-[10px] text-slate-400">Ecc: ${cell.ecc || '--'}</div>
+          </div>
+        `;
+      }).join('');
+
+      drawAstapTiltPolygon(data);
+    }
+
+    function drawAstapTiltPolygon(data) {
+      const canvas = document.getElementById('tilt-polygon-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = 26;
+      const xL = pad, xR = w - pad, xC = w / 2;
+      const yT = pad, yB = h - pad, yC = h / 2;
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(xL, yT, xR - xL, yB - yT);
+      ctx.beginPath();
+      ctx.moveTo(xL, yT); ctx.lineTo(xR, yB);
+      ctx.moveTo(xR, yT); ctx.lineTo(xL, yB);
+      ctx.stroke();
+
+      const cHfr = Math.max(0.5, data.center_hfr || 1);
+      const scaleCorner = (code, cx, cy) => {
+        const val = (data.regions[code] && data.regions[code].hfr) ? data.regions[code].hfr : cHfr;
+        const ratio = Math.max(0.55, Math.min(1.45, val / cHfr));
+        return [xC + (cx - xC) * ratio * 0.82, yC + (cy - yC) * ratio * 0.82, val];
+      };
+
+      const pTL = scaleCorner('TL', xL, yT);
+      const pTR = scaleCorner('TR', xR, yT);
+      const pBR = scaleCorner('BR', xR, yB);
+      const pBL = scaleCorner('BL', xL, yB);
+
+      ctx.fillStyle = data.tilt_level === 'high'
+        ? 'rgba(248, 113, 113, 0.18)'
+        : (data.tilt_level === 'watch' ? 'rgba(251, 191, 36, 0.18)' : 'rgba(52, 211, 153, 0.18)');
+      ctx.strokeStyle = data.tilt_level === 'high'
+        ? '#f87171'
+        : (data.tilt_level === 'watch' ? '#fbbf24' : '#34d399');
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.moveTo(pTL[0], pTL[1]);
+      ctx.lineTo(pTR[0], pTR[1]);
+      ctx.lineTo(pBR[0], pBR[1]);
+      ctx.lineTo(pBL[0], pBL[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(`${pTL[2]}`, 4, 14);
+      ctx.fillText(`${pTR[2]}`, w - 34, 14);
+      ctx.fillText(`${pBL[2]}`, 4, h - 6);
+      ctx.fillText(`${pBR[2]}`, w - 34, h - 6);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`${cHfr}`, xC - 12, yC + 4);
+    }
+    
     init();
   </script>
 </body>

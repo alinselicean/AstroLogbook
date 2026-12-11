@@ -214,6 +214,7 @@ class LogbookDatabase:
                 sensor_temp REAL,
                 source_type TEXT DEFAULT 'FITS',
                 folder_path TEXT DEFAULT '',
+                drive_label TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
                 FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
                 FOREIGN KEY (rig_id) REFERENCES rigs(id) ON DELETE SET NULL
@@ -246,7 +247,7 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE scanned_files ADD COLUMN mtime REAL")
         if "session_id" not in sf_cols:
             self.conn.execute("ALTER TABLE scanned_files ADD COLUMN session_id INTEGER")
-            
+
         if "size_bytes" in sf_cols:
             self.conn.execute("UPDATE scanned_files SET file_size = size_bytes WHERE file_size IS NULL")
 
@@ -505,14 +506,17 @@ class LogbookDatabase:
         filter_name: str,
         exposure_sec: float,
         rig_id: int | None,
+        gain: int | None = None,
     ) -> dict | None:
         row = self.conn.execute(
             """
             SELECT * FROM sessions
             WHERE target_id = ? AND session_date = ? AND LOWER(filter_name) = LOWER(?)
-              AND ABS(exposure_sec - ?) < 0.01 AND (rig_id IS ? OR rig_id = ?)
+              AND ABS(exposure_sec - ?) < 0.01
+              AND (rig_id IS ? OR rig_id = ?)
+              AND (gain IS ? OR gain = ?)
             """,
-            (target_id, session_date, filter_name, exposure_sec, rig_id, rig_id),
+            (target_id, session_date, filter_name, exposure_sec, rig_id, rig_id, gain, gain),
         ).fetchone()
         return dict(row) if row else None
 
@@ -523,7 +527,7 @@ class LogbookDatabase:
                 UPDATE sessions
                 SET target_id = ?, rig_id = ?, session_date = ?, filter_name = ?, calib_mask = ?,
                     frame_count = ?, exposure_sec = ?, total_integration_sec = ?, rotation_angle = ?,
-                    gain = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?notes = ?
+                    gain = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?, notes = ?
                 WHERE id = ?
                 """,
                 (
@@ -540,6 +544,7 @@ class LogbookDatabase:
                     s.sensor_temp,
                     s.source_type,
                     s.folder_path,
+                    s.drive_label,
                     s.notes,
                     s.id,
                 ),
@@ -569,6 +574,7 @@ class LogbookDatabase:
                 s.sensor_temp,
                 s.source_type,
                 s.folder_path,
+                s.drive_label,
                 s.notes,
             ),
         )

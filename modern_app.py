@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 import json
+import os
 from pathlib import Path
 import socket
 import ssl
@@ -14,12 +15,10 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 import uvicorn
 import webview
-import os
-from pydantic import BaseModel
 
 from config import ConfigManager, detect_system_coordinates
 from database import LogbookDatabase
-from fits_scanner import scan_folder_for_new_sessions, scan_folder_for_new_sessions, get_drive_volume_label
+from fits_scanner import get_drive_volume_label, scan_folder_for_new_sessions
 from models import Session
 from planner_engine import (
     TargetRecommendation,
@@ -52,6 +51,7 @@ UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
 
 app = FastAPI(title="AstroLogbook 1:1 Modern Engine")
 config_mgr = ConfigManager(CONFIG_PATH)
+
 
 def get_db() -> LogbookDatabase:
     return LogbookDatabase(DB_PATH)
@@ -97,6 +97,7 @@ class OpenFolderReq(BaseModel):
     path: str
     expected_label: str = ""
 
+
 class TargetUpdateReq(BaseModel):
     canonical_name: str
     common_name: str = ""
@@ -112,6 +113,7 @@ class SessionUpdateReq(BaseModel):
     calib_mask: int = 0
     frame_count: int
     exposure_sec: float
+    gain: int | None = None
     drive_label: str = ""
     notes: str = ""
 
@@ -297,6 +299,7 @@ def api_open_folder(req: OpenFolderReq):
     label_hint = f" (expected disk [{expected}], current drive is [{current_label or 'offline'}])" if expected else ""
     raise HTTPException(status_code=404, detail=f"Folder not found: {target_path}{label_hint}")
 
+
 # =============================================================================
 # LOGBOOK & TARGETS CRUD
 # =============================================================================
@@ -373,7 +376,7 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
             """
             UPDATE sessions
             SET session_date = ?, rig_id = ?, filter_name = ?, calib_mask = ?,
-                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, notes = ?
+                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, notes = ?
             WHERE id = ?
             """,
             (
@@ -384,6 +387,7 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
                 int(req.frame_count),
                 float(req.exposure_sec),
                 total_sec,
+                req.gain,
                 req.notes.strip(),
                 session_id,
             ),
@@ -622,7 +626,7 @@ def api_scan_fits():
         for d in drafts:
             t_obj = db.get_or_create_target(d.target_name, ra_deg=d.ra_deg, dec_deg=d.dec_deg)
             existing = db.find_existing_session(
-                t_obj.id, d.session_date, d.filter_name, d.exposure_sec, d.matched_rig_id
+                t_obj.id, d.session_date, d.filter_name, d.exposure_sec, d.matched_rig_id, d.gain
             )
             if existing and existing["frame_count"] == d.frame_count:
                 db.mark_files_scanned([(p, sz, mt, existing["id"]) for (p, sz, mt) in d.files])

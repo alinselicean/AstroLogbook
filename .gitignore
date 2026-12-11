@@ -6,6 +6,8 @@
 config.json
 openngc.csv
 AstroLogbook.exe
+drivelabel_backfill.py
+gain_backfill.py
 
 # Python bytecode & virtual environments
 __pycache__/

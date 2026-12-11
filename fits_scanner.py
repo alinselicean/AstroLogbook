@@ -40,6 +40,7 @@ DATE_SESSION_DIR_RE = re.compile(
     re.IGNORECASE,
 )
 
+
 def get_drive_volume_label(path_str: str) -> str:
     """Returns the OS volume label (e.g. 'ASTRO_SSD') for the drive containing path_str."""
     if not path_str:
@@ -66,6 +67,7 @@ def get_drive_volume_label(path_str: str) -> str:
         return Path(root_path).name
     except Exception:
         return ""
+
 
 @dataclass
 class DetectedSessionDraft:
@@ -234,8 +236,6 @@ def match_rig_id(camera_name: str, optic_name: str, rigs_detailed: list[dict]) -
 
     for rig in rigs_detailed:
         score = 0
-        #r_cam = rig["camera_name"].strip().lower()
-        #r_opt = rig["optic_name"].strip().lower()
         r_cam = (rig.get("camera_name") or "").strip().lower()
         r_opt = (rig.get("optic_name") or rig.get("name") or "").strip().lower()
 
@@ -416,6 +416,7 @@ def scan_folder_for_new_sessions(
                                 target_raw.lower(),
                                 filter_name.lower(),
                                 round(exptime, 2),
+                                gain,
                                 camera_name.lower(),
                                 optic_name.lower(),
                             )

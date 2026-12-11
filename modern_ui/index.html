@@ -281,6 +281,7 @@
                     <th class="py-2 px-3 text-center">Calib</th>
                     <th class="py-2 px-3 text-center">Frames</th>
                     <th class="py-2 px-3 text-center">Exp</th>
+                    <th class="py-2 px-3 text-center">Gain</th>
                     <th class="py-2 px-3 text-right">Integration</th>
                     <th class="py-2 px-2 text-right"></th>
                   </tr>
@@ -403,7 +404,7 @@
                   <option value="local">Local CSV (OpenNGC) + Logbook</option>
                   <option value="logbook">Logbook Targets Only</option>
                 </select>
-                <button id="btn-dl-csv" onclick="downloadLocalCsv()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                <button id="btn-dl-csv" onclick="downloadLocalCsv()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
                   Download Local CSV
                 </button>
               </div>
@@ -577,6 +578,7 @@
         <button onclick="saveTargetEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Changes</button>
       </div>
     </div>
+
     <div id="modal-edit-session" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
       <h3 class="text-sm font-bold text-sky-300">Edit Acquisition Session</h3>
       <div class="grid grid-cols-2 gap-2">
@@ -609,6 +611,10 @@
           <span class="text-slate-400">Exposure / Frame (s)</span>
           <input id="edit-s-exp" type="number" step="0.1" min="0" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
         </label>
+        <label class="flex flex-col gap-1 col-span-2">
+          <span class="text-slate-400">Sensor Gain (optional)</span>
+          <input id="edit-s-gain" type="number" placeholder="e.g. 100 or 0" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+        </label>
       </div>
       <label class="flex flex-col gap-1">
         <span class="text-slate-400">Session Notes</span>
@@ -619,6 +625,7 @@
         <button onclick="saveSessionEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Session</button>
       </div>
     </div>
+
     <div id="modal-edit-equip" class="hidden glass-card rounded-2xl p-5 w-[420px] flex flex-col gap-3 text-xs">
       <h3 id="edit-eq-title" class="text-sm font-bold text-sky-300">Edit Equipment</h3>
       <div id="edit-eq-fields" class="flex flex-col gap-2.5"></div>
@@ -684,7 +691,7 @@
     const ICON_PENCIL = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
     const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>`;
 
-let EDIT_SESSION_ID = null;
+    let EDIT_SESSION_ID = null;
 
     function parseCalibMaskInt(raw) {
       if (typeof raw === 'number') return raw;
@@ -736,6 +743,7 @@ let EDIT_SESSION_ID = null;
 
       document.getElementById('edit-s-frames').value = s.frame_count ?? 0;
       document.getElementById('edit-s-exp').value = s.exposure_sec ?? 0;
+      document.getElementById('edit-s-gain').value = (s.gain !== null && s.gain !== undefined) ? s.gain : '';
       document.getElementById('edit-s-notes').value = s.notes || '';
 
       document.getElementById('modal-backdrop').classList.remove('hidden');
@@ -768,6 +776,7 @@ let EDIT_SESSION_ID = null;
       if (document.getElementById('edit-s-cal-df').checked) mask |= 8;
 
       const rigVal = document.getElementById('edit-s-rig').value;
+      const gainRaw = document.getElementById('edit-s-gain').value.trim();
       const body = {
         session_date: document.getElementById('edit-s-date').value,
         rig_id: rigVal ? parseInt(rigVal, 10) : null,
@@ -775,6 +784,7 @@ let EDIT_SESSION_ID = null;
         calib_mask: mask,
         frame_count: parseInt(document.getElementById('edit-s-frames').value || '0', 10),
         exposure_sec: parseFloat(document.getElementById('edit-s-exp').value || '0'),
+        gain: gainRaw !== '' ? parseInt(gainRaw, 10) : null,
         notes: document.getElementById('edit-s-notes').value
       };
 
@@ -791,7 +801,7 @@ let EDIT_SESSION_ID = null;
         alert(`Failed to update session: ${err.detail}`);
       }
     }
-    
+
     function sensorBadgeHtml(isMono) {
       if (Boolean(isMono)) {
         // Diagonal split black & white square icon for Monochrome sensors
@@ -1205,6 +1215,7 @@ let EDIT_SESSION_ID = null;
         };
 
         const calibStr = formatCalibMaskDisplay(s.calib_mask);
+        const gainStr = (s.gain !== null && s.gain !== undefined) ? `${s.gain}` : '-';
         const rigSensorBadge = (s.is_mono !== null && s.is_mono !== undefined)
           ? ` <span class="ml-1.5 align-middle">${sensorIconOnlyHtml(s.is_mono)}</span>`
           : '';
@@ -1221,6 +1232,7 @@ let EDIT_SESSION_ID = null;
           <td class="py-2 px-3 text-center font-mono text-slate-300">${calibStr}</td>
           <td class="py-2 px-3 text-center">${s.frame_count}</td>
           <td class="py-2 px-3 text-center">${s.exposure_sec}s</td>
+          <td class="py-2 px-3 text-center font-mono text-[11px] text-slate-400">${gainStr}</td>
           <td class="py-2 px-3 text-right font-semibold text-amber-300">${(s.total_integration_sec / 3600).toFixed(2)}h</td>
           <td class="py-2 px-2 text-right whitespace-nowrap">
             ${folderBtn}
@@ -1656,8 +1668,8 @@ let EDIT_SESSION_ID = null;
       btn.textContent = 'Downloading...';
       const res = await fetch('/api/catalog/download', { method: 'POST' });
       const data = await res.json();
-      btn.disabled = false;
       btn.textContent = 'Download Local CSV';
+      updateCatalogStatusText();
       if (res.ok) {
         STATE.stats.local_catalog_count = data.count;
         updateCatalogStatusText();

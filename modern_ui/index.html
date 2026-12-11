@@ -725,6 +725,17 @@ let EDIT_SESSION_ID = null;
       document.getElementById('modal-edit-session').classList.remove('hidden');
     }
 
+    async function openSessionFolder(folderPath) {
+      if (!folderPath) return;
+      const res = await fetch('/api/open-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: folderPath })
+      });
+      if (!res.ok) {
+        alert(`Folder not found on disk:\n${folderPath}`);
+      }
+    }
     async function saveSessionEdit() {
       if (!EDIT_SESSION_ID) return;
       let mask = 0;
@@ -1146,20 +1157,37 @@ let EDIT_SESSION_ID = null;
       STATE.currentSessions = data.sessions || [];
 
       STATE.currentSessions.forEach(s => {
+        const folderPath = (s.folder_path || '').trim();
+        const escapedFolder = folderPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-800/40 cursor-pointer';
+        tr.title = folderPath ? `Folder: ${folderPath}` : 'Manual / Planned entry (no folder)';
         tr.ondblclick = () => openEditSessionModal(s.id);
         tr.oncontextmenu = (e) => {
-          showContextMenu(e, [
-            { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) },
+          const menuItems = [
+            { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) }
+          ];
+          if (folderPath) {
+            menuItems.push({ label: 'Open Session Folder in Explorer', action: () => openSessionFolder(folderPath) });
+          }
+          menuItems.push(
             { separator: true },
             { label: `Delete Session (${s.session_date} • ${s.filter_name})`, danger: true, action: () => deleteSession(s.id) }
-          ]);
+          );
+          showContextMenu(e, menuItems);
         };
+
         const calibStr = formatCalibMaskDisplay(s.calib_mask);
         const rigSensorBadge = (s.is_mono !== null && s.is_mono !== undefined)
           ? ` <span class="ml-1.5 align-middle">${sensorIconOnlyHtml(s.is_mono)}</span>`
           : '';
+        const folderBtn = folderPath
+          ? `<button onclick="event.stopPropagation(); openSessionFolder('${escapedFolder}')" title="Open folder:\n${folderPath}" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </button>`
+          : '';
+
         tr.innerHTML = `
           <td class="py-2 px-3 font-mono text-slate-300">${s.session_date}</td>
           <td class="py-2 px-3 text-slate-200">${s.rig_name || 'Unassigned Rig'}${rigSensorBadge}</td>
@@ -1169,6 +1197,7 @@ let EDIT_SESSION_ID = null;
           <td class="py-2 px-3 text-center">${s.exposure_sec}s</td>
           <td class="py-2 px-3 text-right font-semibold text-amber-300">${(s.total_integration_sec / 3600).toFixed(2)}h</td>
           <td class="py-2 px-2 text-right whitespace-nowrap">
+            ${folderBtn}
             <button onclick="event.stopPropagation(); openEditSessionModal(${s.id})" title="Edit Session" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">
               ${ICON_PENCIL}
             </button>

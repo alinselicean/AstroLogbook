@@ -5,6 +5,7 @@
 *.db-shm
 config.json
 openngc.csv
+AstroLogbook.exe
 
 # Python bytecode & virtual environments
 __pycache__/

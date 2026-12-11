@@ -14,6 +14,8 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 import uvicorn
 import webview
+import os
+from pydantic import BaseModel
 
 from config import ConfigManager, detect_system_coordinates
 from database import LogbookDatabase
@@ -50,7 +52,6 @@ UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
 
 app = FastAPI(title="AstroLogbook 1:1 Modern Engine")
 config_mgr = ConfigManager(CONFIG_PATH)
-
 
 def get_db() -> LogbookDatabase:
     return LogbookDatabase(DB_PATH)
@@ -92,6 +93,9 @@ def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
 # =============================================================================
 # PYDANTIC SCHEMAS
 # =============================================================================
+class OpenFolderReq(BaseModel):
+    path: str
+
 class TargetUpdateReq(BaseModel):
     canonical_name: str
     common_name: str = ""
@@ -229,6 +233,13 @@ def api_bootstrap():
     finally:
         db.close()
 
+
+@app.post("/api/open-folder")
+def api_open_folder(req: OpenFolderReq):
+    if req.path and os.path.isdir(req.path):
+        os.startfile(req.path)
+        return {"status": "ok"}
+    raise HTTPException(status_code=404, detail="Folder not found on disk")
 
 # =============================================================================
 # LOGBOOK & TARGETS CRUD

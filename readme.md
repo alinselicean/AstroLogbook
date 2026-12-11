@@ -56,10 +56,9 @@ No Python setup or command line required:
 <img width="1902" height="984" alt="Rig Management" src="https://github.com/user-attachments/assets/768f0bf9-1796-43b6-a0d8-59a818811372" />
 
 ### Portfolio & Session Management
-<img width="1451" height="882" alt="Portfolio and Session Management" src="https://github.com/user-attachments/assets/a32ff1d0-91ec-4cc6-91ec-fd460df618b9" />
+<img width="1449" height="881" alt="image" src="https://github.com/user-attachments/assets/12d2c069-981b-4cc4-b1bd-c8645e7f311c" />
 
 ### Multi-Rig Night Target Planner
-<img width="1908" height="993" alt="Target Planner" src="https://github.com/user-attachments/assets/831cc3ab-dfdf-4ad9-8618-154979a6004d" />
 <img width="1455" height="880" alt="Acquisition Plan" src="https://github.com/user-attachments/assets/b56d0738-e011-44b4-a383-2ef31ea4da9e" />
 
 ### Framing Preview & Night Forecast Sidebar

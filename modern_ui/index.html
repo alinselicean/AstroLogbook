@@ -373,46 +373,63 @@
       <!-- TAB 3: SMART TARGET PLANNER                                         -->
       <!-- =================================================================== -->
       <main id="view-planner" class="hidden flex-1 flex-col gap-3 overflow-hidden">
-        <div class="glass-card rounded-2xl px-4 py-2.5 flex flex-col gap-1.5 shrink-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2">
+        <div class="flex gap-3.5 shrink-0 items-stretch">
+          <!-- LEFT BOX: NIGHT, LOCATION & CATALOG SETTINGS (DYNAMIC FLEX-1) -->
+          <div class="flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex flex-col justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="text-slate-400">Night Date:</span>
               <button onclick="shiftPlanDate(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">◄</button>
               <input id="plan-date" type="date" onchange="runPlanner()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
               <button onclick="shiftPlanDate(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">►</button>
 
-              <span class="text-slate-400 ml-2">Lat:</span>
+              <span class="text-slate-400 ml-1">Lat:</span>
               <input id="plan-lat" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
               <span class="text-slate-400">Lon:</span>
               <input id="plan-lon" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
               <button onclick="detectLocation()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Detect Location...</button>
-
-              <span class="text-slate-400 ml-2">Min Alt (°):</span>
-              <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
             </div>
 
-            <div class="flex items-center gap-2">
-              <span class="text-slate-400">Highlight Top N / Rig:</span>
-              <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
-              <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition">
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/60">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-400">Min Alt (°):</span>
+                <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center" />
+
+                <span class="text-slate-400 ml-1">Top N / Rig:</span>
+                <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
+
+                <span class="text-slate-400 ml-1">Catalog:</span>
+                <select id="plan-source" onchange="updateCatalogStatusText()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <option value="local">Local CSV (OpenNGC) + Logbook</option>
+                  <option value="online">Online (SIMBAD / Cloud) + Logbook</option>
+                  <option value="logbook">Logbook Targets Only</option>
+                </select>
+                <button id="btn-dl-csv" onclick="downloadLocalCsv()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                  Download Local CSV
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/60">
+              <span id="catalog-status-label" class="text-[11px] text-slate-400 truncate"></span>
+              <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition shrink-0">
                 Load Targets & Suggestions
               </button>
             </div>
           </div>
 
-          <div id="planner-rigs-strip" class="flex flex-wrap items-center gap-4 text-xs pt-1 border-t border-slate-800/60"></div>
+          <!-- RIGHT BOX: MULTI-SELECT RIGS LISTBOX (DYNAMIC WIDTH) -->
+          <div class="w-[38%] min-w-[320px] max-w-[480px] glass-card rounded-2xl px-3.5 py-2.5 flex flex-col gap-1.5 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-800/70 pb-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                Active Rigs <span id="active-rigs-count" class="text-slate-400 font-mono">(0/0)</span>
+              </span>
+              <div class="flex items-center gap-1.5 text-[10px]">
+                <button type="button" onclick="selectAllPlannerRigs(true)" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 transition">All</button>
+                <button type="button" onclick="selectAllPlannerRigs(false)" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition">None</button>
+              </div>
+            </div>
 
-          <div class="flex items-center gap-2 text-xs pt-1 border-t border-slate-800/60">
-            <span class="text-slate-400">Catalog Source:</span>
-            <select id="plan-source" onchange="updateCatalogStatusText()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs">
-              <option value="local">Local CSV (OpenNGC) + Logbook</option>
-              <option value="online">Online (SIMBAD / Cloud) + Logbook</option>
-              <option value="logbook">Logbook Targets Only</option>
-            </select>
-            <button id="btn-dl-csv" onclick="downloadLocalCsv()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
-              Download Local CSV
-            </button>
-            <span id="catalog-status-label" class="text-[11px] text-slate-400"></span>
+            <div id="planner-rigs-strip" class="flex-1 min-h-0 max-h-[145px] overflow-y-auto bg-slate-950/75 border border-slate-800 rounded-xl divide-y divide-slate-800/60"></div>
           </div>
         </div>
 
@@ -1511,20 +1528,75 @@ let EDIT_SESSION_ID = null;
     // =========================================================================
     // TAB 3: PLANNER & FRAMING ASSISTANT
     // =========================================================================
+    function abbreviateFilterName(name) {
+      const raw = (name || '').trim();
+      if (!raw || raw.toLowerCase() === 'no filter') return 'No Flt';
+      const up = raw.toUpperCase();
+      if (up.includes('ENHANCE')) return 'L-Enh';
+      if (up.includes('ULTIMATE')) return 'L-Ult';
+      if (up.includes('EXTREME')) return 'L-Ext';
+      if (up.includes('L-PRO')) return 'L-Pro';
+      if (up.includes('UV') && up.includes('IR')) return 'UV/IR';
+      if (/\bH-?ALPHA\b|\bHA\b/.test(up)) return 'Ha';
+      if (/\bOIII\b|\bO3\b/.test(up)) return 'OIII';
+      if (/\bSII\b|\bS2\b/.test(up)) return 'SII';
+
+      // Remove size suffixes like 1.25", 2", 36mm and shorten brand prefix if present
+      const cleaned = raw.replace(/\b\d+(?:\.\d+)?\s*(?:"|''|in|mm)\b/gi, '').trim();
+      const parts = cleaned.split(/\s+/);
+      if (parts.length >= 2 && parts[0].length > 4) {
+        return `${parts[0].slice(0, 3)}-${parts.slice(1).join(' ')}`.slice(0, 10);
+      }
+      return cleaned.length > 9 ? cleaned.slice(0, 8) + '…' : cleaned;
+    }
+
     function renderPlannerRigsStrip() {
       const strip = document.getElementById('planner-rigs-strip');
-      strip.innerHTML = '<span class="font-bold text-slate-300">Active Rigs:</span>' + STATE.rigs.map(r => `
-        <label class="flex items-center gap-1.5 cursor-pointer text-slate-200">
-          <input type="checkbox" ${STATE.activeRigIds.has(r.rig_id) ? 'checked' : ''}
-            onchange="toggleActiveRig(${r.rig_id}, this.checked)" class="accent-sky-400" />
-          <span>${r.rig_name} ${sensorBadgeHtml(r.is_mono)} <span class="text-slate-400">(${r.fov_w_arcmin}'×${r.fov_h_arcmin}' | ${r.filter_name})</span></span>
-        </label>
-      `).join('');
+      const countEl = document.getElementById('active-rigs-count');
+      if (countEl) {
+        countEl.textContent = `(${STATE.activeRigIds.size}/${STATE.rigs.length})`;
+      }
+
+      if (!STATE.rigs.length) {
+        strip.innerHTML = `<div class="px-2.5 py-2 text-[11px] text-slate-500">No rigs configured yet.</div>`;
+        return;
+      }
+
+      strip.innerHTML = STATE.rigs.map(r => {
+        const isChecked = STATE.activeRigIds.has(r.rig_id);
+        const shortFlt = abbreviateFilterName(r.filter_name);
+        const fullTip = `${r.rig_name} • ${r.camera_name} • ${r.filter_name} (${r.fov_w_arcmin}'×${r.fov_h_arcmin}')`;
+        return `
+          <label title="${fullTip}"
+            class="flex items-center justify-between gap-2 px-2.5 py-1 cursor-pointer transition select-none ${isChecked ? 'bg-sky-500/15 text-slate-100' : 'hover:bg-slate-800/50 text-slate-400'}">
+            <div class="flex items-center gap-2 min-w-0">
+              <input type="checkbox" ${isChecked ? 'checked' : ''}
+                onchange="toggleActiveRig(${r.rig_id}, this.checked)"
+                class="accent-sky-400 shrink-0 cursor-pointer" />
+              <span class="font-semibold truncate">${r.rig_name}</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 text-[11px]">
+              <span class="text-slate-400 truncate max-w-[115px]">${r.camera_name}</span>
+              ${sensorIconOnlyHtml(r.is_mono)}
+              <span class="px-1.5 py-0.2 rounded font-mono text-[10px] bg-purple-500/15 text-purple-300 border border-purple-400/25">${shortFlt}</span>
+            </div>
+          </label>
+        `;
+      }).join('');
     }
 
     function toggleActiveRig(rigId, checked) {
       if (checked) STATE.activeRigIds.add(rigId);
       else STATE.activeRigIds.delete(rigId);
+      renderPlannerRigsStrip();
+    }
+
+    function selectAllPlannerRigs(selectAll) {
+      STATE.activeRigIds.clear();
+      if (selectAll) {
+        STATE.rigs.forEach(r => STATE.activeRigIds.add(r.rig_id));
+      }
+      renderPlannerRigsStrip();
     }
 
     function updateCatalogStatusText(totalCandidates = null) {
@@ -1583,6 +1655,25 @@ let EDIT_SESSION_ID = null;
     }
 
     async function runPlanner() {
+      // 1. Ensure at least one optical rig is configured in the application
+      if (!STATE.rigs || STATE.rigs.length === 0) {
+        alert("No optical rigs configured. Please add at least one rig in the 'Equipment & Rigs' tab first.");
+        return;
+      }
+
+      // 2. If all rigs were unchecked, prompt for confirmation before evaluating across all rigs
+      if (STATE.activeRigIds.size === 0) {
+        const proceed = confirm(
+          "No active rigs selected.\n\nSuggestions will include targets suitable for all defined rigs. Ok to proceed?"
+        );
+        if (!proceed) {
+          return; // Abort and return to UI so the user can manually select rigs
+        }
+        // Enable all rigs in state and refresh the UI listbox before running evaluation
+        STATE.rigs.forEach(r => STATE.activeRigIds.add(r.rig_id));
+        renderPlannerRigsStrip();
+      }
+
       const dateStr = document.getElementById('plan-date').value;
       const lat = parseFloat(document.getElementById('plan-lat').value);
       const lon = parseFloat(document.getElementById('plan-lon').value);

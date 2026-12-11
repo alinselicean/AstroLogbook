@@ -725,17 +725,23 @@ let EDIT_SESSION_ID = null;
       document.getElementById('modal-edit-session').classList.remove('hidden');
     }
 
-    async function openSessionFolder(folderPath) {
+    async function openSessionFolder(folderPath, expectedLabel = '') {
       if (!folderPath) return;
       const res = await fetch('/api/open-folder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: folderPath })
+        body: JSON.stringify({ path: folderPath, expected_label: expectedLabel })
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(`Folder not found on disk:\n${folderPath}`);
+        alert(data.detail || `Folder not found on disk:\n${folderPath}`);
+        return;
+      }
+      if (data.warning) {
+        alert(`Notice: ${data.warning}`);
       }
     }
+
     async function saveSessionEdit() {
       if (!EDIT_SESSION_ID) return;
       let mask = 0;
@@ -1158,18 +1164,21 @@ let EDIT_SESSION_ID = null;
 
       STATE.currentSessions.forEach(s => {
         const folderPath = (s.folder_path || '').trim();
+        const driveLabel = (s.drive_label || '').trim();
+        const labelTag = driveLabel ? ` [${driveLabel}]` : '';
         const escapedFolder = folderPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const escapedLabel = driveLabel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-800/40 cursor-pointer';
-        tr.title = folderPath ? `Folder: ${folderPath}` : 'Manual / Planned entry (no folder)';
+        tr.title = folderPath ? `Folder${labelTag}: ${folderPath}` : 'Manual / Planned entry (no folder)';
         tr.ondblclick = () => openEditSessionModal(s.id);
         tr.oncontextmenu = (e) => {
           const menuItems = [
             { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) }
           ];
           if (folderPath) {
-            menuItems.push({ label: 'Open Session Folder in Explorer', action: () => openSessionFolder(folderPath) });
+            menuItems.push({ label: 'Open Session Folder in Explorer', action: () => openSessionFolder(folderPath, escapedLabel) });
           }
           menuItems.push(
             { separator: true },
@@ -1183,7 +1192,7 @@ let EDIT_SESSION_ID = null;
           ? ` <span class="ml-1.5 align-middle">${sensorIconOnlyHtml(s.is_mono)}</span>`
           : '';
         const folderBtn = folderPath
-          ? `<button onclick="event.stopPropagation(); openSessionFolder('${escapedFolder}')" title="Open folder:\n${folderPath}" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
+          ? `<button onclick="event.stopPropagation(); openSessionFolder('${escapedFolder}', '${escapedLabel}')" title="Open folder${labelTag}:\n${folderPath}" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             </button>`
           : '';

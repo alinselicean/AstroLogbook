@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from config import ConfigManager, detect_system_coordinates
 from database import LogbookDatabase
-from fits_scanner import scan_folder_for_new_sessions
+from fits_scanner import scan_folder_for_new_sessions, scan_folder_for_new_sessions, get_drive_volume_label
 from models import Session
 from planner_engine import (
     TargetRecommendation,
@@ -95,6 +95,7 @@ def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
 # =============================================================================
 class OpenFolderReq(BaseModel):
     path: str
+    expected_label: str = ""
 
 class TargetUpdateReq(BaseModel):
     canonical_name: str
@@ -111,6 +112,7 @@ class SessionUpdateReq(BaseModel):
     calib_mask: int = 0
     frame_count: int
     exposure_sec: float
+    drive_label: str = ""
     notes: str = ""
 
 
@@ -234,12 +236,66 @@ def api_bootstrap():
         db.close()
 
 
+def _find_relocated_folder(orig_path: str, expected_label: str) -> str | None:
+    """Searches mounted Windows drives A-Z for a matching volume label and relative path."""
+    if os.name != "nt" or not expected_label:
+        return None
+    _, tail = os.path.splitdrive(orig_path)
+    if not tail:
+        return None
+    for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+        candidate_root = f"{letter}:\\"
+        if not os.path.exists(candidate_root):
+            continue
+        if get_drive_volume_label(candidate_root).lower() == expected_label.lower():
+            candidate_path = f"{letter}:{tail}"
+            if os.path.isdir(candidate_path):
+                return candidate_path
+    return None
+
+
 @app.post("/api/open-folder")
 def api_open_folder(req: OpenFolderReq):
-    if req.path and os.path.isdir(req.path):
-        os.startfile(req.path)
-        return {"status": "ok"}
-    raise HTTPException(status_code=404, detail="Folder not found on disk")
+    target_path = (req.path or "").strip()
+    expected = (req.expected_label or "").strip()
+    if not target_path:
+        raise HTTPException(status_code=400, detail="Empty folder path.")
+
+    current_label = get_drive_volume_label(target_path) if os.path.exists(os.path.splitdrive(target_path)[0] + "\\") else ""
+
+    # Case 1: Folder exists at original path
+    if os.path.isdir(target_path):
+        if expected and current_label and expected.lower() != current_label.lower():
+            # Same drive letter now holds a different disk with a matching subpath!
+            relocated = _find_relocated_folder(target_path, expected)
+            if relocated:
+                os.startfile(relocated)
+                return {
+                    "status": "relocated",
+                    "opened_path": relocated,
+                    "warning": f"Drive letter changed! Found [{expected}] on {relocated}.",
+                }
+            os.startfile(target_path)
+            return {
+                "status": "label_mismatch",
+                "opened_path": target_path,
+                "warning": f"Drive label mismatch: expected [{expected}], current drive is [{current_label}].",
+            }
+        os.startfile(target_path)
+        return {"status": "ok", "opened_path": target_path}
+
+    # Case 2: Original path missing -> try locating the disk by expected_label
+    relocated = _find_relocated_folder(target_path, expected)
+    if relocated:
+        os.startfile(relocated)
+        return {
+            "status": "relocated",
+            "opened_path": relocated,
+            "warning": f"Drive letter changed! Opened [{expected}] at {relocated}.",
+        }
+
+    label_hint = f" (expected disk [{expected}], current drive is [{current_label or 'offline'}])" if expected else ""
+    raise HTTPException(status_code=404, detail=f"Folder not found: {target_path}{label_hint}")
 
 # =============================================================================
 # LOGBOOK & TARGETS CRUD
@@ -587,6 +643,7 @@ def api_scan_fits():
                 sensor_temp=d.sensor_temp,
                 source_type="FITS",
                 folder_path=d.folder_path,
+                drive_label=d.drive_label,
             )
             sid = db.save_session(sess)
             db.mark_files_scanned([(p, sz, mt, sid) for (p, sz, mt) in d.files])

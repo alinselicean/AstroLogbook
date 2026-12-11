@@ -82,5 +82,6 @@ class Session:
     sensor_temp: float | None = None
     source_type: str = "FITS"  # "FITS", "MANUAL", "PLANNED"
     folder_path: str = ""
+    drive_label: str = ""
     notes: str = ""
     id: int | None = None

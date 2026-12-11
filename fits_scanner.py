@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import threading
 from typing import Callable
+import ctypes
 
 IGNORED_DIR_NAMES = {
     "process",
@@ -39,6 +40,32 @@ DATE_SESSION_DIR_RE = re.compile(
     re.IGNORECASE,
 )
 
+def get_drive_volume_label(path_str: str) -> str:
+    """Returns the OS volume label (e.g. 'ASTRO_SSD') for the drive containing path_str."""
+    if not path_str:
+        return ""
+    try:
+        drive, _ = os.path.splitdrive(os.path.abspath(path_str))
+        if not drive:
+            return ""
+        root_path = drive + os.sep
+        if os.name == "nt":
+            vol_buf = ctypes.create_unicode_buffer(1024)
+            fs_buf = ctypes.create_unicode_buffer(1024)
+            res = ctypes.windll.kernel32.GetVolumeInformationW(
+                ctypes.c_wchar_p(root_path),
+                vol_buf,
+                ctypes.sizeof(vol_buf),
+                None,
+                None,
+                None,
+                fs_buf,
+                ctypes.sizeof(fs_buf),
+            )
+            return vol_buf.value.strip() if res else ""
+        return Path(root_path).name
+    except Exception:
+        return ""
 
 @dataclass
 class DetectedSessionDraft:
@@ -59,6 +86,7 @@ class DetectedSessionDraft:
     ra_deg: float | None = None
     dec_deg: float | None = None
     folder_path: str = ""
+    drive_label: str = ""
     files: list[tuple[str, int, float]] = field(default_factory=list)
 
     @property
@@ -410,6 +438,7 @@ def scan_folder_for_new_sessions(
                                     ra_deg=ra_deg,
                                     dec_deg=dec_deg,
                                     folder_path=current_dir,
+                                    drive_label=get_drive_volume_label(current_dir),
                                 )
 
                             draft = groups[group_key]

@@ -228,6 +228,13 @@ class LogbookDatabase:
             """
         )
 
+        sess_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(sessions)").fetchall()
+        }
+        if "drive_label" not in sess_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN drive_label TEXT DEFAULT ''")
+
         # Auto-migrate legacy scanned_files schema if columns are missing
         sf_cols = {
             row["name"]
@@ -516,7 +523,7 @@ class LogbookDatabase:
                 UPDATE sessions
                 SET target_id = ?, rig_id = ?, session_date = ?, filter_name = ?, calib_mask = ?,
                     frame_count = ?, exposure_sec = ?, total_integration_sec = ?, rotation_angle = ?,
-                    gain = ?, sensor_temp = ?, source_type = ?, folder_path = ?, notes = ?
+                    gain = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?notes = ?
                 WHERE id = ?
                 """,
                 (
@@ -545,8 +552,8 @@ class LogbookDatabase:
             INSERT INTO sessions (
                 target_id, rig_id, session_date, filter_name, calib_mask,
                 frame_count, exposure_sec, total_integration_sec, rotation_angle,
-                gain, sensor_temp, source_type, folder_path, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                gain, sensor_temp, source_type, folder_path, drive_label, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 s.target_id,

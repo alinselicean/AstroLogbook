@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from database import WELL_KNOWN_FRIENDLY_TARGETS, _normalize_lookup_key, get_target_type_acronym
+
 OPENNGC_RAW_URL = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/NGC.csv"
 OPENNGC_ADDENDUM_URL = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/addendum.csv"
 SIMBAD_TAP_ENDPOINTS = (
@@ -17,6 +19,22 @@ SIMBAD_TAP_ENDPOINTS = (
     "https://simbad.u-strasbg.fr/simbad/sim-tap/sync",
 )
 
+SEVENTIMER_SEEING_ARCSEC = {
+    1: '<0.5"',
+    2: '0.5–0.75"',
+    3: '0.75–1.0"',
+    4: '1.0–1.5"',
+    5: '1.5–2.0"',
+    6: '2.0–2.5"',
+    7: '2.5–3.0"',
+    8: '>3.0"',
+}
+
+CARDINAL_POINTS_8 = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+def _az_to_cardinal(az_deg: float) -> str:
+    idx = int(((az_deg % 360.0) + 22.5) // 45.0) % 8
+    return CARDINAL_POINTS_8[idx]
 
 def _urlopen_with_ssl_fallback(req: urllib.request.Request, timeout: int = 25):
     try:
@@ -42,7 +60,6 @@ class RigOpticalProfile:
     fov_h_arcmin: float
     pixel_scale_arcsec: float
 
-from database import WELL_KNOWN_FRIENDLY_TARGETS, _normalize_lookup_key, get_target_type_acronym
 
 @dataclass
 class TargetRecommendation:
@@ -60,7 +77,7 @@ class TargetRecommendation:
     score: float
     useful_hours: float
     max_alt_deg: float
-    transit_utc_str: str
+    transit_utc_str: str 
     window_start_dt: datetime
     window_end_dt: datetime
     moon_sep_deg: float
@@ -69,6 +86,12 @@ class TargetRecommendation:
     is_suggested: bool = False
     channel_logged_hours: float = 0.0
     type_acronym: str = "DSO"
+    rotation_angle: float = 0.0
+    moon_warning: str = ""
+    moon_risk_level: str = "safe"  # "safe", "watch", "high"
+    current_alt_deg: float = 0.0
+    current_az_deg: float = 0.0
+    current_dir: str = ""
 
 def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
     eff_focal = max(1.0, float(rig_row["focal_length_mm"]) * float(rig_row.get("reducer_factor", 1.0)))
@@ -292,7 +315,7 @@ def fetch_online_simbad_catalog(min_size_arcmin: float = 2.0, max_rows: int = 45
 
 
 # =============================================================================
-# SPHERICAL ASTRONOMY, MOON PHASE, WEATHER & DSS2 SKY CUTOUT
+# SPHERICAL ASTRONOMY, MOON PHASE, WEATHER, 7TIMER SEEING & DSS2 SKY CUTOUT
 # =============================================================================
 def _julian_date(dt_utc: datetime) -> float:
     y = dt_utc.year
@@ -448,6 +471,86 @@ def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> di
     }
 
 
+def fetch_astro_seeing_forecast(night_date_str: str, lat: float, lon: float) -> dict:
+    """
+    Fetches astronomical seeing & transparency forecast from the open-source 7Timer! ASTRO API
+    (NOAA GFS-based, no API key required) for the target observing night.
+    """
+    try:
+        dt_target_start = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=18, tzinfo=timezone.utc)
+        dt_target_end = dt_target_start + timedelta(hours=12)
+
+        params = urllib.parse.urlencode({
+            "lon": round(lon, 4),
+            "lat": round(lat, 4),
+            "ac": 0,
+            "unit": "metric",
+            "output": "json",
+            "tzshift": 0,
+        })
+        url = f"https://www.7timer.info/bin/astro.php?{params}"
+        req = urllib.request.Request(url, headers={"User-Agent": "AstroLogbook/1.0"})
+        with _urlopen_with_ssl_fallback(req, timeout=5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+
+        init_str = str(payload.get("init") or "").strip()
+        series = payload.get("dataseries") or []
+        if len(init_str) < 10 or not series:
+            return {"available": False, "summary": "Unavailable"}
+
+        init_dt = datetime.strptime(init_str[:10], "%Y%m%d%H").replace(tzinfo=timezone.utc)
+
+        seeing_vals: list[int] = []
+        transp_vals: list[int] = []
+        for pt in series:
+            tp = int(pt.get("timepoint", 0))
+            pt_dt = init_dt + timedelta(hours=tp)
+            if dt_target_start <= pt_dt <= dt_target_end:
+                s_val = pt.get("seeing")
+                t_val = pt.get("transparency")
+                if isinstance(s_val, (int, float)) and 1 <= int(s_val) <= 8:
+                    seeing_vals.append(int(s_val))
+                if isinstance(t_val, (int, float)) and 1 <= int(t_val) <= 8:
+                    transp_vals.append(int(t_val))
+
+        if not seeing_vals:
+            return {"available": False, "summary": "Out of 3-day range"}
+
+        avg_seeing_idx = round(sum(seeing_vals) / len(seeing_vals))
+        avg_seeing_idx = max(1, min(8, avg_seeing_idx))
+        seeing_arcsec = SEVENTIMER_SEEING_ARCSEC.get(avg_seeing_idx, '1.0–1.5"')
+
+        if avg_seeing_idx <= 3:
+            seeing_quality = "Sharp"
+        elif avg_seeing_idx <= 5:
+            seeing_quality = "Average"
+        else:
+            seeing_quality = "Soft"
+
+        avg_transp_idx = round(sum(transp_vals) / len(transp_vals)) if transp_vals else 5
+        avg_transp_idx = max(1, min(8, avg_transp_idx))
+
+        if avg_transp_idx >= 7:
+            transp_label = "Excellent"
+        elif avg_transp_idx >= 5:
+            transp_label = "Good"
+        elif avg_transp_idx >= 3:
+            transp_label = "Moderate"
+        else:
+            transp_label = "Poor"
+
+        return {
+            "available": True,
+            "seeing_index": avg_seeing_idx,
+            "seeing_arcsec": seeing_arcsec,
+            "seeing_quality": seeing_quality,
+            "transparency_index": avg_transp_idx,
+            "transparency_label": transp_label,
+        }
+    except Exception:
+        return {"available": False, "summary": "Offline / Unavailable"}
+
+
 def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) -> dict:
     try:
         dt_start = datetime.strptime(night_date_str, "%Y-%m-%d")
@@ -455,7 +558,7 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) ->
         params = urllib.parse.urlencode({
             "latitude": round(lat, 4),
             "longitude": round(lon, 4),
-            "hourly": "cloud_cover,temperature_2m,wind_speed_10m",
+            "hourly": "cloud_cover,temperature_2m,wind_speed_10m,relative_humidity_2m,dew_point_2m",
             "start_date": dt_start.strftime("%Y-%m-%d"),
             "end_date": dt_end.strftime("%Y-%m-%d"),
             "timezone": "UTC",
@@ -470,20 +573,35 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) ->
         clouds = hourly.get("cloud_cover", [])
         temps = hourly.get("temperature_2m", [])
         winds = hourly.get("wind_speed_10m", [])
+        hums = hourly.get("relative_humidity_2m", [])
+        dews = hourly.get("dew_point_2m", [])
 
         night_clouds = []
         night_temps = []
         night_winds = []
-        for t_str, c_val, tmp_val, w_val in zip(times, clouds, temps, winds):
+        night_hums = []
+        dew_spreads = []
+
+        for idx, t_str in enumerate(times):
             if (t_str.startswith(dt_start.strftime("%Y-%m-%d")) and int(t_str[11:13]) >= 18) or (
                 t_str.startswith(dt_end.strftime("%Y-%m-%d")) and int(t_str[11:13]) <= 5
             ):
+                c_val = clouds[idx] if idx < len(clouds) else None
+                tmp_val = temps[idx] if idx < len(temps) else None
+                w_val = winds[idx] if idx < len(winds) else None
+                h_val = hums[idx] if idx < len(hums) else None
+                d_val = dews[idx] if idx < len(dews) else None
+
                 if c_val is not None:
                     night_clouds.append(float(c_val))
                 if tmp_val is not None:
                     night_temps.append(float(tmp_val))
                 if w_val is not None:
                     night_winds.append(float(w_val))
+                if h_val is not None:
+                    night_hums.append(float(h_val))
+                if tmp_val is not None and d_val is not None:
+                    dew_spreads.append(float(tmp_val) - float(d_val))
 
         if not night_clouds:
             return {"available": False, "summary": "Out of forecast range"}
@@ -491,6 +609,17 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) ->
         avg_cloud = round(sum(night_clouds) / len(night_clouds))
         min_temp = round(min(night_temps), 1) if night_temps else None
         max_wind = round(max(night_winds)) if night_winds else None
+        max_hum = round(max(night_hums)) if night_hums else None
+        min_dew_margin = round(min(dew_spreads), 1) if dew_spreads else None
+
+        if min_dew_margin is None:
+            dew_risk = "Unknown"
+        elif min_dew_margin <= 2.0:
+            dew_risk = "High Risk"
+        elif min_dew_margin <= 3.5:
+            dew_risk = "Watch"
+        else:
+            dew_risk = "Safe"
 
         if avg_cloud <= 15:
             sky_label = "Clear Sky"
@@ -501,12 +630,18 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) ->
         else:
             sky_label = "Overcast"
 
+        seeing_info = fetch_astro_seeing_forecast(night_date_str, lat, lon)
+
         return {
             "available": True,
             "sky_label": sky_label,
             "cloud_pct": avg_cloud,
             "min_temp_c": min_temp,
             "max_wind_kmh": max_wind,
+            "max_humidity_pct": max_hum,
+            "dew_margin_c": min_dew_margin,
+            "dew_risk": dew_risk,
+            "seeing": seeing_info,
         }
     except Exception:
         return {"available": False, "summary": "Offline / Unavailable"}
@@ -546,6 +681,7 @@ def _infer_target_size_and_band(target_type: str) -> tuple[float, float, str]:
     if "cluster" in t:
         return 22.0, 22.0, "Broadband"
     return 45.0, 30.0, "Narrowband"
+
 
 def build_candidate_pool(catalog_entries: list[dict], portfolio_rows: list[dict]) -> list[dict]:
     pool: dict[str, dict] = {}
@@ -603,6 +739,59 @@ def build_candidate_pool(catalog_entries: list[dict], portfolio_rows: list[dict]
     return list(pool.values())
 
 
+def _evaluate_moon_proximity_warning(
+    moon_sep: float,
+    moon_illum: float,
+    is_nb_rig: bool,
+    flt_upper: str,
+) -> tuple[str, str]:
+    """
+    Evaluates lunar glare risk based on Moon illumination %, angular separation, and filter bandpass.
+    Returns (risk_level, warning_message) where risk_level is 'safe', 'watch', or 'high'.
+    """
+    if moon_illum < 35.0:
+        return "safe", ""
+
+    # Very close to any illuminated Moon (< 30 deg) causes internal reflections and strong gradients
+    if moon_sep < 30.0 and moon_illum >= 45.0:
+        return (
+            "high",
+            f"Moon proximity alert: only {moon_sep:.0f}° from a {moon_illum:.0f}% Moon (heavy sky background & reflections).",
+        )
+
+    # Bright Moon (> 65%)
+    if moon_illum >= 65.0:
+        if not is_nb_rig:
+            if moon_sep < 65.0:
+                return (
+                    "high",
+                    f"Bright Moon glare: {moon_sep:.0f}° from a {moon_illum:.0f}% Moon on Broadband — strong gradients & low contrast.",
+                )
+            if moon_sep < 90.0:
+                return (
+                    "watch",
+                    f"Bright Moon ({moon_illum:.0f}%) at {moon_sep:.0f}°: expect moderate skyglow on Broadband.",
+                )
+        else:
+            if flt_upper in ("OIII", "O3") and moon_sep < 60.0:
+                return (
+                    "high",
+                    f"OIII Moon warning: {moon_sep:.0f}° from a {moon_illum:.0f}% Moon — OIII continuum is heavily affected by moonlight.",
+                )
+            if moon_sep < 45.0:
+                return (
+                    "watch",
+                    f"Close to bright Moon ({moon_illum:.0f}% @ {moon_sep:.0f}°): Narrowband helps, but watch for gradients.",
+                )
+    elif moon_illum >= 45.0 and not is_nb_rig and moon_sep < 50.0:
+        return (
+            "watch",
+            f"Moderate Moon ({moon_illum:.0f}%) at {moon_sep:.0f}°: Broadband contrast may be reduced.",
+        )
+
+    return "safe", ""
+
+
 def score_candidate_for_rig(
     rig: RigOpticalProfile,
     c: dict,
@@ -615,6 +804,9 @@ def score_candidate_for_rig(
     moon_illum: float,
     min_alt_deg: float,
     is_suggested: bool = False,
+    current_alt: float = 0.0,
+    current_az: float = 0.0,
+    current_dir: str = "",
 ) -> TargetRecommendation:
     fov_diag = math.hypot(rig.fov_w_arcmin, rig.fov_h_arcmin)
     fov_min_side = min(rig.fov_w_arcmin, rig.fov_h_arcmin)
@@ -649,7 +841,6 @@ def score_candidate_for_rig(
     is_nb_target = ("narrow" in pref_band) or ("dual" in pref_band)
 
     if is_nb_rig and is_nb_target:
-        # OIII suffers more from moonlight than Ha/SII
         if flt_upper in ("OIII", "O3") and moon_illum > 65.0 and moon_sep < 65.0:
             band_score = 6.0
             reasons.append(f"OIII near Moon ({moon_illum:.0f}%)")
@@ -671,6 +862,13 @@ def score_candidate_for_rig(
     else:
         band_score = 10.0
     score += band_score
+
+    moon_risk_level, moon_warning = _evaluate_moon_proximity_warning(
+        moon_sep=moon_sep,
+        moon_illum=moon_illum,
+        is_nb_rig=is_nb_rig,
+        flt_upper=flt_upper,
+    )
 
     # Per-channel Mono integration awareness
     status = c.get("portfolio_status")
@@ -702,6 +900,9 @@ def score_candidate_for_rig(
         score=round(score, 1),
         useful_hours=round(useful_hours, 2),
         max_alt_deg=max_alt,
+        current_alt_deg=current_alt,
+        current_az_deg=current_az,
+        current_dir=current_dir,
         transit_utc_str=transit_str,
         window_start_dt=win_start,
         window_end_dt=win_end,
@@ -711,6 +912,8 @@ def score_candidate_for_rig(
         is_suggested=is_suggested,
         channel_logged_hours=ch_hours,
         type_acronym=get_target_type_acronym(c["target_type"]),
+        moon_warning=moon_warning,
+        moon_risk_level=moon_risk_level,
     )
 
 
@@ -731,7 +934,8 @@ def evaluate_all_visible_targets(
     moon_dec = night_info["moon_dec"]
     moon_illum = night_info["moon_illum_pct"]
 
-    vis_cache: list[tuple[dict, float, float, str, datetime, datetime, float]] = []
+    now_jd = _julian_date(datetime.now(timezone.utc))
+    vis_cache: list[tuple[dict, float, float, float, str, datetime, datetime, float]] = []
     for c in candidates:
         ra = c["ra_deg"]
         dec = c["dec_deg"]
@@ -752,6 +956,8 @@ def evaluate_all_visible_targets(
         if useful_hours < 1.0:
             continue
 
+        cur_alt, cur_az = _alt_az_deg(ra, dec, lat_deg, lon_deg, now_jd)
+        cur_dir = _az_to_cardinal(cur_az)  
         win_start = above_timestamps[0]
         win_end = above_timestamps[-1] + timedelta(minutes=15)
         moon_sep = _angular_separation_deg(ra, dec, moon_ra, moon_dec)
@@ -759,6 +965,9 @@ def evaluate_all_visible_targets(
             c,
             useful_hours,
             round(max_alt, 1),
+            round(cur_alt, 1),
+            round(cur_az, 1),
+            cur_dir,
             best_dt.strftime("%H:%M UTC"),
             win_start,
             win_end,
@@ -770,12 +979,15 @@ def evaluate_all_visible_targets(
     best_per_target: dict[str, TargetRecommendation] = {}
 
     for rig in rigs:
-        for c, useful_hours, max_alt, transit_str, win_start, win_end, moon_sep in vis_cache:
+        for c, useful_hours, max_alt, current_alt, current_az, current_dir, transit_str, win_start, win_end, moon_sep in vis_cache:
             rec = score_candidate_for_rig(
                 rig=rig,
                 c=c,
                 useful_hours=useful_hours,
                 max_alt=max_alt,
+                current_alt=current_alt,
+                current_az=current_az,
+                current_dir=current_dir,
                 transit_str=transit_str,
                 win_start=win_start,
                 win_end=win_end,
@@ -832,9 +1044,10 @@ def export_recommendations_to_ics(
         if rec.common_name:
             title += f" ({rec.common_name})"
 
+        rot_val = round(float(rec.rotation_angle or 0.0), 1)
         desc = (
             f"Target: {rec.canonical_name} ({rec.target_type})\\n"
-            f"Coordinates (J2000): RA {rec.ra_deg:.4f} deg, DEC {rec.dec_deg:.4f} deg\\n"
+            f"Coordinates (J2000): RA {rec.ra_deg:.4f} deg, DEC {rec.dec_deg:.4f} deg | Camera Rotation: {rot_val} deg\\n"
             f"Rig: {rec.rig.rig_name} ({rec.rig.optic_name} + {rec.rig.camera_name})\\n"
             f"Filter: {rec.rig.filter_name} | FOV: {rec.rig.fov_w_arcmin:.1f}' x {rec.rig.fov_h_arcmin:.1f}' ({rec.rig.pixel_scale_arcsec}\"/px)\\n"
             f"Visibility: {rec.useful_hours:.1f}h above horizon | Max Alt: {rec.max_alt_deg:.0f} deg at {rec.transit_utc_str}\\n"
@@ -886,6 +1099,7 @@ def export_recommendations_to_nina_sequence(
         ra_h, ra_m, ra_s = _deg_to_hms_parts(rec.ra_deg)
         dec_d, dec_m, dec_s = _deg_to_dms_parts(rec.dec_deg)
         target_name = f"{rec.canonical_name} ({rec.common_name})" if rec.common_name else rec.canonical_name
+        pos_angle = round(float(rec.rotation_angle or 0.0), 2)
 
         target_containers.append({
             "$id": str(idx + 1),
@@ -902,7 +1116,7 @@ def export_recommendations_to_nina_sequence(
                     "DecSeconds": dec_s,
                     "Epoch": 2,
                 },
-                "PositionAngle": 0.0,
+                "PositionAngle": pos_angle,
             },
             "Items": {
                 "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",

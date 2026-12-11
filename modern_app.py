@@ -180,6 +180,7 @@ class ExportPlanItem(BaseModel):
     window_end_iso: str = ""
     moon_sep_deg: float = 90.0
     fov_fill_pct: float = 50.0
+    rotation_angle: float | None = 0.0
     reason_summary: str = ""
 
 
@@ -268,7 +269,6 @@ def api_open_folder(req: OpenFolderReq):
     # Case 1: Folder exists at original path
     if os.path.isdir(target_path):
         if expected and current_label and expected.lower() != current_label.lower():
-            # Same drive letter now holds a different disk with a matching subpath!
             relocated = _find_relocated_folder(target_path, expected)
             if relocated:
                 os.startfile(relocated)
@@ -726,12 +726,17 @@ def api_evaluate_night(req: PlanRequest):
                 "score": rec.score,
                 "useful_hours": rec.useful_hours,
                 "max_alt_deg": rec.max_alt_deg,
+                "current_alt_deg": rec.current_alt_deg,
+                "current_az_deg": rec.current_az_deg,
+                "current_dir": rec.current_dir,
                 "transit_utc_str": rec.transit_utc_str,
                 "window_start": rec.window_start_dt.strftime("%H:%M"),
                 "window_end": rec.window_end_dt.strftime("%H:%M"),
                 "window_start_iso": rec.window_start_dt.isoformat(),
                 "window_end_iso": rec.window_end_dt.isoformat(),
                 "moon_sep_deg": rec.moon_sep_deg,
+                "moon_warning": rec.moon_warning,
+                "moon_risk_level": rec.moon_risk_level,
                 "fov_fill_pct": rec.fov_fill_pct,
                 "reason_summary": rec.reason_summary,
                 "is_suggested": rec.is_suggested,
@@ -774,6 +779,7 @@ def _reconstruct_recs(db: LogbookDatabase, items: list[ExportPlanItem]) -> list[
             rig_prof.filter_name = item.filter_name.strip()
         w_start = datetime.fromisoformat(item.window_start_iso) if item.window_start_iso else now_dt
         w_end = datetime.fromisoformat(item.window_end_iso) if item.window_end_iso else now_dt
+        rot_angle = round(float(item.rotation_angle or 0.0), 2)
         recs.append(
             TargetRecommendation(
                 rig=rig_prof,
@@ -796,6 +802,7 @@ def _reconstruct_recs(db: LogbookDatabase, items: list[ExportPlanItem]) -> list[
                 moon_sep_deg=item.moon_sep_deg,
                 fov_fill_pct=item.fov_fill_pct,
                 reason_summary=item.reason_summary,
+                rotation_angle=rot_angle,
             )
         )
     return recs
@@ -822,6 +829,7 @@ def api_save_plan_logbook(req: ExportPlanRequest):
 
             rig_row = rigs_map.get(item.rig_id)
             flt_name = item.filter_name.strip() or (rig_row["filter_name"] if rig_row else "No Filter")
+            rot_angle = round(float(item.rotation_angle), 2) if item.rotation_angle is not None else 0.0
 
             sess = Session(
                 target_id=t_obj.id,
@@ -831,8 +839,9 @@ def api_save_plan_logbook(req: ExportPlanRequest):
                 frame_count=0,
                 exposure_sec=0.0,
                 total_integration_sec=0.0,
+                rotation_angle=rot_angle,
                 source_type="PLANNED",
-                notes=f"Planned ({item.useful_hours:.1f}h window: {item.window_start_iso} -> {item.window_end_iso}) | {item.reason_summary}",
+                notes=f"Planned ({item.useful_hours:.1f}h window: {item.window_start_iso} -> {item.window_end_iso} | Rot: {rot_angle}°) | {item.reason_summary}",
             )
             db.save_session(sess)
             saved += 1

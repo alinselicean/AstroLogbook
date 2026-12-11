@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AstroLogbook — 1:1 Modern Cockpit</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-main: #070b14;
@@ -20,14 +23,31 @@
       --accent: #ef4444;
       --text-main: #fca5a5;
     }
-    body {
+body {
       background-color: var(--bg-main);
       background-image:
         radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.09), transparent 38%),
         radial-gradient(circle at 88% 82%, rgba(251, 146, 60, 0.06), transparent 38%);
       color: var(--text-main);
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-family: 'IBM Plex Mono', 'Consolas', 'Lucida Console', 'Courier New', monospace;
+      letter-spacing: -0.01em;
       user-select: none;
+    }
+
+    h1, h2, h3, .font-display, #kpi-hours, #kpi-frames, #kpi-targets, #kpi-rigs, #darkness-hours, #seeing-arcsec, #transp-score, #weather-dew-badge {
+      font-family: 'Share Tech Mono', 'IBM Plex Mono', 'Consolas', monospace;
+      letter-spacing: 0.03em;
+    }
+
+    html.crt-green {
+      --bg-main: #020804;
+      --bg-card: rgba(4, 20, 10, 0.88);
+      --border-glow: rgba(34, 197, 94, 0.35);
+      --accent: #4ade80;
+      --text-main: #86efac;
+    }
+    html.crt-green body {
+      text-shadow: 0 0 6px rgba(74, 222, 128, 0.25);
     }
     .glass-card {
       background: var(--bg-card);
@@ -85,6 +105,9 @@
       <button onclick="toggleRedMode()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 text-red-300 border border-red-400/30 hover:bg-red-500/25 transition">
         Night Vision
       </button>
+      <button onclick="document.documentElement.classList.toggle('crt-green')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25 transition">
+        CRT Green
+      </button>
     </div>
   </header>
 
@@ -94,14 +117,15 @@
   <div class="flex-1 flex gap-3.5 p-3.5 overflow-hidden">
 
     <!-- GLOBAL LEFT SIDEBAR -->
-    <aside class="w-[245px] shrink-0 glass-card rounded-2xl p-4 flex flex-col justify-between overflow-y-auto">
-      <div class="flex flex-col items-center text-center pb-4 border-b border-slate-800/80">
-        <div class="w-full flex items-center justify-between mb-2.5 gap-1">
+    <aside class="w-[255px] shrink-0 glass-card rounded-2xl p-3.5 flex flex-col justify-between overflow-y-auto gap-3.5">
+      <!-- 1. LUNAR EPHEMERIS -->
+      <div class="flex flex-col items-center text-center pb-3.5 border-b border-slate-800/80">
+        <div class="w-full flex items-center justify-between mb-2 gap-1">
           <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Lunar Ephemeris</span>
           <div class="flex items-center gap-1.5">
             <span id="sidebar-date-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700/80">Tonight</span>
             <button id="btn-refresh-sidebar" onclick="refreshGlobalNightSidebar(true)"
-              title="Re-read system date & refresh Moon, Weather and Darkness"
+              title="Re-read system date & refresh Moon, Weather, Seeing and Darkness"
               class="w-6 h-6 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 active:scale-95 text-sky-300 border border-sky-400/35 flex items-center justify-center transition shadow-sm cursor-pointer">
               <svg id="icon-refresh-sidebar" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
@@ -111,22 +135,23 @@
           </div>
         </div>
 
-        <div class="relative my-1">
-          <canvas id="moon-canvas" width="132" height="132" class="rounded-full shadow-2xl"></canvas>
+        <div class="relative my-0.5">
+          <canvas id="moon-canvas" width="112" height="112" class="rounded-full shadow-2xl"></canvas>
         </div>
 
-        <div id="moon-phase-title" class="font-bold text-slate-100 text-sm mt-2">New Moon (0%)</div>
-        <div id="moon-phase-sub" class="text-xs text-slate-400 mt-0.5">Age: 0.0d • Waxing</div>
+        <div id="moon-phase-title" class="font-bold text-slate-100 text-xs mt-1.5">New Moon (0%)</div>
+        <div id="moon-phase-sub" class="text-[11px] text-slate-400 mt-0.5">Age: 0.0d • Waxing</div>
       </div>
 
-      <div class="py-4 border-b border-slate-800/80 flex flex-col gap-2.5">
+      <!-- 2. NIGHT WEATHER & ENLARGED DEW MARGIN -->
+      <div class="pb-3.5 border-b border-slate-800/80 flex flex-col gap-2">
         <div class="flex items-center justify-between">
           <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Night Weather</span>
           <span id="weather-coords-badge" class="text-[10px] font-mono text-slate-500">Site</span>
         </div>
 
-        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-3 flex items-center gap-3">
-          <span id="weather-icon" class="text-3xl leading-none">✨</span>
+        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex items-center gap-2.5">
+          <span id="weather-icon" class="text-2xl leading-none">✨</span>
           <div class="min-w-0">
             <div id="weather-title" class="font-bold text-slate-100 text-xs truncate">Loading...</div>
             <div id="weather-cloud-txt" class="text-[11px] text-sky-300 mt-0.5">Cloud Cover: --%</div>
@@ -137,31 +162,72 @@
           <div id="weather-cloud-bar" class="bg-sky-400 h-full transition-all duration-500" style="width: 0%"></div>
         </div>
 
-        <div class="grid grid-cols-2 gap-2 text-center mt-0.5">
-          <div class="bg-slate-950/50 border border-slate-800/80 rounded-lg py-1.5 px-2">
-            <div class="text-[10px] text-slate-400">Min Temp</div>
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-slate-950/50 border border-slate-800/80 rounded-xl py-1.5 px-2">
+            <div class="text-[9px] text-slate-400 uppercase">Min Temp</div>
             <div id="weather-temp" class="text-xs font-bold text-amber-300 mt-0.5">-- °C</div>
           </div>
-          <div class="bg-slate-950/50 border border-slate-800/80 rounded-lg py-1.5 px-2">
-            <div class="text-[10px] text-slate-400">Max Wind</div>
+          <div class="bg-slate-950/50 border border-slate-800/80 rounded-xl py-1.5 px-2">
+            <div class="text-[9px] text-slate-400 uppercase">Max Wind</div>
             <div id="weather-wind" class="text-xs font-bold text-emerald-300 mt-0.5">-- km/h</div>
+          </div>
+        </div>
+
+        <!-- Enlarged Dew Margin Card -->
+        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] uppercase tracking-wider text-slate-400">Dew Margin (ΔT)</span>
+            <span id="weather-dew-risk" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-slate-400">--</span>
+          </div>
+          <div class="flex items-baseline justify-between mt-0.5">
+            <span id="weather-dew-badge" class="font-mono text-sm font-extrabold text-emerald-300">-- °C</span>
+            <span id="weather-hum-txt" class="text-[11px] text-slate-400">RH: --%</span>
           </div>
         </div>
       </div>
 
-      <div class="pt-4 flex flex-col gap-2.5">
+      <!-- 3. SEEING & SKY (STACKED VERTICAL CARDS) -->
+      <div class="pb-3.5 border-b border-slate-800/80 flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">Astronomical Dark</span>
-          <span class="text-base">🌌</span>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Seeing & Sky</span>
+          <span class="text-[9px] font-mono text-slate-500">7Timer! Astro</span>
         </div>
 
-        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-3 flex flex-col gap-2">
-          <div class="flex items-baseline justify-between">
-            <span class="text-[11px] text-slate-400">Total Window</span>
-            <span id="darkness-hours" class="text-base font-extrabold text-amber-300">0.0 h</span>
+        <div class="flex flex-col gap-2">
+          <!-- Stacked Card 1: Seeing FWHM -->
+          <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider">Seeing FWHM</div>
+              <div id="seeing-quality" class="text-[11px] text-slate-400 mt-0.5">Loading...</div>
+            </div>
+            <div id="seeing-arcsec" class="text-sm font-extrabold font-mono text-sky-300">--</div>
           </div>
 
-          <div class="w-full h-2.5 rounded-full bg-gradient-to-r from-indigo-950 via-amber-400/80 to-indigo-950 border border-slate-700/80"></div>
+          <!-- Stacked Card 2: Transparency -->
+          <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider">Transparency</div>
+              <div id="transp-label" class="text-[11px] text-slate-400 mt-0.5">Loading...</div>
+            </div>
+            <div id="transp-score" class="text-sm font-extrabold font-mono text-emerald-300">-- / 8</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. ASTRONOMICAL DARKNESS -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">Astronomical Dark</span>
+          <span class="text-sm">🌌</span>
+        </div>
+
+        <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex flex-col gap-1.5">
+          <div class="flex items-baseline justify-between">
+            <span class="text-[11px] text-slate-400">Total Window</span>
+            <span id="darkness-hours" class="text-sm font-extrabold text-amber-300">0.0 h</span>
+          </div>
+
+          <div class="w-full h-2 rounded-full bg-gradient-to-r from-indigo-950 via-amber-400/80 to-indigo-950 border border-slate-700/80"></div>
 
           <div class="flex items-center justify-between text-[11px] font-mono text-slate-200 pt-0.5">
             <div>
@@ -442,7 +508,7 @@
                 class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
                 <input id="plan-only-top" onchange="renderCandidates()" type="checkbox" class="accent-amber-400" />
-                <span>★ Top</span>
+                <span>★</span>
               </label>
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
                 <input id="plan-only-portfolio" onchange="renderCandidates()" type="checkbox" class="accent-emerald-400" />
@@ -463,11 +529,10 @@
                     <th class="py-1.5 px-2">Source</th>
                     <th class="py-1.5 px-1.5 text-center">Type</th>
                     <th class="py-1.5 px-2">Best Rig</th>
-                    <th class="py-1.5 px-1.5 text-center">Vis</th>
-                    <th class="py-1.5 px-1.5 text-center">Alt</th>
-                    <th class="py-1.5 px-1.5 text-center">Moon</th>
-                    <th class="py-1.5 px-2 text-center">Score</th>
-                  </tr>
+                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Useful visibility hours inside astronomical darkness and above Min Alt">Vis</th>
+                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Current altitude right now (Now) / Peak altitude at transit (Max)">Alt</th>
+                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Angular separation from the Moon (degrees)">Moon</th>
+                    <th class="py-1.5 px-2 text-center cursor-help" title="Composite suitability score (FOV framing + visibility window + filter/Moon match + altitude)">Score</th>                  </tr>
                 </thead>
                 <tbody id="candidates-tbody" class="divide-y divide-slate-800/40"></tbody>
               </table>
@@ -500,7 +565,7 @@
                     <th class="py-1.5 px-2">Target</th>
                     <th class="py-1.5 px-2">Assigned Rig</th>
                     <th class="py-1.5 px-2">Filter Wheel</th>
-                    <th class="py-1.5 px-2 text-center">Window</th>
+                    <th class="py-1.5 px-2 text-center">Window / Rot</th>
                     <th class="py-1.5 px-2 text-center">FOV %</th>
                     <th class="py-1.5 px-2 text-right">Actions</th>
                   </tr>
@@ -525,6 +590,7 @@
                   <div id="fov-details" class="text-slate-400 text-[11px] mt-1.5 leading-relaxed">
                     Hover or click any target to load real DSS2 sky survey imagery and sensor framing.
                   </div>
+                  <div id="fov-moon-warning" class="hidden mt-1.5 px-2 py-1 rounded-lg text-[10px] font-medium leading-snug"></div>
                 </div>
 
                 <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5">
@@ -532,7 +598,7 @@
                     <span class="text-slate-300">Camera Rotation</span>
                     <span class="text-amber-300 font-mono">Rot: <b id="rot-angle-lbl">0°</b></span>
                   </div>
-                  <input id="slider-rotation" type="range" min="0" max="359" value="0" oninput="onRotationChange(this.value)"
+                  <input id="slider-rotation" type="range" min="0" max="180" value="0" oninput="onRotationChange(this.value)"
                     class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
                 </div>
               </div>
@@ -804,10 +870,8 @@
 
     function sensorBadgeHtml(isMono) {
       if (Boolean(isMono)) {
-        // Diagonal split black & white square icon for Monochrome sensors
         return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200 align-middle" title="Monochrome Sensor"><svg width="12" height="12" viewBox="0 0 12 12" style="display:inline-block;flex-shrink:0;border-radius:2px;border:1px solid #64748b;"><polygon points="0,0 12,0 0,12" fill="#f8fafc"/><polygon points="12,0 12,12 0,12" fill="#0f172a"/></svg></span>`;
       }
-      // 3-sector 120-degree RGB roundel icon for One-Shot Color (OSC) sensors
       return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200 align-middle" title="One-Shot Color (OSC RGB) Sensor"><svg width="13" height="13" viewBox="0 0 24 24" style="display:inline-block;flex-shrink:0;"><path d="M12,12 L12,1 A11,11 0 0,1 21.53,17.5 Z" fill="#ef4444"/><path d="M12,12 L21.53,17.5 A11,11 0 0,1 2.47,17.5 Z" fill="#22c55e"/><path d="M12,12 L2.47,17.5 A11,11 0 0,1 12,1 Z" fill="#3b82f6"/><line x1="12" y1="12" x2="12" y2="1" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="21.53" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="2.47" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><circle cx="12" cy="12" r="11" fill="none" stroke="#94a3b8" stroke-width="1.2"/></svg></span>`;
     }
 
@@ -839,7 +903,6 @@
       STATE.rigs = data.rigs;
       STATE.equipment = data.equipment;
 
-      // Automatically activate all rigs on initial load and any newly created rigs afterwards
       let hasNewRig = false;
       STATE.rigs.forEach(r => {
         if (!knownIds.has(r.rig_id)) {
@@ -926,6 +989,10 @@
       }
 
       const w = data.weather;
+      const dewBadge = document.getElementById('weather-dew-badge');
+      const dewRiskEl = document.getElementById('weather-dew-risk');
+      const humTxtEl = document.getElementById('weather-hum-txt');
+
       if (w && w.available) {
         document.getElementById('weather-icon').textContent = w.cloud_pct <= 20 ? '✨' : (w.cloud_pct <= 50 ? '⛅' : '☁️');
         document.getElementById('weather-title').textContent = w.sky_label;
@@ -933,6 +1000,24 @@
         document.getElementById('weather-cloud-bar').style.width = `${w.cloud_pct}%`;
         document.getElementById('weather-temp').textContent = `${w.min_temp_c} °C`;
         document.getElementById('weather-wind').textContent = `${w.max_wind_kmh} km/h`;
+
+        if (w.dew_margin_c !== null && w.dew_margin_c !== undefined) {
+          dewBadge.textContent = `+${w.dew_margin_c} °C`;
+          dewRiskEl.textContent = w.dew_risk;
+          humTxtEl.textContent = (w.max_humidity_pct !== null && w.max_humidity_pct !== undefined)
+            ? `Max RH: ${w.max_humidity_pct}%`
+            : 'RH: --%';
+
+          const colorCls = w.dew_risk === 'High Risk'
+            ? 'text-red-400'
+            : (w.dew_risk === 'Watch' ? 'text-amber-300' : 'text-emerald-300');
+          dewBadge.className = `font-mono text-sm font-extrabold ${colorCls}`;
+          dewRiskEl.className = `text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 ${colorCls}`;
+        } else {
+          dewBadge.textContent = '-- °C';
+          dewRiskEl.textContent = '--';
+          humTxtEl.textContent = 'RH: --%';
+        }
       } else if (w) {
         document.getElementById('weather-icon').textContent = '🛰️';
         document.getElementById('weather-title').textContent = w.summary || 'Offline';
@@ -940,6 +1025,37 @@
         document.getElementById('weather-cloud-bar').style.width = '0%';
         document.getElementById('weather-temp').textContent = '-- °C';
         document.getElementById('weather-wind').textContent = '-- km/h';
+        dewBadge.textContent = '-- °C';
+        dewRiskEl.textContent = 'Offline';
+        humTxtEl.textContent = 'RH: N/A';
+      }
+
+      // 7Timer! Astro Seeing & Transparency
+      const s = w && w.seeing ? w.seeing : null;
+      const seeArcEl = document.getElementById('seeing-arcsec');
+      const seeQualEl = document.getElementById('seeing-quality');
+      const trScoreEl = document.getElementById('transp-score');
+      const trLabelEl = document.getElementById('transp-label');
+
+      if (s && s.available) {
+        seeArcEl.textContent = s.seeing_arcsec;
+        seeArcEl.className = s.seeing_index <= 3
+          ? 'text-sm font-extrabold font-mono text-emerald-300'
+          : (s.seeing_index <= 5 ? 'text-sm font-extrabold font-mono text-sky-300' : 'text-sm font-extrabold font-mono text-amber-300');
+        seeQualEl.textContent = `${s.seeing_quality} (${s.seeing_index}/8)`;
+
+        trScoreEl.textContent = `${s.transparency_index} / 8`;
+        trScoreEl.className = s.transparency_index >= 6
+          ? 'text-sm font-extrabold font-mono text-emerald-300'
+          : (s.transparency_index >= 4 ? 'text-sm font-extrabold font-mono text-amber-300' : 'text-sm font-extrabold font-mono text-red-400');
+        trLabelEl.textContent = s.transparency_label;
+      } else {
+        seeArcEl.textContent = '--';
+        seeArcEl.className = 'text-sm font-extrabold font-mono text-slate-400';
+        seeQualEl.textContent = (s && s.summary) ? s.summary : 'Offline';
+        trScoreEl.textContent = '-- / 8';
+        trScoreEl.className = 'text-sm font-extrabold font-mono text-slate-400';
+        trLabelEl.textContent = 'N/A';
       }
 
       const ns = data.night_summary;
@@ -1081,10 +1197,8 @@
 
     function sensorIconOnlyHtml(isMono) {
       if (Boolean(isMono)) {
-        // Diagonal split black & white square icon for Monochrome sensors
         return `<span class="inline-flex items-center align-middle" title="Monochrome Sensor"><svg width="13" height="13" viewBox="0 0 12 12" style="display:inline-block;border-radius:2px;border:1px solid #64748b;"><polygon points="0,0 12,0 0,12" fill="#f8fafc"/><polygon points="12,0 12,12 0,12" fill="#0f172a"/></svg></span>`;
       }
-      // 3-sector 120-degree RGB roundel icon for One-Shot Color (OSC) sensors
       return `<span class="inline-flex items-center align-middle" title="One-Shot Color (OSC RGB) Sensor"><svg width="14" height="14" viewBox="0 0 24 24" style="display:inline-block;"><path d="M12,12 L12,1 A11,11 0 0,1 21.53,17.5 Z" fill="#ef4444"/><path d="M12,12 L21.53,17.5 A11,11 0 0,1 2.47,17.5 Z" fill="#22c55e"/><path d="M12,12 L2.47,17.5 A11,11 0 0,1 12,1 Z" fill="#3b82f6"/><line x1="12" y1="12" x2="12" y2="1" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="21.53" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="2.47" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><circle cx="12" cy="12" r="11" fill="none" stroke="#94a3b8" stroke-width="1.2"/></svg></span>`;
     }
 
@@ -1553,7 +1667,6 @@
       if (/\bOIII\b|\bO3\b/.test(up)) return 'OIII';
       if (/\bSII\b|\bS2\b/.test(up)) return 'SII';
 
-      // Remove size suffixes like 1.25", 2", 36mm and shorten brand prefix if present
       const cleaned = raw.replace(/\b\d+(?:\.\d+)?\s*(?:"|''|in|mm)\b/gi, '').trim();
       const parts = cleaned.split(/\s+/);
       if (parts.length >= 2 && parts[0].length > 4) {
@@ -1680,21 +1793,18 @@
     }
 
     async function runPlanner() {
-      // 1. Ensure at least one optical rig is configured in the application
       if (!STATE.rigs || STATE.rigs.length === 0) {
         alert("No optical rigs configured. Please add at least one rig in the 'Equipment & Rigs' tab first.");
         return;
       }
 
-      // 2. If all rigs were unchecked, prompt for confirmation before evaluating across all rigs
       if (STATE.activeRigIds.size === 0) {
         const proceed = confirm(
           "No active rigs selected.\n\nSuggestions will include targets suitable for all defined rigs. Ok to proceed?"
         );
         if (!proceed) {
-          return; // Abort and return to UI so the user can manually select rigs
+          return;
         }
-        // Enable all rigs in state and refresh the UI listbox before running evaluation
         STATE.rigs.forEach(r => STATE.activeRigIds.add(r.rig_id));
         renderPlannerRigsStrip();
       }
@@ -1737,11 +1847,12 @@
       if (STATE.candidates.length > 0) setFovTarget(STATE.candidates[0]);
     }
 
-    function renderCandidates() {
+function renderCandidates() {
       const q = document.getElementById('plan-filter').value.toLowerCase();
       const onlyTop = document.getElementById('plan-only-top').checked;
       const onlyPortfolio = document.getElementById('plan-only-portfolio').checked;
       const tbody = document.getElementById('candidates-tbody');
+      const minAltVal = parseFloat(document.getElementById('plan-min-alt').value || '25');
       tbody.innerHTML = '';
 
       const filtered = STATE.candidates.filter(c => {
@@ -1790,15 +1901,35 @@
 
         const friendlyHtml = c.common_name ? `<span class="text-amber-200/85 font-normal"> — ${c.common_name}</span>` : '';
 
+        const curAlt = Math.round(c.current_alt_deg ?? c.max_alt_deg);
+        const maxAlt = Math.round(c.max_alt_deg);
+        const curDir = c.current_dir || '';
+        const curAz = c.current_az_deg !== undefined ? ` (Az ${Math.round(c.current_az_deg)}°)` : '';
+        const curAltColor = curAlt >= minAltVal
+          ? 'text-emerald-300 font-bold'
+          : (curAlt > 0 ? 'text-slate-300' : 'text-slate-500');
+
+        const altCellHtml = `
+          <span class="font-mono whitespace-nowrap" title="Now: ${curAlt}° ${curDir}${curAz} | Max tonight: ${maxAlt}° (${c.transit_utc_str})">
+            <span class="${curAltColor}">${curAlt}°</span>${curDir ? ` <span class="text-[10px] text-sky-400 font-semibold">${curDir}</span>` : ''}<span class="text-slate-600"> / </span><span class="text-slate-300">${maxAlt}°</span>
+          </span>
+        `;
+
+        const moonCellHtml = c.moon_risk_level === 'high'
+          ? `<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 font-bold" title="${c.moon_warning}">⚠ ${c.moon_sep_deg}°</span>`
+          : (c.moon_risk_level === 'watch'
+              ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold" title="${c.moon_warning}">${c.moon_sep_deg}°</span>`
+              : `<span class="text-slate-300">${c.moon_sep_deg}°</span>`);
+
         tr.innerHTML = `
-          <td class="py-1.5 px-2">${c.is_suggested ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">★ Top</span>' : '<span class="text-slate-600">-</span>'}</td>
+          <td class="py-1.5 px-2">${c.is_suggested ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">★</span>' : '<span class="text-slate-600">-</span>'}</td>
           <td class="py-1.5 px-2 font-semibold text-slate-100">${c.canonical_name}${friendlyHtml}</td>
           <td class="py-1.5 px-2 whitespace-nowrap">${sourceBadge}</td>
           <td class="py-1.5 px-1.5 text-center">${typeBadgeHtml(c.type_acronym, c.target_type)}</td>
           <td class="py-1.5 px-2 text-sky-300">${c.rig.rig_name}</td>
           <td class="py-1.5 px-1.5 text-center">${c.useful_hours}h</td>
-          <td class="py-1.5 px-1.5 text-center">${c.max_alt_deg}°</td>
-          <td class="py-1.5 px-1.5 text-center">${c.moon_sep_deg}°</td>
+          <td class="py-1.5 px-1.5 text-center">${altCellHtml}</td>
+          <td class="py-1.5 px-1.5 text-center">${moonCellHtml}</td>
           <td class="py-1.5 px-2 text-center font-bold text-amber-300">${c.score}</td>
         `;
         tbody.appendChild(tr);
@@ -1806,8 +1937,15 @@
     }
 
     function addToPlan(rec) {
+      if (rec.moon_risk_level === 'high' && rec.moon_warning) {
+        const proceed = confirm(
+          `⚠️ Lunar Proximity Precaution\n\n${rec.moon_warning}\n\nDo you still want to add "${rec.canonical_name}" to Tonight's Plan?`
+        );
+        if (!proceed) return;
+      }
       const cloned = JSON.parse(JSON.stringify(rec));
       cloned.chosen_filter = rec.rig.filter_name;
+      cloned.rotation_angle = STATE.cameraRotationDeg || 0;
       STATE.plan.push(cloned);
       renderPlan();
       setFovTarget(cloned);
@@ -1820,6 +1958,7 @@
         if (!existing.has(key)) {
           const cloned = JSON.parse(JSON.stringify(c));
           cloned.chosen_filter = c.rig.filter_name;
+          cloned.rotation_angle = STATE.cameraRotationDeg || 0;
           STATE.plan.push(cloned);
           existing.add(key);
         }
@@ -1830,6 +1969,7 @@
     async function reassignRig(planIdx, newRigId) {
       const rid = parseInt(newRigId, 10);
       const item = STATE.plan[planIdx];
+      const preservedRot = item.rotation_angle ?? STATE.cameraRotationDeg ?? 0;
       let updated = STATE.lookup[`${rid}:${item.canonical_name.toLowerCase()}`];
 
       if (!updated) {
@@ -1842,6 +1982,7 @@
       if (updated) {
         const cloned = JSON.parse(JSON.stringify(updated));
         cloned.chosen_filter = updated.rig.filter_name;
+        cloned.rotation_angle = preservedRot;
         STATE.plan[planIdx] = cloned;
         renderPlan();
         setFovTarget(cloned);
@@ -1850,6 +1991,7 @@
         if (rigObj) {
           item.rig = JSON.parse(JSON.stringify(rigObj));
           item.chosen_filter = rigObj.filter_name;
+          item.rotation_angle = preservedRot;
           const fovMinSide = Math.min(rigObj.fov_w_arcmin, rigObj.fov_h_arcmin);
           item.fov_fill_pct = Math.round(Math.min(200, (Math.max(0.5, item.major_arcmin) / Math.max(1, fovMinSide)) * 100));
           renderPlan();
@@ -1892,6 +2034,8 @@
           `<option value="${fname}" ${fname === curFilter ? 'selected' : ''}>${fname}</option>`
         ).join('');
 
+        const rotVal = p.rotation_angle ?? 0;
+
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-800/50 cursor-pointer';
         tr.onclick = () => setFovTarget(p);
@@ -1929,7 +2073,10 @@
               ${filterOptions}
             </select>
           </td>
-          <td class="py-1.5 px-2 text-center font-mono text-[11px]">${p.window_start}–${p.window_end}</td>
+          <td class="py-1.5 px-2 text-center font-mono text-[11px]">
+            <div>${p.window_start}–${p.window_end}</div>
+            <div class="text-[10px] text-sky-400/90">Rot: ${rotVal}°</div>
+          </td>
           <td class="py-1.5 px-2 text-center text-amber-300 font-semibold">${p.fov_fill_pct}%</td>
           <td class="py-1.5 px-2 text-right whitespace-nowrap">
             <button onclick="event.stopPropagation(); movePlanItem(${idx}, -1)" title="Move Up" class="px-1 text-slate-400 hover:text-white">▲</button>
@@ -1945,13 +2092,47 @@
     // ENLARGED FRAMING ASSISTANT
     // =========================================================================
     function onRotationChange(val) {
-      STATE.cameraRotationDeg = parseInt(val, 10) || 0;
+      STATE.cameraRotationDeg = Math.max(0, Math.min(180, parseInt(val, 10) || 0));
       document.getElementById('rot-angle-lbl').textContent = `${STATE.cameraRotationDeg}°`;
+
+      if (STATE.currentFovRec && Object.prototype.hasOwnProperty.call(STATE.currentFovRec, 'rotation_angle')) {
+        STATE.currentFovRec.rotation_angle = STATE.cameraRotationDeg;
+        renderPlan();
+      }
       redrawCurrentFov();
     }
 
     function setFovTarget(rec) {
       STATE.currentFovRec = rec;
+
+      const curPosTxt = rec.current_dir
+        ? ` • Now: <b class="text-emerald-300">${Math.round(rec.current_alt_deg)}° ${rec.current_dir}</b>`
+        : '';
+
+      document.getElementById('fov-details').innerHTML =
+        `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.fov_w_arcmin}'×${rec.rig.fov_h_arcmin}')${curPosTxt}<br/>` +
+        `Size: <b>${rec.major_arcmin}'×${rec.minor_arcmin}'</b> • ${rec.reason_summary}`;
+
+      const moonWarnEl = document.getElementById('fov-moon-warning');
+      if (moonWarnEl) {
+        if (rec.moon_warning) {
+          moonWarnEl.textContent = `⚠ ${rec.moon_warning}`;
+          moonWarnEl.className = rec.moon_risk_level === 'high'
+            ? 'mt-1.5 px-2 py-1 rounded-lg text-[10px] font-medium leading-snug bg-red-500/15 text-red-300 border border-red-400/30'
+            : 'mt-1.5 px-2 py-1 rounded-lg text-[10px] font-medium leading-snug bg-amber-500/15 text-amber-300 border border-amber-400/30';
+        } else {
+          moonWarnEl.className = 'hidden';
+        }
+      }
+
+      if (rec.rotation_angle !== undefined && rec.rotation_angle !== null) {
+        STATE.cameraRotationDeg = Math.max(0, Math.min(180, parseInt(rec.rotation_angle, 10) || 0));
+        const slider = document.getElementById('slider-rotation');
+        const lbl = document.getElementById('rot-angle-lbl');
+        if (slider) slider.value = STATE.cameraRotationDeg;
+        if (lbl) lbl.textContent = `${STATE.cameraRotationDeg}°`;
+      }
+
       const title = rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
       document.getElementById('fov-title').textContent = title;
       document.getElementById('fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°`;
@@ -2079,6 +2260,7 @@
           window_end_iso: p.window_end_iso,
           moon_sep_deg: p.moon_sep_deg,
           fov_fill_pct: p.fov_fill_pct,
+          rotation_angle: p.rotation_angle ?? 0,
           reason_summary: p.reason_summary
         }))
       };

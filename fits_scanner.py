@@ -84,6 +84,7 @@ class DetectedSessionDraft:
     matched_rig_id: int | None = None
     rotation_angle: float | None = None
     gain: int | None = None
+    binning: int = 1
     sensor_temp: float | None = None
     ra_deg: float | None = None
     dec_deg: float | None = None
@@ -407,6 +408,10 @@ def scan_folder_for_new_sessions(
                                         break
 
                             gain = _parse_int(hdr.get("GAIN"))
+                            raw_bin = _parse_int(
+                                hdr.get("XBINNING") if "XBINNING" in hdr else (hdr.get("YBINNING") if "YBINNING" in hdr else hdr.get("BINNING"))
+                            )
+                            binning = max(1, raw_bin) if raw_bin is not None else 1
                             temp = _parse_float(hdr.get("CCD-TEMP") if "CCD-TEMP" in hdr else hdr.get("SET-TEMP"))
                             ra_deg = _parse_ra_to_deg(hdr.get("RA") if "RA" in hdr else hdr.get("OBJCTRA"))
                             dec_deg = _parse_dec_to_deg(hdr.get("DEC") if "DEC" in hdr else hdr.get("OBJCTDEC"))
@@ -417,6 +422,7 @@ def scan_folder_for_new_sessions(
                                 filter_name.lower(),
                                 round(exptime, 2),
                                 gain,
+                                binning,
                                 camera_name.lower(),
                                 optic_name.lower(),
                             )
@@ -435,6 +441,7 @@ def scan_folder_for_new_sessions(
                                     matched_rig_id=match_rig_id(camera_name, optic_name, rigs_detailed),
                                     rotation_angle=round(rot_angle, 2) if rot_angle is not None else None,
                                     gain=gain,
+                                    binning=binning,
                                     sensor_temp=round(temp, 1) if temp is not None else None,
                                     ra_deg=ra_deg,
                                     dec_deg=dec_deg,

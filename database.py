@@ -211,6 +211,7 @@ class LogbookDatabase:
                 total_integration_sec REAL NOT NULL,
                 rotation_angle REAL,
                 gain INTEGER,
+                binning INTEGER DEFAULT 1,
                 sensor_temp REAL,
                 source_type TEXT DEFAULT 'FITS',
                 folder_path TEXT DEFAULT '',
@@ -235,6 +236,8 @@ class LogbookDatabase:
         }
         if "drive_label" not in sess_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN drive_label TEXT DEFAULT ''")
+        if "binning" not in sess_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN binning INTEGER DEFAULT 1")
 
         # Auto-migrate legacy scanned_files schema if columns are missing
         sf_cols = {
@@ -507,7 +510,9 @@ class LogbookDatabase:
         exposure_sec: float,
         rig_id: int | None,
         gain: int | None = None,
+        binning: int = 1,
     ) -> dict | None:
+        safe_bin = max(1, int(binning or 1 ))
         row = self.conn.execute(
             """
             SELECT * FROM sessions
@@ -515,19 +520,21 @@ class LogbookDatabase:
               AND ABS(exposure_sec - ?) < 0.01
               AND (rig_id IS ? OR rig_id = ?)
               AND (gain IS ? OR gain = ?)
+              AND COALESCE(binning, 1) = ?
             """,
-            (target_id, session_date, filter_name, exposure_sec, rig_id, rig_id, gain, gain),
+            (target_id, session_date, filter_name, exposure_sec, rig_id, rig_id, gain, gain, safe_bin),
         ).fetchone()
         return dict(row) if row else None
 
     def save_session(self, s: Session) -> int:
+        safe_bin = max(1, int(getattr(s, "binning", 1) or 1))
         if s.id is not None:
             self.conn.execute(
                 """
                 UPDATE sessions
                 SET target_id = ?, rig_id = ?, session_date = ?, filter_name = ?, calib_mask = ?,
                     frame_count = ?, exposure_sec = ?, total_integration_sec = ?, rotation_angle = ?,
-                    gain = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?, notes = ?
+                    gain = ?, binning = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?, notes = ?
                 WHERE id = ?
                 """,
                 (
@@ -541,6 +548,7 @@ class LogbookDatabase:
                     s.total_integration_sec,
                     s.rotation_angle,
                     s.gain,
+                    safe_bin,
                     s.sensor_temp,
                     s.source_type,
                     s.folder_path,
@@ -557,8 +565,8 @@ class LogbookDatabase:
             INSERT INTO sessions (
                 target_id, rig_id, session_date, filter_name, calib_mask,
                 frame_count, exposure_sec, total_integration_sec, rotation_angle,
-                gain, sensor_temp, source_type, folder_path, drive_label, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                gain, binning, sensor_temp, source_type, folder_path, drive_label, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 s.target_id,
@@ -571,6 +579,7 @@ class LogbookDatabase:
                 s.total_integration_sec,
                 s.rotation_angle,
                 s.gain,
+                safe_bin,
                 s.sensor_temp,
                 s.source_type,
                 s.folder_path,
@@ -645,6 +654,11 @@ class LogbookDatabase:
                 """,
                 (tid,),
             ).fetchone()
+            bin_rows = self.conn.execute(
+                "SELECT DISTINCT COALESCE(binning, 1) AS b FROM sessions WHERE target_id = ? ORDER BY b",
+                (tid,),
+            ).fetchall()
+            binnings = [int(r["b"]) for r in bin_rows]
 
             breakdown = self.get_target_filter_breakdown(tid)
             total_sec = float(sess_rows["total_sec"] or 0.0)
@@ -675,6 +689,7 @@ class LogbookDatabase:
                 "filters_summary": filters_summary,
                 "filter_breakdown": breakdown,
                 "hours_by_filter": hours_by_filter,
+                "binnings": binnings,
             })
 
         return results

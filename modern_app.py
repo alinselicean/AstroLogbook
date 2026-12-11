@@ -123,6 +123,7 @@ class SessionUpdateReq(BaseModel):
     frame_count: int
     exposure_sec: float
     gain: int | None = None
+    binning: int = 1
     drive_label: str = ""
     notes: str = ""
 
@@ -190,6 +191,7 @@ class ExportPlanItem(BaseModel):
     moon_sep_deg: float = 90.0
     fov_fill_pct: float = 50.0
     rotation_angle: float | None = 0.0
+    binning: int = 1
     reason_summary: str = ""
 
 
@@ -385,7 +387,7 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
             """
             UPDATE sessions
             SET session_date = ?, rig_id = ?, filter_name = ?, calib_mask = ?,
-                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, notes = ?
+                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?, notes = ?
             WHERE id = ?
             """,
             (
@@ -397,6 +399,7 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
                 float(req.exposure_sec),
                 total_sec,
                 req.gain,
+                max(1, int(req.binning or 1)),
                 req.notes.strip(),
                 session_id,
             ),
@@ -635,7 +638,7 @@ def api_scan_fits():
         for d in drafts:
             t_obj = db.get_or_create_target(d.target_name, ra_deg=d.ra_deg, dec_deg=d.dec_deg)
             existing = db.find_existing_session(
-                t_obj.id, d.session_date, d.filter_name, d.exposure_sec, d.matched_rig_id, d.gain
+                t_obj.id, d.session_date, d.filter_name, d.exposure_sec, d.matched_rig_id, d.gain, d.binning
             )
             if existing and existing["frame_count"] == d.frame_count:
                 db.mark_files_scanned([(p, sz, mt, existing["id"]) for (p, sz, mt) in d.files])
@@ -653,6 +656,7 @@ def api_scan_fits():
                 total_integration_sec=round(d.total_integration_sec, 2),
                 rotation_angle=d.rotation_angle,
                 gain=d.gain,
+                binning=d.binning,
                 sensor_temp=d.sensor_temp,
                 source_type="FITS",
                 folder_path=d.folder_path,
@@ -749,6 +753,7 @@ def api_evaluate_night(req: PlanRequest):
                 "fov_fill_pct": rec.fov_fill_pct,
                 "reason_summary": rec.reason_summary,
                 "is_suggested": rec.is_suggested,
+                "recommended_binning": rec.recommended_binning,
             }
 
         lookup_serialized = {
@@ -811,6 +816,7 @@ def _reconstruct_recs(db: LogbookDatabase, items: list[ExportPlanItem]) -> list[
                 moon_sep_deg=item.moon_sep_deg,
                 fov_fill_pct=item.fov_fill_pct,
                 reason_summary=item.reason_summary,
+                recommended_binning=max(1, int(item.recommended_binning or 1)),
                 rotation_angle=rot_angle,
             )
         )
@@ -851,6 +857,7 @@ def api_save_plan_logbook(req: ExportPlanRequest):
                 rotation_angle=rot_angle,
                 source_type="PLANNED",
                 notes=f"Planned ({item.useful_hours:.1f}h window: {item.window_start_iso} -> {item.window_end_iso} | Rot: {rot_angle}°) | {item.reason_summary}",
+                binning=max(1, int(item.binning or 1)),
             )
             db.save_session(sess)
             saved += 1

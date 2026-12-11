@@ -79,6 +79,7 @@ class Session:
     calib_mask: int = 0        # Bitmask: 1=D, 2=F, 4=B, 8=DF
     rotation_angle: float | None = None  # CAA / rotator angle in degrees
     gain: int | None = None
+    binning: int = 1                    # Sensor binning factor (1 = 1x1, 2 = 2x2, etc.)
     sensor_temp: float | None = None
     source_type: str = "FITS"  # "FITS", "MANUAL", "PLANNED"
     folder_path: str = ""

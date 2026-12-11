@@ -92,6 +92,7 @@ class TargetRecommendation:
     current_alt_deg: float = 0.0
     current_az_deg: float = 0.0
     current_dir: str = ""
+    recommended_binning: int = 1
 
 def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
     eff_focal = max(1.0, float(rig_row["focal_length_mm"]) * float(rig_row.get("reducer_factor", 1.0)))
@@ -818,7 +819,17 @@ def score_candidate_for_rig(
     alt_score = min(12.0, max(0.0, (max_alt - min_alt_deg) / 5.0))
     score = dur_score + alt_score
 
+    # Optimal Binning & Sampling check (Nyquist seeing match)
+    # Typical seeing ~1.5-2.0"; if native scale < 0.85"/px and target is diffuse/nebula/large, 2x2 boosts SNR 4x
+    rec_bin = 1
     obj_maj = max(0.5, float(c["major_arcmin"]))
+    t_type_low = (c.get("target_type") or "").lower()
+    if rig.pixel_scale_arcsec < 0.85 and "planetary" not in t_type_low and "star" not in t_type_low and obj_maj >= 6.0:
+        rec_bin = 2
+    eff_scale = round(rig.pixel_scale_arcsec * rec_bin, 2)
+    if rec_bin > 1:
+        reasons.append(f"Rec Bin {rec_bin}×{rec_bin} ({eff_scale}\"/px)")
+
     fill_ratio = obj_maj / max(1.0, fov_min_side)
     fill_pct = round(min(200.0, fill_ratio * 100.0), 0)
 
@@ -908,6 +919,7 @@ def score_candidate_for_rig(
         window_end_dt=win_end,
         moon_sep_deg=moon_sep,
         fov_fill_pct=fill_pct,
+        recommended_binning=rec_bin,
         reason_summary=" • ".join(reasons),
         is_suggested=is_suggested,
         channel_logged_hours=ch_hours,
@@ -1049,8 +1061,7 @@ def export_recommendations_to_ics(
             f"Target: {rec.canonical_name} ({rec.target_type})\\n"
             f"Coordinates (J2000): RA {rec.ra_deg:.4f} deg, DEC {rec.dec_deg:.4f} deg | Camera Rotation: {rot_val} deg\\n"
             f"Rig: {rec.rig.rig_name} ({rec.rig.optic_name} + {rec.rig.camera_name})\\n"
-            f"Filter: {rec.rig.filter_name} | FOV: {rec.rig.fov_w_arcmin:.1f}' x {rec.rig.fov_h_arcmin:.1f}' ({rec.rig.pixel_scale_arcsec}\"/px)\\n"
-            f"Visibility: {rec.useful_hours:.1f}h above horizon | Max Alt: {rec.max_alt_deg:.0f} deg at {rec.transit_utc_str}\\n"
+            f"Filter: {rec.rig.filter_name} | Binning: {rec.recommended_binning}x{rec.recommended_binning} | FOV: {rec.rig.fov_w_arcmin:.1f}' x {rec.rig.fov_h_arcmin:.1f}' ({rec.rig.pixel_scale_arcsec}\"/px)\\n"            f"Visibility: {rec.useful_hours:.1f}h above horizon | Max Alt: {rec.max_alt_deg:.0f} deg at {rec.transit_utc_str}\\n"
             f"Moon Separation: {rec.moon_sep_deg:.0f} deg | FOV Fill: {int(rec.fov_fill_pct)}%\\n"
             f"Notes: {rec.reason_summary}"
         )
@@ -1116,7 +1127,8 @@ def export_recommendations_to_nina_sequence(
                     "DecSeconds": dec_s,
                     "Epoch": 2,
                 },
-                "PositionAngle": pos_angle,
+            "PositionAngle": pos_angle,
+            "Binning": {"X": rec.recommended_binning, "Y": rec.recommended_binning},
             },
             "Items": {
                 "$type": "System.Collections.ObjectModel.ObservableCollection`1[[NINA.Sequencer.SequenceItem.ISequenceItem, NINA.Sequencer]], System.ObjectModel",

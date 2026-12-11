@@ -397,10 +397,10 @@
                 <span class="text-slate-400 ml-1">Top N / Rig:</span>
                 <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
 
-                <span class="text-slate-400 ml-1">Catalog:</span>
+                <span class="text-slate-400 ml-1">Source catalog:</span>
                 <select id="plan-source" onchange="updateCatalogStatusText()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <option value="online" selected>Online (SIMBAD / Cloud) + Logbook</option>
                   <option value="local">Local CSV (OpenNGC) + Logbook</option>
-                  <option value="online">Online (SIMBAD / Cloud) + Logbook</option>
                   <option value="logbook">Logbook Targets Only</option>
                 </select>
                 <button id="btn-dl-csv" onclick="downloadLocalCsv()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
@@ -944,7 +944,7 @@ let EDIT_SESSION_ID = null;
       ['logbook', 'rigs', 'planner'].forEach(t => {
         const el = document.getElementById(`view-${t}`);
         el.classList.toggle('hidden', t !== tab);
-        if (t === 'planner') el.classList.toggle('flex', t === tab);
+        el.classList.toggle('flex', t === tab);
         const btn = document.getElementById(`tab-btn-${t}`);
         btn.className = t === tab
           ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
@@ -1603,6 +1603,19 @@ let EDIT_SESSION_ID = null;
       const src = document.getElementById('plan-source').value;
       const suffix = totalCandidates !== null ? ` — ${totalCandidates.toLocaleString()} total candidates` : '';
       const lbl = document.getElementById('catalog-status-label');
+      const dlBtn = document.getElementById('btn-dl-csv');
+
+      if (dlBtn) {
+        const isLocal = (src === 'local');
+        dlBtn.disabled = !isLocal;
+        dlBtn.classList.toggle('opacity-40', !isLocal);
+        dlBtn.classList.toggle('cursor-not-allowed', !isLocal);
+        dlBtn.classList.toggle('hover:bg-slate-700', isLocal);
+        dlBtn.title = isLocal
+          ? 'Download or update local OpenNGC CSV catalog'
+          : 'Available only when Local CSV (OpenNGC) is selected';
+      }
+
       if (src === 'local') {
         lbl.textContent = `Active: Local CSV (${STATE.stats.local_catalog_count?.toLocaleString() || 0} DSOs)${suffix}`;
       } else if (src === 'online') {

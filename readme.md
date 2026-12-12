@@ -66,7 +66,7 @@ Switch seamlessly from the top-bar theme selector between **Default Theme**, **N
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/4c2cc40f-7668-4ce1-a102-0370e9c85f5b" />
 
 ### Equipment & Rig Management
-<img width="1902" height="984" alt="Rig Management" src="https://github.com/user-attachments/assets/768f0bf9-906d-43b6-a0d8-59a818811372" />
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/ff384cc5-a439-4d7d-9b81-c463d838cf8a" />
 
 ### Portfolio & Session Management
 <img width="1449" height="881" alt="image" src="https://github.com/user-attachments/assets/12d2c069-981b-4cc4-b1bd-c8645e7f311c" />
@@ -79,8 +79,8 @@ Switch seamlessly from the top-bar theme selector between **Default Theme**, **N
 <img width="272" height="769" alt="Night Forecast" src="https://github.com/user-attachments/assets/d955a575-e411-41a3-abd0-9bff19476468" />
 
 ### FITS Inspector & 3×3 Sensor Tilt Analysis
-<img width="650" height="474" alt="image" src="https://github.com/user-attachments/assets/a4c2f3b8-300e-4a14-b7fd-58de076c02c0" />
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/b5274665-8ef6-451a-8e25-e033a19807bd" />
+<img width="650" height="474" alt="image" src="https://github.com/user-attachments/assets/a4c2f3b8-300e-4a14-b7fd-58de076c02c0" />
 
 ---
 

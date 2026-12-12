@@ -57,22 +57,22 @@ Switch seamlessly from the top-bar theme selector between **Default Theme**, **N
 ## Screenshots
 
 ### Theme Support — Default Cockpit Theme
-<img width="1908" height="995" alt="Default Theme" src="https://github.com/user-attachments/assets/46717b68-906d-4b42-b6ca-20c75ae8775c" />
+<img width="1920" height="1080" alt="Default Theme" src="https://github.com/user-attachments/assets/71ff851c-d914-45e3-9e4b-213923f8a6f1" />
 
 ### Theme Support — Night Vision (Red Mode)
-<img width="1911" height="997" alt="Night Vision Theme" src="https://github.com/user-attachments/assets/10aad23c-32dd-4980-a71c-6f503e2ecbcd" />
+<img width="1920" height="1080" alt="Night Vision Theme" src="https://github.com/user-attachments/assets/ce7fcb28-f2b4-4d7f-ad75-ac4d8ff97404" />
 
 ### Theme Support — CRT Green (Monochrome Phosphor)
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/4c2cc40f-7668-4ce1-a102-0370e9c85f5b" />
+<img width="1920" height="1080" alt="CRT Green Theme" src="https://github.com/user-attachments/assets/4c2cc40f-7668-4ce1-a102-0370e9c85f5b" />
 
 ### Equipment & Rig Management
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/ff384cc5-a439-4d7d-9b81-c463d838cf8a" />
+<img width="1920" height="1080" alt="Equipment & Rig Management" src="https://github.com/user-attachments/assets/ff384cc5-a439-4d7d-9b81-c463d838cf8a" />
 
 ### Portfolio & Session Management
-<img width="1449" height="881" alt="image" src="https://github.com/user-attachments/assets/12d2c069-981b-4cc4-b1bd-c8645e7f311c" />
+<img width="1920" height="1080" alt="Portfolio & Session Management" src="https://github.com/user-attachments/assets/71ff851c-d914-45e3-9e4b-213923f8a6f1" />
 
 ### Multi-Rig Night Target Planner
-<img width="1455" height="880" alt="Acquisition Plan" src="https://github.com/user-attachments/assets/b56d0738-e011-44b4-a383-2ef31ea4da9e" />
+<img width="1915" height="1032" alt="Target Planner" src="https://github.com/user-attachments/assets/8e7ef2cf-702a-4d85-b9a6-5d902d542bfe" />
 
 ### Framing Preview & Night Forecast Sidebar
 <img width="603" height="603" alt="Framing Preview" src="https://github.com/user-attachments/assets/54dbc4c8-472e-41c2-b090-4e58fdac621c" />

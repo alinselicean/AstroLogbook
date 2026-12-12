@@ -7,7 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-main: #070b14;
@@ -23,19 +23,25 @@
       --accent: #ef4444;
       --text-main: #fca5a5;
     }
-body {
-      background-color: var(--bg-main);
-      background-image:
-        radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.09), transparent 38%),
-        radial-gradient(circle at 88% 82%, rgba(251, 146, 60, 0.06), transparent 38%);
-      color: var(--text-main);
-      font-family: 'IBM Plex Mono', 'Consolas', 'Lucida Console', 'Courier New', monospace;
-      letter-spacing: -0.01em;
-      user-select: none;
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-ligatures: none;
+    }
+
+    /* Aliniază perfect coloanele numerice (ore, cadre, altitudine, scor) */
+    table td, table th {
+      font-variant-numeric: tabular-nums;
     }
 
     h1, h2, h3, .font-display, #kpi-hours, #kpi-frames, #kpi-targets, #kpi-rigs, #darkness-hours, #seeing-arcsec, #transp-score, #weather-dew-badge {
-      font-family: 'Share Tech Mono', 'IBM Plex Mono', 'Consolas', monospace;
+      font-family: 'Share Tech Mono', 'JetBrains Mono', 'Consolas', monospace;
       letter-spacing: 0.03em;
     }
 
@@ -54,7 +60,7 @@ body {
       backdrop-filter: blur(12px);
       border: 1px solid var(--border-glow);
     }
-.split-resizer {
+    .split-resizer {
       width: 8px;
       cursor: col-resize;
       display: flex;
@@ -129,12 +135,17 @@ body {
       <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-200 border border-slate-700 hover:bg-slate-700 transition">
         Settings...
       </button>
-      <button onclick="toggleRedMode()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 text-red-300 border border-red-400/30 hover:bg-red-500/25 transition">
-        Night Vision
-      </button>
-      <button onclick="document.documentElement.classList.toggle('crt-green')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25 transition">
-        CRT Green
-      </button>
+      <select id="theme-select" onchange="setTheme(this.value)" title="Select UI Color Theme"
+          class="bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:outline-none cursor-pointer transition">
+          <option value="default">Default Theme</option>
+          <option value="night">Night Vision Theme</option>
+          <option value="crt">CRT Green Theme</option>
+        </select>
+        <button onclick="openUserManual()" title="Open User Manual & Documentation on GitHub Wiki"
+          class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-sky-500/20 border border-slate-700/70 hover:border-sky-400/50 text-xs font-medium text-slate-300 hover:text-sky-300 transition flex items-center gap-1.5 cursor-pointer">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Help</span>
+        </button>
     </div>
   </header>
 
@@ -1170,7 +1181,7 @@ body {
       return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
     }
 
-function initResizablePanels() {
+    function initResizablePanels() {
       const defaults = { logbook: 42, planner: 52, fits: 50 };
 
       Object.keys(defaults).forEach(key => {
@@ -1273,6 +1284,7 @@ function initResizablePanels() {
       } else {
         refreshGlobalNightSidebar(false);
       }
+      setTheme(localStorage.getItem('astro_ui_theme') || 'default', false);
     }
 
     async function refreshGlobalNightSidebar(resetToSystemToday = false) {
@@ -1415,8 +1427,28 @@ function initResizablePanels() {
       });
     }
 
-    function toggleRedMode() {
-      document.documentElement.classList.toggle('red-mode');
+    function setTheme(themeName, persist = true) {
+      const root = document.documentElement;
+      const validThemes = ['default', 'night', 'crt'];
+      const theme = validThemes.includes(themeName) ? themeName : 'default';
+
+      // Scoate ambele clase de temă înainte să o aplice pe cea aleasă
+      root.classList.remove('red-mode', 'crt-green');
+
+      if (theme === 'night') {
+        root.classList.add('red-mode');
+      } else if (theme === 'crt') {
+        root.classList.add('crt-green');
+      }
+
+      const sel = document.getElementById('theme-select');
+      if (sel && sel.value !== theme) {
+        sel.value = theme;
+      }
+
+      if (persist) {
+        localStorage.setItem('astro_ui_theme', theme);
+      }
     }
 
     // =========================================================================
@@ -3261,6 +3293,20 @@ let FITS_FS_NATIVE = false;
       }).join('');
 
       drawAstapTiltPolygon(data);
+    }
+
+    const USER_MANUAL_URL = "https://github.com/alinselicean/AstroLogbook/wiki/Astro-Logbook-User-Manual";
+
+    async function openUserManual() {
+      try {
+        await fetch('/api/open-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: USER_MANUAL_URL })
+        });
+      } catch (err) {
+        window.open(USER_MANUAL_URL, '_blank', 'noopener,noreferrer');
+      }
     }
 
     function drawAstapTiltPolygon(data) {

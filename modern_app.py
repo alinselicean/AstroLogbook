@@ -202,9 +202,21 @@ class ExportPlanRequest(BaseModel):
     items: list[ExportPlanItem]
 
 
+class OpenUrlReq(BaseModel):
+    url: str
+
 # =============================================================================
 # STATIC UI & BOOTSTRAP
 # =============================================================================
+@app.post("/api/open-url")
+def api_open_url(req: OpenUrlReq):
+    import webbrowser
+    target_url = (req.url or "").strip()
+    if not target_url.startswith(("https://", "http://")):
+        raise HTTPException(status_code=400, detail="Invalid URL")
+    webbrowser.open(target_url)
+    return {"status": "ok"}
+
 @app.get("/")
 def serve_index():
     if not UI_INDEX_PATH.exists():

@@ -648,7 +648,8 @@ class LogbookDatabase:
                     COUNT(id) AS session_count,
                     COALESCE(SUM(frame_count), 0) AS total_frames,
                     COALESCE(SUM(total_integration_sec), 0.0) AS total_sec,
-                    MAX(session_date) AS last_date
+                    MAX(session_date) AS last_date,
+                    SUM(CASE WHEN UPPER(COALESCE(source_type, '')) = 'PLANNED' THEN 1 ELSE 0 END) AS planned_count
                 FROM sessions
                 WHERE target_id = ?
                 """,
@@ -690,6 +691,7 @@ class LogbookDatabase:
                 "filter_breakdown": breakdown,
                 "hours_by_filter": hours_by_filter,
                 "binnings": binnings,
+                "has_planned_sessions": int(sess_rows["planned_count"] or 0) > 0,
             })
 
         return results

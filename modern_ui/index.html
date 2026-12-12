@@ -471,16 +471,16 @@
         <div id="split-logbook" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <div id="split-logbook-left" style="width: 42%" class="min-w-[280px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div data-help="logbook_portfolio" class="p-3 border-b border-slate-800/80 flex items-center gap-2">
-              <input id="log-search" oninput="renderPortfolio()" type="text" placeholder="Search target (M 31, Trunk, Veil...)"
+              <input id="log-search" oninput="renderPortfolio(true)" type="text" placeholder="Search target (M 31, Trunk, Veil...)"
                 class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/70 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
-              <select id="log-status" onchange="renderPortfolio()"
+              <select id="log-status" onchange="renderPortfolio(true)"
                 class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
                 <option value="All">All Status</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Completed">Completed</option>
                 <option value="Planned">Planned</option>
               </select>
-              <select id="log-bin" onchange="renderPortfolio()" title="Filter targets by sensor binning"
+              <select id="log-bin" onchange="renderPortfolio(true)" title="Filter targets by sensor binning"
                 class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs font-mono focus:outline-none">
                 <option value="All">All Bin</option>
                 <option value="1">1×1</option>
@@ -488,7 +488,7 @@
                 <option value="3">3×3</option>
                 <option value="4">4×4</option>
               </select>
-              <select id="log-sort" onchange="renderPortfolio()" title="Sort portfolio targets"
+              <select id="log-sort" onchange="renderPortfolio(true)" title="Sort portfolio targets"
                 class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
                 <option value="newest" selected>Newest first</option>
                 <option value="oldest">Oldest first</option>
@@ -503,6 +503,7 @@
               </button>
             </div>
             <div id="portfolio-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/50"></div>
+            <div id="portfolio-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
           </div>
 
           <div class="split-resizer" data-split="logbook" title="Drag to resize panels (double-click to reset)"></div>
@@ -561,6 +562,48 @@
                 <tbody id="sessions-tbody" class="divide-y divide-slate-800/40"></tbody>
               </table>
             </div>
+
+         <!-- TONIGHT VISIBILITY PREVIEW (SHOWN ONLY WHEN CLICKING A PLANNED SESSION) -->
+         <div id="logbook-planned-inspector" class="hidden p-3 border-t border-amber-400/35 bg-slate-950/90 flex flex-col gap-2.5 shrink-0">
+           <div class="rounded-xl bg-slate-900/85 border border-slate-800/90 px-3 py-2 flex flex-col gap-1 text-xs">
+             <div class="flex items-center justify-between gap-2">
+               <div class="flex items-center gap-2 min-w-0">
+                 <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0">TONIGHT</span>
+                 <span id="lb-fov-title" class="font-bold text-sm text-slate-100 truncate">--</span>
+                 <span id="lb-fov-mag-pill" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 shrink-0">Mag --</span>
+                 <span id="lb-fov-flip-pill" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0">Flip --</span>
+               </div>
+               <div class="flex items-center gap-2 shrink-0">
+                 <span id="lb-fov-coords" class="font-mono text-[11px] text-sky-300"></span>
+                 <button onclick="hideLogbookPlannedInspector()" title="Hide Tonight Visibility Panel"
+                   class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 text-[10px] font-bold cursor-pointer">✕</button>
+               </div>
+             </div>
+             <div id="lb-fov-details" class="text-slate-300 text-[11px] leading-snug">Loading tonight's visibility...</div>
+             <div id="lb-fov-moon-warning" class="hidden mt-0.5 px-2 py-0.5 rounded text-[10px] font-medium leading-snug"></div>
+           </div>
+
+           <div id="lb-inspector-visuals" class="grid grid-cols-12 gap-3 items-stretch">
+             <div class="col-span-5 relative h-[168px] rounded-xl overflow-hidden border border-sky-500/35 bg-[#03060c] shadow-lg">
+               <canvas id="lb-fov-canvas" width="320" height="220" class="w-full h-full"></canvas>
+               <div id="lb-sky-badge" class="absolute top-1.5 left-1.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-950/85 text-sky-300 border border-sky-500/25">DSS2 Sky</div>
+             </div>
+
+             <div class="col-span-7 rounded-xl bg-[#03060c] border border-slate-800/95 p-2 flex flex-col justify-between">
+               <div class="flex items-center justify-between text-[10px] px-0.5 mb-1">
+                 <span id="lb-chart-title" class="font-bold uppercase tracking-wider text-slate-300">Tonight Visibility</span>
+                 <div class="flex items-center gap-2 font-mono text-[9px]">
+                   <span class="text-sky-400">━ Target</span>
+                   <span class="text-amber-300">━ Moon</span>
+                   <span class="text-purple-300">┆ MF</span>
+                   <span class="text-slate-400">┅ Clouds (0–100%)</span>
+                 </div>
+               </div>
+               <canvas id="lb-vis-canvas" width="420" height="145" class="w-full h-[145px]"></canvas>
+             </div>
+           </div>
+         </div>
+
           </div>
         </div>
       </main>
@@ -649,6 +692,7 @@
         <div class="flex gap-3.5 shrink-0 items-stretch min-w-0">
           <!-- LEFT BOX: NIGHT, LOCATION & CATALOG SETTINGS (DYNAMIC FLEX-1) -->
           <div class="flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex flex-col justify-between gap-2 text-xs">
+            <!-- Row 1: Night Date & Observatory Coordinates -->
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-slate-400">Night Date:</span>
               <button onclick="shiftPlanDate(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">◄</button>
@@ -662,15 +706,19 @@
               <button onclick="detectLocation()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Detect Location...</button>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/60">
+            <!-- Row 2: Elevation / Top N + Space reserved for Advanced Target Filters -->
+            <div id="planner-filters-row" class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-800/60">
+              <span class="text-slate-400">Min Alt (°):</span>
+              <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center" />
+
+              <span class="text-slate-400 ml-1">Top N / Rig:</span>
+              <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
+            </div>
+
+            <!-- Row 3: Source Catalog (Left) & Load Targets CTA (Right) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-slate-400">Min Alt (°):</span>
-                <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center" />
-
-                <span class="text-slate-400 ml-1">Top N / Rig:</span>
-                <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
-
-                <span class="text-slate-400 ml-1">Source catalog:</span>
+                <span class="text-slate-400">Source catalog:</span>
                 <select id="plan-source" onchange="updateCatalogStatusText()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
                   <option value="online" selected>Online (SIMBAD / Cloud) + Logbook</option>
                   <option value="local">Local CSV (OpenNGC) + Logbook</option>
@@ -680,13 +728,10 @@
                   Download Local CSV
                 </button>
               </div>
-            </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-              <span id="planner-catalog-status" class="text-[11px] text-slate-400">Active: Online Cloud Catalog — 2,806 total candidates</span>
               <!-- Contextual help container for night parameters & catalog source -->
               <div data-help="planner_controls" class="flex items-center gap-2">
-                <button onclick="loadPlannerSuggestions()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20">
+                <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20 cursor-pointer">
                   Load Targets
                 </button>
               </div>
@@ -712,65 +757,86 @@
 
         <div id="split-planner" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <!-- Left Pane: Suggestions & Visible Pool -->
-          <div id="split-planner-left" style="width: 52%" class="min-w-[320px] max-w-[78%] glass-card rounded-2xl flex flex-col overflow-hidden">
+          <div id="split-planner-left" style="width: 52%" class="min-w-[340px] max-w-[78%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div data-help="planner_candidates" class="p-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
-              <input id="plan-filter" oninput="renderCandidates()" type="text" placeholder="Filter visible targets..."
+              <input id="plan-filter" oninput="renderCandidates(true)" type="text" placeholder="Filter visible targets..."
                 class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
-                <input id="plan-only-top" onchange="renderCandidates()" type="checkbox" class="accent-amber-400" />
+                <input id="plan-only-top" onchange="renderCandidates(true)" type="checkbox" class="accent-amber-400" />
                 <span>★</span>
               </label>
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
-                <input id="plan-only-portfolio" onchange="renderCandidates()" type="checkbox" class="accent-emerald-400" />
+                <input id="plan-only-portfolio" onchange="renderCandidates(true)" type="checkbox" class="accent-emerald-400" />
                 <span>Portfolio</span>
               </label>
               <span id="left-visible-count" class="text-[11px] text-slate-400 whitespace-nowrap">0</span>
-              <button onclick="addAllTop()" class="px-2.5 py-1 rounded-lg text-xs bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 whitespace-nowrap">
+              <button onclick="addAllTop()" class="px-2.5 py-1 rounded-lg text-xs bg-sky-500/20 text-sky-300 border border-sky-400/30 hover:bg-sky-500/30 whitespace-nowrap cursor-pointer">
                 Add All ★ →
               </button>
             </div>
 
             <div class="flex-1 overflow-y-auto">
               <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0 z-10">
                   <tr>
                     <th class="py-1.5 px-2">Pick</th>
                     <th class="py-1.5 px-2">Target (Friendly Name)</th>
                     <th class="py-1.5 px-2">Source</th>
                     <th class="py-1.5 px-1.5 text-center">Type</th>
+                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Visual / Blue Magnitude">Mag</th>
                     <th class="py-1.5 px-2">Best Rig</th>
                     <th class="py-1.5 px-1.5 text-center cursor-help" title="Useful visibility hours inside astronomical darkness and above Min Alt">Vis</th>
                     <th class="py-1.5 px-1.5 text-center cursor-help" title="Current altitude right now (Now) / Peak altitude at transit (Max)">Alt</th>
                     <th class="py-1.5 px-1.5 text-center cursor-help" title="Angular separation from the Moon (degrees)">Moon</th>
-                    <th class="py-1.5 px-2 text-center cursor-help" title="Composite suitability score (FOV framing + visibility window + filter/Moon match + altitude)">Score</th>                  </tr>
+                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Nocturnal altitude curve (18:00–06:00 UTC) with Now marker">Tonight</th>
+                    <th class="py-1.5 px-2 text-center cursor-help" title="Composite suitability score">Score</th>
+                  </tr>
                 </thead>
-                <tbody id="candidates-tbody" class="divide-y divide-slate-800/40"></tbody>
-              </table>
-            </div>
-          </div>
+              <tbody id="candidates-tbody" class="divide-y divide-slate-800/40"></tbody>
+           </table>
+         </div>
+         <div id="planner-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
+       </div>
 
           <div class="split-resizer" data-split="planner" title="Drag to resize panels (double-click to reset)"></div>
-          <!-- Right Pane: Tonight's Plan + Enlarged Framing Assistant -->
-          <div class="flex-1 min-w-[340px] glass-card rounded-2xl flex flex-col overflow-hidden">
+
+          <!-- Right Pane: Tonight's Plan (Top) + Target Header & Dual DSS2 / Visibility Chart (Bottom) -->
+          <div class="flex-1 min-w-[360px] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div class="p-2.5 border-b border-slate-800/80 flex items-center justify-between">
               <span data-help="planner_plan" class="text-xs font-bold uppercase tracking-wider text-sky-300">Tonight's Acquisition Plan</span>
               <div class="flex items-center gap-1.5">
-                <button onclick="clearPlan()" class="px-2 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300">Clear</button>
-                <button onclick="savePlanToLogbook()" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30">
-                  + Save to Logbook
+                <!-- Icon-Only Clear Plan -->
+                <button onclick="clearPlan()" title="Clear Tonight's Acquisition Plan"
+                  class="w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-red-500/20 text-slate-300 hover:text-red-300 border border-slate-700 hover:border-red-400/40 flex items-center justify-center transition cursor-pointer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                  </svg>
                 </button>
-                <button onclick="exportNina()" class="px-2.5 py-1 rounded-lg text-xs bg-amber-500/20 text-amber-300 border border-amber-400/30 hover:bg-amber-500/30">
-                  N.I.N.A. (.json)
+
+                <!-- Icon-Only Save to Session Logbook -->
+                <button onclick="savePlanToLogbook()" title="Save Tonight's Plan to Session Logbook"
+                  class="w-8 h-8 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 flex items-center justify-center transition cursor-pointer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                    <path d="M12 7v6"/><path d="M9 10h6"/>
+                  </svg>
                 </button>
-                <button onclick="exportIcs()" class="px-2.5 py-1 rounded-lg text-xs bg-purple-500/20 text-purple-300 border border-purple-400/30 hover:bg-purple-500/30">
-                  Calendar (.ics)
+
+                <!-- Icon-Only Export (Opens Modal: N.I.N.A. or iCalendar) -->
+                <button onclick="openPlannerExportModal()" title="Export Plan (N.I.N.A. Sequence or iCalendar)"
+                  class="w-8 h-8 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 flex items-center justify-center transition cursor-pointer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+                    <polyline points="16 6 12 2 8 6"/>
+                    <line x1="12" y1="2" x2="12" y2="15"/>
+                  </svg>
                 </button>
               </div>
             </div>
 
             <div class="flex-1 overflow-y-auto overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0 z-10">
                   <tr>
                     <th class="py-1.5 px-2.5">#</th>
                     <th class="py-1.5 px-2">Target</th>
@@ -785,35 +851,54 @@
               </table>
             </div>
 
-            <!-- ENLARGED FRAMING ASSISTANT -->
-            <div class="p-3 border-t border-slate-800/80 bg-slate-950/80 flex gap-3.5 items-center">
-              <div class="relative w-[260px] h-[195px] rounded-xl overflow-x-auto border border-sky-500/35 bg-[#03060c] shrink-0 shadow-lg">
-                <canvas id="fov-canvas" width="320" height="220" class="w-full h-full"></canvas>
-                <div id="sky-survey-badge" class="absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded bg-slate-950/85 text-sky-300 border border-sky-500/25">
-                  DSS2 Optical Sky
+            <!-- BOTTOM INSPECTOR: TOP TARGET INFO BAR + SIDE-BY-SIDE DSS2 FOV & TONIGHT VISIBILITY CHART -->
+            <div class="p-3 border-t border-slate-800/80 bg-slate-950/85 flex flex-col gap-2.5 shrink-0">
+              <!-- 1. Separated Target Details Header Box -->
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 px-3 py-2 flex flex-col gap-1 text-xs">
+                <div data-help="planner_framing" class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span id="fov-title" class="font-bold text-sm text-slate-100 truncate">Select a target to preview</span>
+                    <span id="fov-mag-pill" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 shrink-0">Mag --</span>
+                    <span id="fov-flip-pill" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0">Flip --</span>
+                  </div>
+                  <div id="fov-coords" class="font-mono text-[11px] text-sky-300 shrink-0"></div>
                 </div>
+                <div id="fov-details" class="text-slate-300 text-[11px] leading-snug">
+                  Click any target to inspect DSS2 sky survey framing, culmination, meridian flip & nocturnal altitude curve.
+                </div>
+                <div id="fov-moon-warning" class="hidden mt-0.5 px-2 py-0.5 rounded text-[10px] font-medium leading-snug"></div>
               </div>
 
-              <div class="flex-1 flex flex-col justify-between h-[195px] text-xs min-w-0">
-                <div>
-                  <!-- Contextual help wrapper keeps the (?) button safe when #fov-title updates dynamically -->
-                  <div data-help="planner_framing" class="flex items-center justify-between gap-2">
-                    <div id="fov-title" class="font-bold text-sm text-slate-100 truncate">Select a target to preview framing</div>
+              <!-- 2. Side-by-Side Visuals: DSS2 FOV (Left) + Tonight Visibility Chart (Right) -->
+              <div class="grid grid-cols-12 gap-3 items-stretch">
+                <!-- Left: DSS2 Framing + Rotation Slider -->
+                <div class="col-span-5 flex flex-col gap-1.5">
+                  <div class="relative w-full h-[152px] rounded-xl overflow-hidden border border-sky-500/35 bg-[#03060c] shadow-lg">
+                    <canvas id="fov-canvas" width="320" height="220" class="w-full h-full"></canvas>
+                    <div id="sky-survey-badge" class="absolute top-1.5 left-1.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-950/85 text-sky-300 border border-sky-500/25">
+                      DSS2 Sky
+                    </div>
                   </div>
-                  <div id="fov-coords" class="font-mono text-[11px] text-sky-300 mt-0.5"></div>
-                  <div id="fov-details" class="text-slate-400 text-[11px] mt-1.5 leading-relaxed">
-                    Hover or click any target to load real DSS2 sky survey imagery and sensor framing.
+                  <div class="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2 text-[11px]">
+                    <span class="text-slate-400 shrink-0">Rot:</span>
+                    <input id="slider-rotation" type="range" min="0" max="180" value="0" oninput="onRotationChange(this.value)"
+                      class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
+                    <b id="rot-angle-lbl" class="text-amber-300 font-mono w-8 text-right">0°</b>
                   </div>
-                  <div id="fov-moon-warning" class="hidden mt-1.5 px-2 py-1 rounded-lg text-[10px] font-medium leading-snug"></div>
                 </div>
 
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5">
-                  <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-slate-300">Camera Rotation</span>
-                    <span class="text-amber-300 font-mono">Rot: <b id="rot-angle-lbl">0°</b></span>
+                <!-- Right: Tonight Altitude, Moon, Clouds % & Meridian Flip Chart -->
+                <div class="col-span-7 rounded-xl bg-[#03060c] border border-slate-800/95 p-2 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-[10px] px-0.5 mb-1">
+                    <span class="font-bold uppercase tracking-wider text-slate-300">Tonight Visibility</span>
+                    <div class="flex items-center gap-2 font-mono text-[9px]">
+                    <span class="text-sky-400">━ Target</span>
+                    <span class="text-amber-300">━ Moon</span>
+                    <span class="text-purple-300">┆ MF</span>
+                    <span class="text-slate-400" title="Hourly Cloud Cover: bottom = 0% clear, top = 100% overcast">┅ Clouds (0–100%)</span>
                   </div>
-                  <input id="slider-rotation" type="range" min="0" max="180" value="0" oninput="onRotationChange(this.value)"
-                    class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
+                  </div>
+                  <canvas id="target-vis-canvas" width="420" height="165" class="w-full h-[165px]"></canvas>
                 </div>
               </div>
             </div>
@@ -1027,6 +1112,11 @@
             <option value="4">4×4</option>
           </select>
         </label>
+        <label class="flex flex-col gap-1 col-span-2">
+          <span class="text-slate-400">Camera Rotation (°)</span>
+          <input id="edit-s-rotation" type="number" step="0.1" min="0" max="360" placeholder="e.g. 0 or 45.0"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
+        </label>
       </div>
       <label class="flex flex-col gap-1">
         <span class="text-slate-400">Session Notes</span>
@@ -1179,11 +1269,48 @@
           <div id="tilt-grid-3x3" class="col-span-7 grid grid-cols-3 gap-2"></div>
         </div>
 
-<div id="tilt-advice-box" class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 leading-relaxed"></div>
+        <div id="tilt-advice-box" class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 leading-relaxed"></div>
       </div>
     </div>
   </div>
 
+<!-- ======================================================================= -->
+  <!-- PLANNER EXPORT MODAL (N.I.N.A. SEQUENCE OR iCALENDAR)                   -->
+  <!-- ======================================================================= -->
+  <div id="planner-export-modal" onclick="closePlannerExportModal()"
+    class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()"
+      class="glass-card rounded-2xl p-5 w-[440px] max-w-full flex flex-col gap-3.5 text-xs shadow-2xl border border-amber-400/35">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div>
+          <h3 class="text-sm font-bold text-amber-300">Export Tonight's Acquisition Plan</h3>
+          <p id="export-modal-sub" class="text-[11px] text-slate-400 mt-0.5">Choose your target export format</p>
+        </div>
+        <button onclick="closePlannerExportModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-2.5">
+        <button type="button" onclick="closePlannerExportModal(); exportNina();"
+          class="p-3.5 rounded-xl bg-slate-900/90 hover:bg-amber-500/15 border border-slate-700 hover:border-amber-400/50 text-left flex items-center justify-between gap-3 transition cursor-pointer group">
+          <div>
+            <div class="font-bold text-sm text-amber-300 group-hover:text-amber-200">N.I.N.A. Advanced Sequencer (.json)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Exports J2000 coordinates, camera rotation & recommended binning.</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-mono text-[11px] font-bold shrink-0">JSON →</span>
+        </button>
+
+        <button type="button" onclick="closePlannerExportModal(); exportIcs();"
+          class="p-3.5 rounded-xl bg-slate-900/90 hover:bg-purple-500/15 border border-slate-700 hover:border-purple-400/50 text-left flex items-center justify-between gap-3 transition cursor-pointer group">
+          <div>
+            <div class="font-bold text-sm text-purple-300 group-hover:text-purple-200">iCalendar / Mobile Schedule (.ics)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Adds imaging windows, rig notes & Moon separation to Google/Apple Calendar.</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-300 font-mono text-[11px] font-bold shrink-0">ICS →</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  
   <!-- ======================================================================= -->
   <!-- 7-NIGHT ASTRO & WEATHER OUTLOOK MODAL (DBL-CLICK ANY SIDEBAR CARD)      -->
   <!-- ======================================================================= -->
@@ -1211,7 +1338,7 @@
   </div>
 
   <script>
-    let STATE = {
+  let STATE = {
       config: {},
       stats: {},
       portfolio: [],
@@ -1224,7 +1351,11 @@
       plan: [],
       currentFovRec: null,
       cameraRotationDeg: 0,
-      skyImageCache: {}
+      skyImageCache: {},
+      pagination: {
+      portfolio: { page: 1, pageSize: 15 },
+      planner: { page: 1, pageSize: 20 }
+      }
     };
 
     let EDIT_EQUIP_CTX = { kind: null, id: null };
@@ -1289,6 +1420,7 @@
       document.getElementById('edit-s-exp').value = s.exposure_sec ?? 0;
       document.getElementById('edit-s-gain').value = (s.gain !== null && s.gain !== undefined) ? s.gain : '';
       document.getElementById('edit-s-binning').value = String(s.binning || 1);
+      document.getElementById('edit-s-rotation').value = s.rotation_angle ?? '';
       document.getElementById('edit-s-notes').value = s.notes || '';
 
       document.getElementById('modal-backdrop').classList.remove('hidden');
@@ -1322,6 +1454,7 @@
 
       const rigVal = document.getElementById('edit-s-rig').value;
       const gainRaw = document.getElementById('edit-s-gain').value.trim();
+      const rotRaw = document.getElementById('edit-s-rotation').value.trim();
       const body = {
         session_date: document.getElementById('edit-s-date').value,
         rig_id: rigVal ? parseInt(rigVal, 10) : null,
@@ -1331,6 +1464,7 @@
         exposure_sec: parseFloat(document.getElementById('edit-s-exp').value || '0'),
         gain: gainRaw !== '' ? parseInt(gainRaw, 10) : null,
         binning: parseInt(document.getElementById('edit-s-binning').value || '1', 10),
+        rotation_angle: rotRaw !== '' ? parseFloat(rotRaw) : null,
         notes: document.getElementById('edit-s-notes').value
       };
 
@@ -1516,6 +1650,62 @@
       } catch (_) {}
     }
 
+    function getNightSkyIcon(cloudPct, moonIllum = 0) {
+      if (cloudPct <= 20) {
+        return moonIllum >= 75 ? '🌕' : '🌙';
+      }
+      if (cloudPct <= 50) {
+        return '🌥️'.replace('🌥️', '☁️'); // or '🌑☁️' / SVG Moon + cloud
+      }
+      return '☁️';
+    }
+
+    function getNightSkyIconHtml(cloudPct, moonIllum = 0, sizePx = 16) {
+      const c = Math.max(0, Math.min(100, Number(cloudPct) || 0));
+      const isFullish = moonIllum >= 70;
+      const moonShape = isFullish
+        ? `<circle cx="14.5" cy="9" r="5.5" fill="#fde047"/>`
+        : `<path d="M15.8 3.2a6.4 6.4 0 1 0 5 10.4A7.4 7.4 0 0 1 15.8 3.2z" fill="#fde047"/>`;
+
+      // 1. Clear Sky (<= 15%): Luna curata + stelute
+      if (c <= 15) {
+        return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
+          ${moonShape}
+          <circle cx="5.5" cy="7" r="1" fill="#fef08a"/>
+          <circle cx="7" cy="17.5" r="0.85" fill="#bae6fd"/>
+        </svg>`;
+      }
+
+      // 2. Mostly Clear (16% - 35%): Luna dominanta, nor mic translucid jos-stanga
+      if (c <= 35) {
+        return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
+          ${moonShape}
+          <path d="M5.5 19.5h7a2.6 2.6 0 0 0 .3-5.18 3.7 3.7 0 0 0-7.1-1.1A3 3 0 0 0 5.5 19.5z" fill="#cbd5e1" fill-opacity="0.72"/>
+        </svg>`;
+      }
+
+      // 3. Partly Cloudy (36% - 65%): Luna pe jumatate acoperita de un nor mediu
+      if (c <= 65) {
+        return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
+          ${moonShape}
+          <path d="M6.5 19.5h10a3.4 3.4 0 0 0 .4-6.78 4.9 4.9 0 0 0-9.5-1.45A3.9 3.9 0 0 0 6.5 19.5z" fill="#94a3b8" fill-opacity="0.92"/>
+        </svg>`;
+      }
+
+      // 4. Light / Broken Overcast (66% - 85%): Nor mare, dar Luna inca se intrevede sus-dreapta
+      if (c <= 85) {
+        return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
+          <g opacity="0.65">${moonShape}</g>
+          <path d="M5.5 20h12a4 4 0 0 0 .45-7.97 5.7 5.7 0 0 0-11.05-1.7A4.5 4.5 0 0 0 5.5 20z" fill="#64748b"/>
+        </svg>`;
+      }
+
+      // 5. Heavy Overcast (> 85%): Plafon compact de nori
+      return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
+        <path d="M5 20h13a4.2 4.2 0 0 0 .5-8.37 6 6 0 0 0-11.6-1.8A4.7 4.7 0 0 0 5 20z" fill="#475569"/>
+      </svg>`;
+    }
+
     let OUTLOOK_7D = [];
     let OUTLOOK_IDX = 0;
 
@@ -1534,9 +1724,10 @@
       const dewBadge = document.getElementById('weather-dew-badge');
       const dewRiskEl = document.getElementById('weather-dew-risk');
       const humTxtEl = document.getElementById('weather-hum-txt');
+      const mIllum = m ? (m.illum_pct ?? 0) : 0;
 
       if (dayItem && dayItem.available) {
-        document.getElementById('weather-icon').textContent = dayItem.cloud_pct <= 20 ? '✨' : (dayItem.cloud_pct <= 50 ? '⛅' : '☁️');
+        document.getElementById('weather-icon').innerHTML = getNightSkyIconHtml(dayItem.cloud_pct, mIllum, 24);
         document.getElementById('weather-title').textContent = dayItem.sky_label;
         document.getElementById('weather-cloud-txt').textContent = `Cloud Cover: ${dayItem.cloud_pct}%`;
         document.getElementById('weather-cloud-bar').style.width = `${dayItem.cloud_pct}%`;
@@ -1639,11 +1830,13 @@
         const isSel = idx === OUTLOOK_IDX;
         const c = d.available ? (d.cloud_pct ?? 50) : 50;
         let dotCls = 'bg-slate-600';
-        let icon = '•';
+        let iconHtml = '<span class="text-[10px] leading-none">•</span>';
         if (d.available) {
-          if (c <= 20) { dotCls = 'bg-emerald-400'; icon = '✨'; }
-          else if (c <= 45) { dotCls = 'bg-amber-400'; icon = '⛅'; }
-          else { dotCls = 'bg-red-400'; icon = '☁️'; }
+          const mIllum = d.moon ? (d.moon.illum_pct ?? 0) : 0;
+          iconHtml = getNightSkyIconHtml(c, mIllum, 13);
+          if (c <= 20) dotCls = 'bg-emerald-400';
+          else if (c <= 45) dotCls = 'bg-amber-400';
+          else dotCls = 'bg-red-400';
         }
         const shortDay = (d.day_short || '').split(' ')[0] || `D${idx + 1}`;
         const ringCls = isSel
@@ -1655,7 +1848,7 @@
             title="${d.day_short}: ${d.available ? `${d.sky_label} (${c}% clouds, min ${d.min_temp_c}°C)` : 'N/A'}"
             class="rounded-lg border ${ringCls} py-1 px-0.5 flex flex-col items-center gap-0.5 transition cursor-pointer">
             <span class="text-[8px] font-mono leading-none">${shortDay}</span>
-            <span class="text-[10px] leading-none">${icon}</span>
+            <span class="text-[10px] leading-none">${iconHtml}</span>
             <span class="w-2.5 h-1 rounded-full ${dotCls}"></span>
           </button>
         `;
@@ -1709,7 +1902,11 @@
         const skyIcon = !d.available ? '🛰️' : (clouds <= 20 ? '✨' : (clouds <= 50 ? '⛅' : '☁️'));
         const s = d.seeing || {};
         const m = d.moon || {};
-        const ns = d.night_summary || {};
+        const skyIconHtml = !d.available
+          ? '<span class="text-base">🛰️</span>'
+          : getNightSkyIconHtml(clouds, m.illum_pct ?? 0, 18);
+
+          const ns = d.night_summary || {};
 
         const seeingHtml = s.available
           ? `<div class="flex justify-between"><span>Seeing:</span><b class="text-sky-300">${s.seeing_arcsec}</b></div>
@@ -1729,7 +1926,7 @@
               <!-- Weather Block -->
               <div class="mt-1 p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
                 <div class="flex items-center gap-1.5 font-bold text-slate-100">
-                  <span class="text-base">${skyIcon}</span>
+                  <span class="text-base">${skyIconHtml}</span>
                   <span class="truncate">${d.available ? d.sky_label : 'Unavailable'}</span>
                 </div>
                 <div class="flex justify-between text-slate-300"><span>Clouds:</span><b class="font-mono text-sky-300">${d.available ? clouds + '%' : '--'}</b></div>
@@ -1960,7 +2157,7 @@
       const cells = [];
       for (let i = 0; i < slots; i++) {
         const hr = (startHour + i) % 24;
-        const hrLabel = `${String(hr).padStart(2, '0')}:00 UTC`;
+        const hrLabel = `${String(hr).padStart(2, '0')}:00`;
 
         // Variație realistă pe parcursul nopții în jurul mediei meteo
         const wave = Math.sin((i / Math.max(1, slots - 1)) * Math.PI) * 12;
@@ -2194,7 +2391,55 @@
       return `<span class="inline-flex items-center align-middle" title="One-Shot Color (OSC RGB) Sensor"><svg width="14" height="14" viewBox="0 0 24 24" style="display:inline-block;"><path d="M12,12 L12,1 A11,11 0 0,1 21.53,17.5 Z" fill="#ef4444"/><path d="M12,12 L21.53,17.5 A11,11 0 0,1 2.47,17.5 Z" fill="#22c55e"/><path d="M12,12 L2.47,17.5 A11,11 0 0,1 12,1 Z" fill="#3b82f6"/><line x1="12" y1="12" x2="12" y2="1" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="21.53" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><line x1="12" y1="12" x2="2.47" y2="17.5" stroke="#0f172a" stroke-width="1.3"/><circle cx="12" cy="12" r="11" fill="none" stroke="#94a3b8" stroke-width="1.2"/></svg></span>`;
     }
 
-    function renderPortfolio() {
+    function renderPaginationBar(containerId, totalItems, pagState, pageSizes, onUpdate) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+
+      const totalPages = Math.max(1, Math.ceil(totalItems / pagState.pageSize));
+      if (pagState.page > totalPages) pagState.page = totalPages;
+      if (pagState.page < 1) pagState.page = 1;
+
+      const startIdx = totalItems === 0 ? 0 : (pagState.page - 1) * pagState.pageSize + 1;
+      const endIdx = Math.min(totalItems, pagState.page * pagState.pageSize);
+      const isFirst = pagState.page <= 1;
+      const isLast = pagState.page >= totalPages;
+
+      const btnBase = 'px-1.5 py-0.5 rounded border text-[11px] font-bold transition';
+      const btnEnabled = 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 hover:border-sky-500/50 cursor-pointer';
+      const btnDisabled = 'bg-slate-950 border-slate-800/60 text-slate-600 cursor-not-allowed';
+
+      el.innerHTML = `
+        <div class="flex items-center gap-1">
+          <button data-act="first" ${isFirst ? 'disabled' : ''} title="First Page" class="${btnBase} ${isFirst ? btnDisabled : btnEnabled}">|<</button>
+          <button data-act="prev" ${isFirst ? 'disabled' : ''} title="Previous Page" class="${btnBase} ${isFirst ? btnDisabled : btnEnabled}"><</button>
+          <span class="px-1.5 text-slate-300">Page <b>${pagState.page}</b>/${totalPages}</span>
+          <button data-act="next" ${isLast ? 'disabled' : ''} title="Next Page" class="${btnBase} ${isLast ? btnDisabled : btnEnabled}">></button>
+          <button data-act="last" ${isLast ? 'disabled' : ''} title="Last Page" class="${btnBase} ${isLast ? btnDisabled : btnEnabled}">>|</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <span title="Filtered items count">${startIdx}–${endIdx} of <b class="text-slate-200">${totalItems}</b></span>
+          <label class="flex items-center gap-1 text-slate-400">
+            <span>Rows:</span>
+            <select data-act="size" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200 text-[11px] cursor-pointer">
+              ${pageSizes.map(sz => `<option value="${sz}" ${sz === pagState.pageSize ? 'selected' : ''}>${sz}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+      `;
+
+      el.querySelector('[data-act="first"]')?.addEventListener('click', () => { pagState.page = 1; onUpdate(); });
+      el.querySelector('[data-act="prev"]')?.addEventListener('click', () => { pagState.page = Math.max(1, pagState.page - 1); onUpdate(); });
+      el.querySelector('[data-act="next"]')?.addEventListener('click', () => { pagState.page = Math.min(totalPages, pagState.page + 1); onUpdate(); });
+      el.querySelector('[data-act="last"]')?.addEventListener('click', () => { pagState.page = totalPages; onUpdate(); });
+      el.querySelector('[data-act="size"]')?.addEventListener('change', (e) => {
+        pagState.pageSize = parseInt(e.target.value, 10) || pageSizes[0];
+        pagState.page = 1;
+        onUpdate();
+      });
+    }
+    
+function renderPortfolio(resetPage = false) {
+      if (resetPage) STATE.pagination.portfolio.page = 1;
       const q = document.getElementById('log-search').value.toLowerCase();
       const st = document.getElementById('log-status').value;
       const binFilter = document.getElementById('log-bin')?.value || 'All';
@@ -2204,7 +2449,7 @@
 
       const isTargetPlanned = (t) => Boolean(t.has_planned_sessions) || t.status === 'Planned';
 
-      STATE.portfolio
+      const filteredSorted = STATE.portfolio
         .filter(t => {
           if (st !== 'All') {
             if (st === 'Planned') {
@@ -2244,7 +2489,16 @@
           const da = a.last_date && a.last_date !== '-' ? a.last_date : '0000-00-00';
           const db = b.last_date && b.last_date !== '-' ? b.last_date : '0000-00-00';
           return db.localeCompare(da) || a.canonical_name.localeCompare(b.canonical_name);
-        })
+        });
+
+      const pag = STATE.pagination.portfolio;
+      renderPaginationBar('portfolio-pagination', filteredSorted.length, pag, [10, 15, 25, 50, 100], () => {
+        box.scrollTop = 0;
+        renderPortfolio(false);
+      });
+
+      filteredSorted
+        .slice((pag.page - 1) * pag.pageSize, pag.page * pag.pageSize)
         .forEach(t => {
           const isSel = t.id === STATE.selectedTargetId;
           const hasPlan = isTargetPlanned(t);
@@ -2321,6 +2575,7 @@
     async function selectTarget(targetId) {
       STATE.selectedTargetId = targetId;
       renderPortfolio();
+      hideLogbookPlannedInspector();
       const t = STATE.portfolio.find(x => x.id === targetId);
       if (!t) return;
 
@@ -2363,6 +2618,16 @@
       tbody.innerHTML = '';
       STATE.currentSessions = data.sessions || [];
 
+      const delTargetBtn = document.getElementById('btn-del-target');
+      if (delTargetBtn) {
+        const hasSessions = STATE.currentSessions.length > 0;
+        delTargetBtn.classList.toggle('opacity-40', hasSessions);
+        delTargetBtn.classList.toggle('cursor-not-allowed', hasSessions);
+        delTargetBtn.title = hasSessions
+          ? `Cannot delete target (${STATE.currentSessions.length} session(s) attached — delete sessions first)`
+          : 'Delete Empty Target';
+      }
+
       STATE.currentSessions.forEach(s => {
         const folderPath = (s.folder_path || '').trim();
         const driveLabel = (s.drive_label || '').trim();
@@ -2370,7 +2635,7 @@
         const escapedFolder = folderPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const escapedLabel = driveLabel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
+        const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
 
         const tr = document.createElement('tr');
         tr.className = isPlanned
@@ -2379,6 +2644,7 @@ const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
         tr.title = folderPath
           ? `Folder${labelTag}: ${folderPath}`
           : (isPlanned ? 'Planned acquisition session (waiting for capture)' : 'Manual entry (no folder)');
+        tr.onclick = () => onLogbookSessionClick(s);
         tr.ondblclick = () => openEditSessionModal(s.id);
         tr.oncontextmenu = (e) => {
           const menuItems = [
@@ -2457,8 +2723,20 @@ const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
     }
 
     async function deleteTarget(t) {
-      if (!confirm(`Delete ${t.canonical_name} and all its logged sessions?`)) return;
-      await fetch(`/api/targets/${t.id}`, { method: 'DELETE' });
+      const sessCount = (STATE.selectedTargetId === t.id && STATE.currentSessions)
+        ? STATE.currentSessions.length
+        : (t.session_count || 0);
+      if (sessCount > 0) {
+        alert(`Cannot delete "${t.canonical_name}" because it still has ${sessCount} associated session(s).\n\nDelete all sessions first if you want to remove this target.`);
+        return;
+      }
+      if (!confirm(`Delete empty target "${t.canonical_name}"?`)) return;
+      const res = await fetch(`/api/targets/${t.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Delete blocked by referential integrity constraint.');
+        return;
+      }
       STATE.selectedTargetId = null;
       init();
     }
@@ -2721,7 +2999,13 @@ const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
     }
 
     async function delEquip(kind, id) {
-      await fetch(`/api/equipment/${kind}/${id}`, { method: 'DELETE' });
+      if (!confirm('Delete this equipment item?')) return;
+      const res = await fetch(`/api/equipment/${kind}/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Cannot delete item: it is still referenced.');
+        return;
+      }
       init();
     }
 
@@ -2798,30 +3082,19 @@ const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
       renderPlannerRigsStrip();
     }
 
-    function updateCatalogStatusText(totalCandidates = null) {
+    function updateCatalogStatusText() {
       const src = document.getElementById('plan-source').value;
-      const suffix = totalCandidates !== null ? ` — ${totalCandidates.toLocaleString()} total candidates` : '';
-      const lbl = document.getElementById('planner-catalog-status');
       const dlBtn = document.getElementById('btn-dl-csv');
+      if (!dlBtn) return;
 
-      if (dlBtn) {
-        const isLocal = (src === 'local');
-        dlBtn.disabled = !isLocal;
-        dlBtn.classList.toggle('opacity-40', !isLocal);
-        dlBtn.classList.toggle('cursor-not-allowed', !isLocal);
-        dlBtn.classList.toggle('hover:bg-slate-700', isLocal);
-        dlBtn.title = isLocal
-          ? 'Download or update local OpenNGC CSV catalog'
-          : 'Available only when Local CSV (OpenNGC) is selected';
-      }
-
-      if (src === 'local') {
-        lbl.textContent = `Active: Local CSV (${STATE.stats.local_catalog_count?.toLocaleString() || 0} DSOs)${suffix}`;
-      } else if (src === 'online') {
-        lbl.textContent = `Active: Online Cloud Catalog${suffix}`;
-      } else {
-        lbl.textContent = `Active: Logbook Targets Only${suffix}`;
-      }
+      const isLocal = (src === 'local');
+      dlBtn.disabled = !isLocal;
+      dlBtn.classList.toggle('opacity-40', !isLocal);
+      dlBtn.classList.toggle('cursor-not-allowed', !isLocal);
+      dlBtn.classList.toggle('hover:bg-slate-700', isLocal);
+      dlBtn.title = isLocal
+        ? 'Download or update local OpenNGC CSV catalog'
+        : 'Available only when Local CSV (OpenNGC) is selected';
     }
 
     function shiftPlanDate(days) {
@@ -2914,14 +3187,14 @@ const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
 
       STATE.candidates = data.targets;
       STATE.lookup = data.lookup;
-      updateCatalogStatusText(data.total_candidates);
       applyNightConditionsToSidebar(data);
 
-      renderCandidates();
+      renderCandidates(true);
       if (STATE.candidates.length > 0) setFovTarget(STATE.candidates[0]);
     }
 
-function renderCandidates() {
+    function renderCandidates(resetPage = false) {
+      if (resetPage) STATE.pagination.planner.page = 1;
       const q = document.getElementById('plan-filter').value.toLowerCase();
       const onlyTop = document.getElementById('plan-only-top').checked;
       const onlyPortfolio = document.getElementById('plan-only-portfolio').checked;
@@ -2936,7 +3209,15 @@ function renderCandidates() {
       });
       document.getElementById('left-visible-count').textContent = `${filtered.length.toLocaleString()}`;
 
-      filtered.slice(0, 300).forEach(c => {
+      const pag = STATE.pagination.planner;
+      renderPaginationBar('planner-pagination', filtered.length, pag, [10, 20, 50, 100], () => {
+      tbody.parentElement.parentElement.scrollTop = 0;
+        renderCandidates(false);
+      });
+
+      filtered
+        .slice((pag.page - 1) * pag.pageSize, pag.page * pag.pageSize)
+        .forEach(c => {
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-sky-500/15 cursor-pointer transition';
         tr.onclick = () => setFovTarget(c);
@@ -2997,21 +3278,52 @@ function renderCandidates() {
 
         const recBin = c.recommended_binning || 1;
         const binTag = recBin > 1
-        ? ` <span class="px-1 py-0.2 rounded font-mono text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold" title="Recommended 2x2 binning for optimal sampling">Bin ${recBin}×${recBin}</span>`
-        : '';
+          ? ` <span class="px-1 py-0.2 rounded font-mono text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold" title="Recommended 2x2 binning for optimal sampling">Bin ${recBin}×${recBin}</span>`
+          : '';
+        const magStr = (c.magnitude !== null && c.magnitude !== undefined) ? Number(c.magnitude).toFixed(1) : '--';
+        const sparkSvg = buildTargetSparklineSvg(c, minAltVal);
+
         tr.innerHTML = `
           <td class="py-1.5 px-2 whitespace-nowrap">${c.is_suggested ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">★</span>' : '<span class="text-slate-600">-</span>'}</td>
           <td class="py-1.5 px-2 whitespace-nowrap font-semibold text-slate-100">${c.canonical_name}${friendlyHtml}</td>
           <td class="py-1.5 px-2 whitespace-nowrap">${sourceBadge}</td>
           <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${typeBadgeHtml(c.type_acronym, c.target_type)}</td>
+          <td class="py-1.5 px-1.5 whitespace-nowrap text-center font-mono text-[11px] text-slate-300">${magStr}</td>
           <td class="py-1.5 px-2 whitespace-nowrap text-sky-300">${c.rig.rig_name}${binTag}</td>
           <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${c.useful_hours}h</td>
           <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${altCellHtml}</td>
           <td class="py-1.5 px-1.5 text-center">${moonCellHtml}</td>
+          <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${sparkSvg}</td>
           <td class="py-1.5 px-2 whitespace-nowrap text-center font-bold text-amber-300">${c.score}</td>
         `;
         tbody.appendChild(tr);
       });
+    }
+
+    function buildTargetSparklineSvg(c, minAltVal) {
+      const pts = c.alt_curve || [];
+      if (pts.length < 2) return '<span class="text-slate-600 text-[10px]">--</span>';
+      const w = 68, h = 22;
+      const toY = (deg) => h - Math.max(1, Math.min(h - 1, (Math.max(0, Math.min(90, deg)) / 90) * h));
+      const minY = toY(minAltVal);
+      const poly = pts.map((p, i) => {
+        const x = ((i / (pts.length - 1)) * w).toFixed(1);
+        const y = toY(p.alt).toFixed(1);
+        return `${x},${y}`;
+      }).join(' ');
+
+      const now = new Date();
+      const nowH = now.getHours() + now.getMinutes() / 60;
+      const offsetH = nowH >= 18 ? (nowH - 18) : (nowH <= 6 ? (nowH + 6) : -1);
+      const nowLine = (offsetH >= 0 && offsetH <= 12)
+        ? `<line x1="${((offsetH / 12) * w).toFixed(1)}" y1="0" x2="${((offsetH / 12) * w).toFixed(1)}" y2="${h}" stroke="#4ade80" stroke-width="1.2" opacity="0.9"/>`
+        : '';
+
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="inline-block overflow-visible" title="18:00–06:00 UTC • Green bar = Now">
+        <line x1="0" y1="${minY.toFixed(1)}" x2="${w}" y2="${minY.toFixed(1)}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="2,2" stroke-width="1"/>
+        <polyline fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>
+        ${nowLine}
+      </svg>`;
     }
 
     function addToPlan(rec) {
@@ -3180,6 +3492,351 @@ function renderCandidates() {
       redrawCurrentFov();
     }
 
+    function openPlannerExportModal() {
+      if (!STATE.plan || !STATE.plan.length) {
+        alert("Add at least one target to Tonight's Acquisition Plan first.");
+        return;
+      }
+      const subEl = document.getElementById('export-modal-sub');
+      if (subEl) {
+        const d = document.getElementById('plan-date')?.value || '';
+        subEl.textContent = `${STATE.plan.length} target(s) scheduled for ${d}`;
+      }
+      document.getElementById('planner-export-modal')?.classList.remove('hidden');
+    }
+
+    function closePlannerExportModal() {
+      document.getElementById('planner-export-modal')?.classList.add('hidden');
+    }
+
+    function hideLogbookPlannedInspector() {
+      document.getElementById('logbook-planned-inspector')?.classList.add('hidden');
+    }
+
+    async function onLogbookSessionClick(s) {
+      const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
+      const panel = document.getElementById('logbook-planned-inspector');
+      if (!panel) return;
+
+      if (!isPlanned) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      document.getElementById('lb-fov-title').textContent = 'Calculating tonight’s visibility...';
+      document.getElementById('lb-fov-details').textContent = 'Evaluating altitude curve, meridian flip & live cloud cover for tonight...';
+      document.getElementById('lb-inspector-visuals').classList.add('hidden');
+
+      const qs = new URLSearchParams();
+      if (s.rig_id) qs.set('rig_id', s.rig_id);
+      if (s.filter_name) qs.set('filter_name', s.filter_name);
+
+      const res = await fetch(`/api/targets/${STATE.selectedTargetId}/tonight-preview?${qs.toString()}`);
+      const data = await res.json();
+      if (!res.ok || !data.available) {
+        document.getElementById('lb-fov-title').textContent = 'Not visible tonight';
+        document.getElementById('lb-fov-details').textContent = data.reason || 'Target below minimum altitude tonight.';
+        return;
+      }
+
+      const rec = data.rec;
+      const rotDeg = Math.round(parseFloat(s.rotation_angle || 0));
+      document.getElementById('lb-inspector-visuals').classList.remove('hidden');
+
+      const title = rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
+      document.getElementById('lb-fov-title').textContent = title;
+      document.getElementById('lb-chart-title').textContent = `Tonight Visibility (${data.night_date})`;
+      const constTag = rec.constellation ? ` • ${rec.constellation}` : '';
+      document.getElementById('lb-fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°${constTag}`;
+
+      const magPill = document.getElementById('lb-fov-mag-pill');
+      if (rec.magnitude !== null && rec.magnitude !== undefined) {
+        magPill.textContent = `Mag ${Number(rec.magnitude).toFixed(1)}`;
+        magPill.classList.remove('hidden');
+      } else {
+        magPill.classList.add('hidden');
+      }
+
+      const flipPill = document.getElementById('lb-fov-flip-pill');
+      if (rec.meridian_flip_note) {
+        flipPill.textContent = rec.meridian_flip_needed ? `⇄ ${rec.meridian_flip_note}` : `✓ ${rec.meridian_flip_note}`;
+        flipPill.className = rec.meridian_flip_needed
+          ? 'px-1.5 py-0.5 rounded font-mono text-[10px] bg-purple-500/20 text-purple-300 border border-purple-400/35 shrink-0'
+          : 'px-1.5 py-0.5 rounded font-mono text-[10px] bg-slate-800/90 text-slate-300 border border-slate-700 shrink-0';
+        flipPill.classList.remove('hidden');
+      } else {
+        flipPill.classList.add('hidden');
+      }
+
+      const moonColor = rec.moon_risk_level === 'high' ? 'text-red-400' : (rec.moon_risk_level === 'watch' ? 'text-amber-300' : 'text-sky-300');
+      document.getElementById('lb-fov-details').innerHTML =
+        `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.filter_name} • Rot ${rotDeg}°) • ` +
+        `Now: <b class="text-emerald-300">${Math.round(rec.current_alt_deg)}° ${rec.current_dir}</b> • ` +
+        `Culmination: <b class="text-amber-300">${Math.round(rec.max_alt_deg)}° @ ${rec.transit_utc_str}</b><br/>` +
+        `Window: <b>${rec.window_start}–${rec.window_end}</b> (${rec.useful_hours}h) • Moon Sep: <b class="${moonColor}">${rec.moon_sep_deg}°</b> • ${rec.reason_summary}`;
+
+      const moonWarnEl = document.getElementById('lb-fov-moon-warning');
+      if (rec.moon_warning) {
+        moonWarnEl.textContent = `⚠ ${rec.moon_warning}`;
+        moonWarnEl.className = rec.moon_risk_level === 'high'
+          ? 'mt-0.5 px-2 py-0.5 rounded text-[10px] font-medium leading-snug bg-red-500/15 text-red-300 border border-red-400/30'
+          : 'mt-0.5 px-2 py-0.5 rounded text-[10px] font-medium leading-snug bg-amber-500/15 text-amber-300 border border-amber-400/30';
+      } else {
+        moonWarnEl.className = 'hidden';
+      }
+
+      drawTargetVisibilityChart(rec, 'lb-vis-canvas');
+
+      // Render DSS2 cutout with saved rotation angle on lb-fov-canvas
+      const fovDeg = Math.max(0.6, (Math.max(rec.rig.fov_w_arcmin, rec.rig.fov_h_arcmin) / 60.0) * 1.55);
+      const cacheKey = `${rec.ra_deg.toFixed(3)}_${rec.dec_deg.toFixed(3)}_${fovDeg.toFixed(2)}`;
+      const drawLbFov = () => {
+        const cvs = document.getElementById('lb-fov-canvas');
+        if (!cvs) return;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          cvs.width = Math.round(rect.width);
+          cvs.height = Math.round(rect.height);
+        }
+        const ctx = cvs.getContext('2d');
+        const cw = cvs.width, ch = cvs.height;
+        const cx = cw / 2, cy = ch / 2;
+        ctx.clearRect(0, 0, cw, ch);
+
+        const sky = STATE.skyImageCache[cacheKey];
+        if (sky && sky.loaded && sky.img) {
+          //ctx.drawImage(sky.img, 0, 0, cw, ch);
+          const imgRatio = sky.img.width / sky.img.height;
+          const boxRatio = cw / ch;
+          let sx = 0, sy = 0, sw = sky.img.width, sh = sky.img.height;
+          if (imgRatio > boxRatio) {
+            sw = sky.img.height * boxRatio;
+            sx = (sky.img.width - sw) / 2;
+          } else {
+            sh = sky.img.width / boxRatio;
+            sy = (sky.img.height - sh) / 2;
+          }
+          ctx.drawImage(sky.img, sx, sy, sw, sh, 0, 0, cw, ch);
+          ctx.fillStyle = 'rgba(3, 6, 14, 0.16)';
+          ctx.fillRect(0, 0, cw, ch);
+        } else {
+          ctx.fillStyle = '#060c18';
+          ctx.fillRect(0, 0, cw, ch);
+        }
+
+        const pxPerArcmin = cw / (fovDeg * 60.0);
+        const rw = rec.rig.fov_w_arcmin * pxPerArcmin;
+        const rh = rec.rig.fov_h_arcmin * pxPerArcmin;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((rotDeg * Math.PI) / 180);
+
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+
+        // Top-edge orientation tick + center crosshair
+        ctx.beginPath();
+        ctx.moveTo(0, -rh / 2);
+        ctx.lineTo(0, -rh / 2 - 7);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+        ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+
+        // Compact rotation badge in top-right corner
+        const rotBadge = rotDeg !== 0 ? `Rot ${rotDeg}°` : 'Rot 0°';
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(rotBadge).width;
+        const bx = cw - tw - 14, by = 6;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+        ctx.fillRect(bx, by, tw + 8, 16);
+        ctx.strokeStyle = rotDeg !== 0 ? 'rgba(251, 191, 36, 0.5)' : 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, tw + 8, 16);
+        ctx.fillStyle = rotDeg !== 0 ? '#fcd34d' : '#94a3b8';
+        ctx.fillText(rotBadge, bx + 4, by + 11.5);
+      };
+
+      if (!STATE.skyImageCache[cacheKey]) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: false };
+        document.getElementById('lb-sky-badge').textContent = 'Loading DSS2...';
+        img.onload = () => {
+          STATE.skyImageCache[cacheKey].loaded = true;
+          document.getElementById('lb-sky-badge').textContent = 'DSS2 Real Sky';
+          drawLbFov();
+        };
+        img.src = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&ra=${rec.ra_deg}&dec=${rec.dec_deg}&fov=${fovDeg}&width=640&height=440&format=jpg`;
+      } else {
+        document.getElementById('lb-sky-badge').textContent = STATE.skyImageCache[cacheKey].loaded ? 'DSS2 Real Sky' : 'Loading DSS2...';
+      }
+      drawLbFov();
+    }
+ 
+    function drawTargetVisibilityChart(rec, canvasId = 'target-vis-canvas') {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+      }
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 28, padR = 10, padT = 10, padB = 20;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const minAlt = parseFloat(document.getElementById('plan-min-alt')?.value || '25');
+
+      const toY = (deg) => padT + plotH - (Math.max(0, Math.min(90, deg)) / 90) * plotH;
+
+      // Horizontal altitude grid (0°, 30°, 60°, 90°)
+      ctx.font = '500 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      [0, 30, 60, 90].forEach(deg => {
+        const y = toY(deg);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(`${deg}°`, padL - 4, y + 3);
+      });
+
+      // Min Alt dashed threshold
+      const minY = toY(minAlt);
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(padL, minY);
+      ctx.lineTo(w - padR, minY);
+      ctx.stroke();
+      ctx.restore();
+
+      const pts = (rec && rec.alt_curve) ? rec.alt_curve : [];
+      if (pts.length < 2) return;
+
+      // X-axis time labels (18h, 21h, 00h, 03h, 06h)
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#64748b';
+      pts.forEach((p, idx) => {
+        if (idx % 3 === 0) {
+          const x = padL + (idx / (pts.length - 1)) * plotW;
+          ctx.fillText(p.t.slice(0, 2) + 'h', x, h - 5);
+        }
+      });
+
+      // 1. Clouds % curve (dashed slate/gray, scaled 0-100% -> 0-90° height)
+      const cloudPts = pts.map((p, i) => ({ x: padL + (i / (pts.length - 1)) * plotW, c: p.cloud }))
+        .filter(item => item.c !== null && item.c !== undefined);
+      if (cloudPts.length >= 2) {
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        cloudPts.forEach((cp, i) => {
+          const y = padT + plotH - (Math.max(0, Math.min(100, cp.c)) / 100) * plotH;
+          i === 0 ? ctx.moveTo(cp.x, y) : ctx.lineTo(cp.x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Moon Altitude curve (amber)
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = padL + (i / (pts.length - 1)) * plotW;
+        const y = toY(p.moon ?? 0);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // 3. Target Altitude curve + gradient fill (sky blue)
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = padL + (i / (pts.length - 1)) * plotW;
+        const y = toY(p.alt);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.lineTo(padL + plotW, padT + plotH);
+      ctx.lineTo(padL, padT + plotH);
+      ctx.closePath();
+      const fillGrad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+      fillGrad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+      fillGrad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+      ctx.fillStyle = fillGrad;
+      ctx.fill();
+
+      // 4. Meridian Transit / MF (Meridian Flip) marker — matching purple badge color (#c084fc / #d8b4fe)
+      if (rec.transit_utc_str) {
+        const mParts = rec.transit_utc_str.split(':');
+        if (mParts.length >= 2) {
+          const tH = parseInt(mParts[0], 10) + parseInt(mParts[1], 10) / 60;
+          const tOff = tH >= 18 ? (tH - 18) : (tH <= 6 ? (tH + 6) : -1);
+          if (tOff >= 0 && tOff <= 12) {
+            const fx = padL + (tOff / 12) * plotW;
+            ctx.save();
+            ctx.setLineDash([3, 2]);
+            ctx.strokeStyle = rec.meridian_flip_needed ? '#c084fc' : 'rgba(192, 132, 252, 0.5)';
+            ctx.lineWidth = rec.meridian_flip_needed ? 1.6 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(fx, padT);
+            ctx.lineTo(fx, padT + plotH);
+            ctx.stroke();
+
+            ctx.font = '700 9px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#d8b4fe';
+            ctx.textAlign = 'left';
+            ctx.fillText(rec.meridian_flip_needed ? '⇄ MF' : 'Culm', Math.min(w - 32, fx + 3), padT + 9);
+            ctx.restore();
+          }
+        } 
+      }
+
+      // 5. Current Local Time ("Now") green vertical marker
+      const now = new Date();
+      const nowH = now.getHours() + now.getMinutes() / 60;
+      const nowOff = nowH >= 18 ? (nowH - 18) : (nowH <= 6 ? (nowH + 6) : -1);
+      if (nowOff >= 0 && nowOff <= 12) {
+        const nx = padL + (nowOff / 12) * plotW;
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(nx, padT);
+        ctx.lineTo(nx, padT + plotH);
+        ctx.stroke();
+        ctx.fillStyle = '#4ade80';
+        ctx.textAlign = 'center';
+        ctx.fillText('Now', nx, padT + plotH - 3);
+      }
+   }
+    
     function setFovTarget(rec) {
       STATE.currentFovRec = rec;
 
@@ -3193,10 +3850,37 @@ function renderCandidates() {
 
       const title = rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
       document.getElementById('fov-title').textContent = title;
-      document.getElementById('fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°`;
+      const constTag = rec.constellation ? ` • ${rec.constellation}` : '';
+      document.getElementById('fov-coords').textContent = `RA ${rec.ra_deg.toFixed(2)}° • DEC ${rec.dec_deg.toFixed(2)}°${constTag}`;
+
+      const magPill = document.getElementById('fov-mag-pill');
+      if (magPill) {
+        if (rec.magnitude !== null && rec.magnitude !== undefined) {
+          magPill.textContent = `Mag ${Number(rec.magnitude).toFixed(1)}`;
+          magPill.classList.remove('hidden');
+        } else {
+          magPill.classList.add('hidden');
+        }
+      }
+
+      const flipPill = document.getElementById('fov-flip-pill');
+      if (flipPill) {
+        if (rec.meridian_flip_note) {
+          flipPill.textContent = rec.meridian_flip_needed ? `⇄ ${rec.meridian_flip_note}` : `✓ ${rec.meridian_flip_note}`;
+          flipPill.className = rec.meridian_flip_needed
+            ? 'px-1.5 py-0.5 rounded font-mono text-[10px] bg-purple-500/20 text-purple-300 border border-purple-400/35 shrink-0'
+            : 'px-1.5 py-0.5 rounded font-mono text-[10px] bg-slate-800/90 text-slate-300 border border-slate-700 shrink-0';
+          flipPill.classList.remove('hidden');
+        } else {
+          flipPill.classList.add('hidden');
+        }
+      }
 
       const curPosTxt = rec.current_dir
         ? ` • Now: <b class="text-emerald-300">${Math.round(rec.current_alt_deg)}° ${rec.current_dir}</b>`
+        : '';
+      const culmTxt = rec.transit_utc_str
+        ? ` • Culmination: <b class="text-amber-300">${Math.round(rec.max_alt_deg)}° @ ${rec.transit_utc_str}</b>`
         : '';
 
       const moonColor = rec.moon_risk_level === 'high'
@@ -3207,7 +3891,7 @@ function renderCandidates() {
         : '';
 
       document.getElementById('fov-details').innerHTML =
-        `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.fov_w_arcmin}'×${rec.rig.fov_h_arcmin}')${curPosTxt}<br/>` +
+        `Rig: <b class="text-sky-300">${rec.rig.rig_name}</b> (${rec.rig.fov_w_arcmin}'×${rec.rig.fov_h_arcmin}')${curPosTxt}${culmTxt}<br/>` +
         `Size: <b>${rec.major_arcmin}'×${rec.minor_arcmin}'</b>${moonSepTxt} • ${rec.reason_summary}`;
 
       const moonWarnEl = document.getElementById('fov-moon-warning');
@@ -3215,12 +3899,14 @@ function renderCandidates() {
         if (rec.moon_warning) {
           moonWarnEl.textContent = `⚠ ${rec.moon_warning}`;
           moonWarnEl.className = rec.moon_risk_level === 'high'
-            ? 'mt-1.5 px-2 py-1 rounded-lg text-[10px] font-medium leading-snug bg-red-500/15 text-red-300 border border-red-400/30'
-            : 'mt-1.5 px-2 py-1 rounded-lg text-[10px] font-medium leading-snug bg-amber-500/15 text-amber-300 border border-amber-400/30';
+            ? 'mt-0.5 px-2 py-0.5 rounded text-[10px] font-medium leading-snug bg-red-500/15 text-red-300 border border-red-400/30'
+            : 'mt-0.5 px-2 py-0.5 rounded text-[10px] font-medium leading-snug bg-amber-500/15 text-amber-300 border border-amber-400/30';
         } else {
           moonWarnEl.className = 'hidden';
         }
       }
+
+      drawTargetVisibilityChart(rec);
 
       const fovDeg = Math.max(0.6, (Math.max(rec.rig.fov_w_arcmin, rec.rig.fov_h_arcmin) / 60.0) * 1.55);
       const cacheKey = `${rec.ra_deg.toFixed(3)}_${rec.dec_deg.toFixed(3)}_${fovDeg.toFixed(2)}`;
@@ -3262,8 +3948,14 @@ function renderCandidates() {
       if (!rec) return;
 
       const canvas = document.getElementById('fov-canvas');
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+      }
       const ctx = canvas.getContext('2d');
       const cw = canvas.width, ch = canvas.height;
+
       const cx = cw / 2, cy = ch / 2;
 
       ctx.clearRect(0, 0, cw, ch);
@@ -3273,7 +3965,18 @@ function renderCandidates() {
       const skyEntry = STATE.skyImageCache[cacheKey];
 
       if (skyEntry && skyEntry.loaded && skyEntry.img) {
-        ctx.drawImage(skyEntry.img, 0, 0, cw, ch);
+        // ctx.drawImage(skyEntry.img, 0, 0, cw, ch);
+        const imgRatio = skyEntry.img.width / skyEntry.img.height;
+        const boxRatio = cw / ch;
+        let sx = 0, sy = 0, sw = skyEntry.img.width, sh = skyEntry.img.height;
+        if (imgRatio > boxRatio) {
+          sw = skyEntry.img.height * boxRatio;
+          sx = (skyEntry.img.width - sw) / 2;
+        } else {
+          sh = skyEntry.img.width / boxRatio;
+          sy = (skyEntry.img.height - sh) / 2;
+        }
+        ctx.drawImage(skyEntry.img, sx, sy, sw, sh, 0, 0, cw, ch);
         ctx.fillStyle = 'rgba(3, 6, 14, 0.18)';
         ctx.fillRect(0, 0, cw, ch);
       } else {

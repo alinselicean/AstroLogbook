@@ -93,6 +93,11 @@ class TargetRecommendation:
     current_az_deg: float = 0.0
     current_dir: str = ""
     recommended_binning: int = 1
+    magnitude: float | None = None
+    constellation: str = ""
+    meridian_flip_needed: bool = False
+    meridian_flip_note: str = ""
+    alt_curve: list[dict] = None
 
 def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
     eff_focal = max(1.0, float(rig_row["focal_length_mm"]) * float(rig_row.get("reducer_factor", 1.0)))
@@ -211,6 +216,17 @@ def _parse_openngc_csv_text(csv_text: str, min_size_arcmin: float = 2.0) -> list
         if t_type == "Unknown":
             continue
 
+        mag_val = None
+        for m_col in ("V-Mag", "B-Mag"):
+            raw_m = (row.get(m_col) or "").strip()
+            if raw_m:
+                try:
+                    mag_val = round(float(raw_m), 1)
+                    break
+                except ValueError:
+                    pass
+        const_str = (row.get("Const") or "").strip()
+
         results.append({
             "canonical_name": canonical,
             "common_name": common,
@@ -223,6 +239,11 @@ def _parse_openngc_csv_text(csv_text: str, min_size_arcmin: float = 2.0) -> list
             "portfolio_status": None,
             "logged_hours": 0.0,
             "hours_by_filter": {},
+            "magnitude": mag_val,
+            "constellation": const_str,
+            "meridian_flip_needed": False,
+            "meridian_flip_note": "",
+            "alt_curve": None
         })
     return results
 
@@ -415,63 +436,6 @@ def _angular_separation_deg(ra1: float, dec1: float, ra2: float, dec2: float) ->
     return math.degrees(math.acos(max(-1.0, min(1.0, cos_sep))))
 
 
-def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> dict:
-    base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0, tzinfo=timezone.utc)
-    solar_midnight = base_dt + timedelta(hours=12.0 - lon_deg / 15.0)
-    start_dt = solar_midnight - timedelta(hours=6.5)
-
-    dark_timestamps: list[datetime] = []
-    for step in range(53):
-        dt = start_dt + timedelta(minutes=15 * step)
-        jd = _julian_date(dt)
-        s_ra, s_dec = _sun_ra_dec_deg(jd)
-        s_alt, _ = _alt_az_deg(s_ra, s_dec, lat_deg, lon_deg, jd)
-        if s_alt <= -18.0:
-            dark_timestamps.append(dt)
-
-    mid_jd = _julian_date(solar_midnight)
-    moon_ra, moon_dec, moon_illum = _moon_ra_dec_and_illum(mid_jd)
-    _, _, moon_illum_next = _moon_ra_dec_and_illum(mid_jd + 0.25)
-    sun_ra_mid, _ = _sun_ra_dec_deg(mid_jd)
-
-    is_waxing = moon_illum_next >= moon_illum
-    elong = (moon_ra - sun_ra_mid) % 360.0
-    moon_age_days = round((elong / 360.0) * 29.53, 1)
-
-    if moon_illum < 3.0:
-        phase_name = "New Moon"
-    elif moon_illum < 45.0:
-        phase_name = "Waxing Crescent" if is_waxing else "Waning Crescent"
-    elif moon_illum <= 55.0:
-        phase_name = "First Quarter" if is_waxing else "Last Quarter"
-    elif moon_illum < 97.0:
-        phase_name = "Waxing Gibbous" if is_waxing else "Waning Gibbous"
-    else:
-        phase_name = "Full Moon"
-
-    if dark_timestamps:
-        dark_start = dark_timestamps[0].strftime("%H:%M UTC")
-        dark_end = dark_timestamps[-1].strftime("%H:%M UTC")
-        dark_hours = round(len(dark_timestamps) * 0.25, 2)
-    else:
-        dark_start = "None"
-        dark_end = "None"
-        dark_hours = 0.0
-
-    return {
-        "dark_timestamps": dark_timestamps,
-        "dark_start_utc": dark_start,
-        "dark_end_utc": dark_end,
-        "dark_hours": dark_hours,
-        "moon_ra": moon_ra,
-        "moon_dec": moon_dec,
-        "moon_illum_pct": moon_illum,
-        "moon_is_waxing": is_waxing,
-        "moon_age_days": moon_age_days,
-        "moon_phase_name": phase_name,
-    }
-
-
 def _fetch_7timer_series(lat: float, lon: float) -> tuple[datetime | None, list[dict]]:
     """Fetches raw 7Timer! ASTRO dataseries once so all 3 covered nights reuse it."""
     try:
@@ -566,6 +530,7 @@ def _summarize_single_night_weather(
     next_d_str = (night_dt + timedelta(days=1)).strftime("%Y-%m-%d")
 
     night_clouds, night_temps, night_winds, night_hums, dew_spreads = [], [], [], [], []
+    hourly_cloud_map: dict[str, int] = {}
     for idx, t_str in enumerate(times):
         if (t_str.startswith(d_str) and int(t_str[11:13]) >= 18) or (
             t_str.startswith(next_d_str) and int(t_str[11:13]) <= 5
@@ -578,6 +543,7 @@ def _summarize_single_night_weather(
 
             if c_val is not None:
                 night_clouds.append(float(c_val))
+                hourly_cloud_map[t_str[11:16]] = int(round(float(c_val)))
             if tmp_val is not None:
                 night_temps.append(float(tmp_val))
             if w_val is not None:
@@ -609,6 +575,7 @@ def _summarize_single_night_weather(
             "seeing": seeing_info,
             "moon": moon_obj,
             "night_summary": dark_obj,
+            "hourly_cloud_map": hourly_cloud_map,
         }
 
     avg_cloud = round(sum(night_clouds) / len(night_clouds))
@@ -649,6 +616,7 @@ def _summarize_single_night_weather(
         "seeing": seeing_info,
         "moon": moon_obj,
         "night_summary": dark_obj,
+        "hourly_clouds": hourly_cloud_map,
     }
 
 
@@ -662,7 +630,7 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float, da
             "hourly": "cloud_cover,temperature_2m,wind_speed_10m,relative_humidity_2m,dew_point_2m",
             "start_date": dt_start.strftime("%Y-%m-%d"),
             "end_date": dt_end.strftime("%Y-%m-%d"),
-            "timezone": "UTC",
+            "timezone": "auto",
         })
         url = f"https://api.open-meteo.com/v1/forecast?{params}"
         req = urllib.request.Request(url, headers={"User-Agent": "AstroLogbook/1.0"})
@@ -716,6 +684,8 @@ def fetch_dss2_sky_cutout_bytes(ra_deg: float, dec_deg: float, fov_deg: float, w
     except Exception:
         return None
 
+def _local_tz():
+    return datetime.now().astimezone().tzinfo or timezone.utc
 
 def _infer_target_size_and_band(target_type: str) -> tuple[float, float, str]:
     t = target_type.lower()
@@ -842,6 +812,72 @@ def _evaluate_moon_proximity_warning(
 
     return "safe", ""
 
+def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> dict:
+    local_tz = _local_tz()
+    base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0, tzinfo=timezone.utc)
+    solar_midnight = base_dt + timedelta(hours=12.0 - lon_deg / 15.0)
+    start_dt = solar_midnight - timedelta(hours=6.5)
+
+    dark_timestamps: list[datetime] = []
+    for step in range(53):
+        dt = start_dt + timedelta(minutes=15 * step)
+        jd = _julian_date(dt)
+        s_ra, s_dec = _sun_ra_dec_deg(jd)
+        s_alt, _ = _alt_az_deg(s_ra, s_dec, lat_deg, lon_deg, jd)
+        if s_alt <= -18.0:
+            dark_timestamps.append(dt)
+
+    mid_jd = _julian_date(solar_midnight)
+    moon_ra, moon_dec, moon_illum = _moon_ra_dec_and_illum(mid_jd)
+    _, _, moon_illum_next = _moon_ra_dec_and_illum(mid_jd + 0.25)
+    sun_ra_mid, _ = _sun_ra_dec_deg(mid_jd)
+
+    is_waxing = moon_illum_next >= moon_illum
+    elong = (moon_ra - sun_ra_mid) % 360.0
+    moon_age_days = round((elong / 360.0) * 29.53, 1)
+
+    if moon_illum < 3.0:
+        phase_name = "New Moon"
+    elif moon_illum < 45.0:
+        phase_name = "Waxing Crescent" if is_waxing else "Waning Crescent"
+    elif moon_illum <= 55.0:
+        phase_name = "First Quarter" if is_waxing else "Last Quarter"
+    elif moon_illum < 97.0:
+        phase_name = "Waxing Gibbous" if is_waxing else "Waning Gibbous"
+    else:
+        phase_name = "Full Moon"
+
+    if dark_timestamps:
+        dark_start = dark_timestamps[0].astimezone(local_tz).strftime("%H:%M")
+        dark_end = dark_timestamps[-1].astimezone(local_tz).strftime("%H:%M")
+        dark_hours = round(len(dark_timestamps) * 0.25, 2)
+    else:
+        dark_start = "None"
+        dark_end = "None"
+        dark_hours = 0.0
+
+    return {
+        "night_date": night_date_str,
+        "dark_timestamps": dark_timestamps,
+        "dark_start_utc": dark_start,
+        "dark_end_utc": dark_end,
+        "dark_hours": dark_hours,
+        "moon_ra": moon_ra,
+        "moon_dec": moon_dec,
+        "moon_illum_pct": moon_illum,
+        "moon_is_waxing": is_waxing,
+        "moon_age_days": moon_age_days,
+        "moon_phase_name": phase_name,
+    }
+
+def _compute_meridian_transit_dt(ra_deg: float, lon_deg: float, ref_start_dt: datetime) -> datetime:
+    """Computes the exact UTC datetime (to the minute) when the target crosses the local meridian (LST == RA)."""
+    jd0 = _julian_date(ref_start_dt)
+    lst0 = (_gmst_deg(jd0) + lon_deg) % 360.0
+    delta_deg = (ra_deg - lst0) % 360.0
+    hours_to_transit = delta_deg / (360.985647 / 24.0)
+    return ref_start_dt + timedelta(hours=hours_to_transit)
+
 
 def score_candidate_for_rig(
     rig: RigOpticalProfile,
@@ -858,6 +894,9 @@ def score_candidate_for_rig(
     current_alt: float = 0.0,
     current_az: float = 0.0,
     current_dir: str = "",
+    meridian_flip_needed: bool = False,
+    meridian_flip_note: str = "",
+    alt_curve: list[dict] = None,
 ) -> TargetRecommendation:
     fov_diag = math.hypot(rig.fov_w_arcmin, rig.fov_h_arcmin)
     fov_min_side = min(rig.fov_w_arcmin, rig.fov_h_arcmin)
@@ -869,8 +908,6 @@ def score_candidate_for_rig(
     alt_score = min(12.0, max(0.0, (max_alt - min_alt_deg) / 5.0))
     score = dur_score + alt_score
 
-    # Optimal Binning & Sampling check (Nyquist seeing match)
-    # Typical seeing ~1.5-2.0"; if native scale < 0.85"/px and target is diffuse/nebula/large, 2x2 boosts SNR 4x
     rec_bin = 1
     obj_maj = max(0.5, float(c["major_arcmin"]))
     t_type_low = (c.get("target_type") or "").lower()
@@ -931,7 +968,6 @@ def score_candidate_for_rig(
         flt_upper=flt_upper,
     )
 
-    # Per-channel Mono integration awareness
     status = c.get("portfolio_status")
     logged_h = float(c.get("logged_hours", 0.0))
     hours_by_flt: dict[str, float] = c.get("hours_by_filter") or {}
@@ -976,6 +1012,11 @@ def score_candidate_for_rig(
         type_acronym=get_target_type_acronym(c["target_type"]),
         moon_warning=moon_warning,
         moon_risk_level=moon_risk_level,
+        magnitude=c.get("magnitude"),
+        constellation=c.get("constellation", ""),
+        meridian_flip_needed=meridian_flip_needed,
+        meridian_flip_note=meridian_flip_note,
+        alt_curve=alt_curve or [],
     )
 
 
@@ -987,23 +1028,38 @@ def evaluate_all_visible_targets(
     lon_deg: float,
     min_alt_deg: float = 25.0,
     top_n_per_rig: int = 5,
+    hourly_cloud_map: dict[str, int] | None = None,
 ) -> tuple[list[TargetRecommendation], dict[tuple[int, str], TargetRecommendation]]:
     dark_ts: list[datetime] = night_info["dark_timestamps"]
     if not dark_ts or not candidates or not rigs:
         return [], {}
 
+    local_tz = _local_tz()
     moon_ra = night_info["moon_ra"]
     moon_dec = night_info["moon_dec"]
     moon_illum = night_info["moon_illum_pct"]
+    cloud_map = hourly_cloud_map or {}
 
-    now_jd = _julian_date(datetime.now(timezone.utc))
-    vis_cache: list[tuple[dict, float, float, float, str, datetime, datetime, float]] = []
+    now_utc = datetime.now(timezone.utc)
+    now_jd = _julian_date(now_utc)
+
+    night_date_str = night_info.get("night_date") or dark_ts[0].astimezone(local_tz).strftime("%Y-%m-%d")
+    base_night_local = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=18, minute=0, tzinfo=local_tz)
+    hourly_grid: list[tuple[str, float, float, int | None]] = []
+    for h_off in range(13):
+        h_dt_local = base_night_local + timedelta(hours=h_off)
+        h_lbl = h_dt_local.strftime("%H:%M")
+        h_jd = _julian_date(h_dt_local.astimezone(timezone.utc))
+        m_ra_h, m_dec_h, _ = _moon_ra_dec_and_illum(h_jd)
+        m_alt_h, _ = _alt_az_deg(m_ra_h, m_dec_h, lat_deg, lon_deg, h_jd)
+        hourly_grid.append((h_lbl, h_jd, round(m_alt_h, 1), cloud_map.get(h_lbl)))
+
+    vis_cache = []
     for c in candidates:
         ra = c["ra_deg"]
         dec = c["dec_deg"]
         above_timestamps: list[datetime] = []
         max_alt = -90.0
-        best_dt = dark_ts[0]
 
         for dt in dark_ts:
             jd = _julian_date(dt)
@@ -1012,17 +1068,47 @@ def evaluate_all_visible_targets(
                 above_timestamps.append(dt)
             if alt > max_alt:
                 max_alt = alt
-                best_dt = dt
 
         useful_hours = len(above_timestamps) * 0.25
         if useful_hours < 1.0:
             continue
 
         cur_alt, cur_az = _alt_az_deg(ra, dec, lat_deg, lon_deg, now_jd)
-        cur_dir = _az_to_cardinal(cur_az)  
+        cur_dir = _az_to_cardinal(cur_az)
         win_start = above_timestamps[0]
         win_end = above_timestamps[-1] + timedelta(minutes=15)
         moon_sep = _angular_separation_deg(ra, dec, moon_ra, moon_dec)
+
+        ref_utc = (base_night_local - timedelta(hours=4)).astimezone(timezone.utc)
+        transit_dt = _compute_meridian_transit_dt(ra, lon_deg, ref_utc)
+        if transit_dt < win_start - timedelta(hours=12):
+            transit_dt += timedelta(hours=23, minutes=56)
+
+        transit_local = transit_dt.astimezone(local_tz)
+        transit_str = transit_local.strftime("%H:%M")
+
+        flip_needed = (win_start <= transit_dt <= win_end)
+        if flip_needed:
+            delta_min = int((transit_dt - now_utc).total_seconds() // 60)
+            if 0 <= delta_min <= 720:
+                flip_note = f"Flip at {transit_str} (in {delta_min // 60}h {delta_min % 60:02d}m)"
+            else:
+                flip_note = f"Flip at {transit_str} (during window)"
+        elif transit_dt < win_start:
+            flip_note = f"West of Meridian (Transited {transit_str} • No Flip)"
+        else:
+            flip_note = f"East of Meridian (Transits {transit_str} • No Flip)"
+
+        curve_pts = []
+        for h_lbl, h_jd, m_alt_h, c_pct_h in hourly_grid:
+            t_alt_h, _ = _alt_az_deg(ra, dec, lat_deg, lon_deg, h_jd)
+            curve_pts.append({
+                "t": h_lbl,
+                "alt": round(t_alt_h, 1),
+                "moon": m_alt_h,
+                "cloud": c_pct_h,
+            })
+
         vis_cache.append((
             c,
             useful_hours,
@@ -1030,10 +1116,13 @@ def evaluate_all_visible_targets(
             round(cur_alt, 1),
             round(cur_az, 1),
             cur_dir,
-            best_dt.strftime("%H:%M UTC"),
+            transit_str,
             win_start,
             win_end,
             round(moon_sep, 1),
+            flip_needed,
+            flip_note,
+            curve_pts,
         ))
 
     lookup_map: dict[tuple[int, str], TargetRecommendation] = {}
@@ -1041,7 +1130,10 @@ def evaluate_all_visible_targets(
     best_per_target: dict[str, TargetRecommendation] = {}
 
     for rig in rigs:
-        for c, useful_hours, max_alt, current_alt, current_az, current_dir, transit_str, win_start, win_end, moon_sep in vis_cache:
+        for (
+            c, useful_hours, max_alt, current_alt, current_az, current_dir,
+            transit_str, win_start, win_end, moon_sep, flip_needed, flip_note, curve_pts
+        ) in vis_cache:
             rec = score_candidate_for_rig(
                 rig=rig,
                 c=c,
@@ -1057,6 +1149,9 @@ def evaluate_all_visible_targets(
                 moon_illum=moon_illum,
                 min_alt_deg=min_alt_deg,
                 is_suggested=False,
+                meridian_flip_needed=flip_needed,
+                meridian_flip_note=flip_note,
+                alt_curve=curve_pts,
             )
             t_key = c["canonical_name"].lower()
             lookup_map[(rig.rig_id, t_key)] = rec
@@ -1075,7 +1170,6 @@ def evaluate_all_visible_targets(
     unified_list = list(best_per_target.values())
     unified_list.sort(key=lambda r: (0 if r.is_suggested else 1, -r.score, r.canonical_name.lower()))
     return unified_list, lookup_map
-
 
 # =============================================================================
 # EXPORTS: PORTABLE iCALENDAR (.ICS) & N.I.N.A. SEQUENCE (.JSON)

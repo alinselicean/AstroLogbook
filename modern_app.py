@@ -130,9 +130,9 @@ class SessionUpdateReq(BaseModel):
     exposure_sec: float
     gain: int | None = None
     binning: int = 1
+    rotation_angle: float | None = None
     drive_label: str = ""
     notes: str = ""
-
 
 class OpticReq(BaseModel):
     name: str
@@ -342,6 +342,116 @@ def api_enrich_targets():
     finally:
         db.close()
 
+@app.get("/api/targets/{target_id}/tonight-preview")
+def api_target_tonight_preview(target_id: int, rig_id: int | None = None, filter_name: str = ""):
+    db = get_db()
+    try:
+        t_row = db.conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone()
+        if not t_row:
+            raise HTTPException(status_code=404, detail="Target not found")
+        t_dict = dict(t_row)
+
+        if t_dict.get("ra_deg") is None or t_dict.get("dec_deg") is None:
+            local_entries = load_openngc_catalog(CATALOG_PATH)
+            db.enrich_targets_from_catalog(local_entries)
+            t_dict = dict(db.conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone())
+
+        if t_dict.get("ra_deg") is None or t_dict.get("dec_deg") is None:
+            return {"available": False, "reason": "No J2000 coordinates stored for this target."}
+
+        all_rigs = [compute_rig_optical_profile(r) for r in db.get_rigs_full_specs()]
+        if not all_rigs:
+            return {"available": False, "reason": "No optical rigs configured."}
+
+        chosen_rig = next((r for r in all_rigs if rig_id and r.rig_id == rig_id), all_rigs[0])
+        if filter_name.strip():
+            chosen_rig.filter_name = filter_name.strip()
+
+        local_entries = load_openngc_catalog(CATALOG_PATH)
+        portfolio = db.get_portfolio_summary()
+        pool = build_candidate_pool(local_entries, portfolio)
+        cand = next((c for c in pool if c["canonical_name"].lower() == t_dict["canonical_name"].lower()), None)
+        if not cand:
+            cand = {
+                "canonical_name": t_dict["canonical_name"],
+                "common_name": t_dict.get("common_name") or "",
+                "target_type": t_dict.get("target_type") or "Unknown",
+                "ra_deg": float(t_dict["ra_deg"]),
+                "dec_deg": float(t_dict["dec_deg"]),
+                "major_arcmin": 15.0,
+                "minor_arcmin": 10.0,
+                "preferred_band": "Broadband",
+                "portfolio_status": t_dict.get("status"),
+                "logged_hours": 0.0,
+                "hours_by_filter": {},
+            }
+
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        lat = float(config_mgr.data.get("obs_lat", 46.57))
+        lon = float(config_mgr.data.get("obs_lon", 23.79))
+        min_alt = float(config_mgr.data.get("min_altitude_deg", 25.0))
+
+        night_info = get_night_summary(today_str, lat, lon)
+        weather = fetch_night_weather_forecast(today_str, lat, lon, days=1)
+        unified, lookup = evaluate_all_visible_targets(
+            rigs=[chosen_rig],
+            candidates=[cand],
+            night_info=night_info,
+            lat_deg=lat,
+            lon_deg=lon,
+            min_alt_deg=min_alt,
+            top_n_per_rig=1,
+            hourly_cloud_map=weather.get("hourly_clouds"),
+        )
+
+        rec = lookup.get((chosen_rig.rig_id, cand["canonical_name"].lower())) or (unified[0] if unified else None)
+        if not rec:
+            return {
+                "available": False,
+                "reason": f"{t_dict['canonical_name']} stays below {int(min_alt)}° during tonight's dark window ({today_str}).",
+            }
+
+        return {
+            "available": True,
+            "night_date": today_str,
+            "rec": {
+                "rig": rec.rig.__dict__,
+                "canonical_name": rec.canonical_name,
+                "common_name": rec.common_name,
+                "target_type": rec.target_type,
+                "type_acronym": rec.type_acronym,
+                "ra_deg": rec.ra_deg,
+                "dec_deg": rec.dec_deg,
+                "major_arcmin": rec.major_arcmin,
+                "minor_arcmin": rec.minor_arcmin,
+                "preferred_band": rec.preferred_band,
+                "portfolio_status": rec.portfolio_status,
+                "logged_hours": rec.logged_hours,
+                "channel_logged_hours": rec.channel_logged_hours,
+                "score": rec.score,
+                "useful_hours": rec.useful_hours,
+                "max_alt_deg": rec.max_alt_deg,
+                "current_alt_deg": rec.current_alt_deg,
+                "current_az_deg": rec.current_az_deg,
+                "current_dir": rec.current_dir,
+                "transit_utc_str": rec.transit_utc_str,
+                "window_start": rec.window_start_dt.astimezone().strftime("%H:%M"),
+                "window_end": rec.window_end_dt.astimezone().strftime("%H:%M"),
+                "moon_sep_deg": rec.moon_sep_deg,
+                "moon_warning": rec.moon_warning,
+                "moon_risk_level": rec.moon_risk_level,
+                "magnitude": rec.magnitude,
+                "constellation": rec.constellation,
+                "meridian_flip_needed": rec.meridian_flip_needed,
+                "meridian_flip_note": rec.meridian_flip_note,
+                "alt_curve": rec.alt_curve or [],
+                "fov_fill_pct": rec.fov_fill_pct,
+                "reason_summary": rec.reason_summary,
+                "recommended_binning": rec.recommended_binning,
+            },
+        }
+    finally:
+        db.close()
 
 @app.get("/api/targets/{target_id}/sessions")
 def api_target_sessions(target_id: int):
@@ -384,11 +494,17 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
 def api_delete_target(target_id: int):
     db = get_db()
     try:
-        db.conn.execute(
-            "DELETE FROM scanned_files WHERE session_id IN (SELECT id FROM sessions WHERE target_id = ?)",
+        row = db.conn.execute(
+            "SELECT COUNT(*) AS cnt FROM sessions WHERE target_id = ?",
             (target_id,),
-        )
-        db.conn.execute("DELETE FROM sessions WHERE target_id = ?", (target_id,))
+        ).fetchone()
+        sess_count = int(row["cnt"]) if row else 0
+        if sess_count > 0:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot delete target: it still has {sess_count} associated session(s). Delete all sessions first.",
+            )
+
         db.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -401,11 +517,12 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
     db = get_db()
     try:
         total_sec = round(max(0, req.frame_count) * max(0.0, req.exposure_sec), 2)
+        rot_val = round(float(req.rotation_angle), 2) if req.rotation_angle is not None else None
         db.conn.execute(
             """
             UPDATE sessions
             SET session_date = ?, rig_id = ?, filter_name = ?, calib_mask = ?,
-                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?, notes = ?
+                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?, rotation_angle = ?, notes = ?
             WHERE id = ?
             """,
             (
@@ -418,6 +535,7 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
                 total_sec,
                 req.gain,
                 max(1, int(req.binning or 1)),
+                rot_val,
                 req.notes.strip(),
                 session_id,
             ),
@@ -517,6 +635,9 @@ def api_edit_rig(rig_id: int, req: RigReq):
 def api_del_optic(item_id: int):
     db = get_db()
     try:
+        cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM rigs WHERE optic_id = ?", (item_id,)).fetchone()["cnt"]
+        if cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete optic: used by {cnt} configured rig(s).")
         db.conn.execute("DELETE FROM optics WHERE id = ?", (item_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -542,6 +663,9 @@ def api_add_camera(req: CameraReq):
 def api_del_camera(item_id: int):
     db = get_db()
     try:
+        cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM rigs WHERE camera_id = ?", (item_id,)).fetchone()["cnt"]
+        if cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete camera: used by {cnt} configured rig(s).")
         db.conn.execute("DELETE FROM cameras WHERE id = ?", (item_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -567,6 +691,9 @@ def api_add_filter(req: FilterReq):
 def api_del_filter(item_id: int):
     db = get_db()
     try:
+        cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM rigs WHERE filter_id = ?", (item_id,)).fetchone()["cnt"]
+        if cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete filter: used by {cnt} configured rig(s).")
         db.conn.execute("DELETE FROM filters WHERE id = ?", (item_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -592,6 +719,9 @@ def api_add_rig(req: RigReq):
 def api_del_rig(rig_id: int):
     db = get_db()
     try:
+        cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM sessions WHERE rig_id = ?", (rig_id,)).fetchone()["cnt"]
+        if cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete rig: referenced by {cnt} logged session(s).")
         db.conn.execute("DELETE FROM rigs WHERE id = ?", (rig_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -737,6 +867,7 @@ def api_evaluate_night(req: PlanRequest):
             lon_deg=req.lon,
             min_alt_deg=req.min_alt,
             top_n_per_rig=req.top_n,
+            hourly_cloud_map=weather_details.get("hourly_clouds"),
         )
 
         def serialize_rec(rec):
@@ -761,13 +892,18 @@ def api_evaluate_night(req: PlanRequest):
                 "current_az_deg": rec.current_az_deg,
                 "current_dir": rec.current_dir,
                 "transit_utc_str": rec.transit_utc_str,
-                "window_start": rec.window_start_dt.strftime("%H:%M"),
-                "window_end": rec.window_end_dt.strftime("%H:%M"),
+                "window_start": rec.window_start_dt.astimezone().strftime("%H:%M"),
+                "window_end": rec.window_end_dt.astimezone().strftime("%H:%M"),
                 "window_start_iso": rec.window_start_dt.isoformat(),
                 "window_end_iso": rec.window_end_dt.isoformat(),
                 "moon_sep_deg": rec.moon_sep_deg,
                 "moon_warning": rec.moon_warning,
                 "moon_risk_level": rec.moon_risk_level,
+                "magnitude": rec.magnitude,
+                "constellation": rec.constellation,
+                "meridian_flip_needed": rec.meridian_flip_needed,
+                "meridian_flip_note": rec.meridian_flip_note,
+                "alt_curve": rec.alt_curve or [],
                 "fov_fill_pct": rec.fov_fill_pct,
                 "reason_summary": rec.reason_summary,
                 "is_suggested": rec.is_suggested,

@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 import sqlite3
+import shutil
 from models import Session, Target
 
 WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
@@ -182,10 +183,10 @@ class LogbookDatabase:
                 name TEXT NOT NULL UNIQUE,
                 optic_id INTEGER NOT NULL,
                 camera_id INTEGER NOT NULL,
-                filter_id INTEGER NOT NULL,
-                FOREIGN KEY (optic_id) REFERENCES optics(id),
-                FOREIGN KEY (camera_id) REFERENCES cameras(id),
-                FOREIGN KEY (filter_id) REFERENCES filters(id)
+                filter_id INTEGER NULL,
+                FOREIGN KEY (optic_id) REFERENCES optics(id) ON DELETE RESTRICT,
+                FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
+                FOREIGN KEY (filter_id) REFERENCES filters(id) ON DELETE RESTRICT
             );
 
             CREATE TABLE IF NOT EXISTS targets (
@@ -217,15 +218,16 @@ class LogbookDatabase:
                 folder_path TEXT DEFAULT '',
                 drive_label TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
-                FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE CASCADE,
-                FOREIGN KEY (rig_id) REFERENCES rigs(id) ON DELETE SET NULL
+                FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE RESTRICT,
+                FOREIGN KEY (rig_id) REFERENCES rigs(id) ON DELETE RESTRICT
             );
 
             CREATE TABLE IF NOT EXISTS scanned_files (
                 file_path TEXT PRIMARY KEY,
                 file_size INTEGER,
                 mtime REAL,
-                session_id INTEGER
+                session_id INTEGER,
+                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE RESTRICT
             );
             """
         )
@@ -259,7 +261,143 @@ class LogbookDatabase:
             "DELETE FROM scanned_files WHERE session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions)"
         )
         self.conn.commit()
+
+        # Run one-time DB schema upgrade to enforce ON DELETE RESTRICT on existing databases
+        self._migrate_fk_restrict_schema()
         self._ensure_default_placeholders()
+
+    def _migrate_fk_restrict_schema(self):
+        """
+        Upgrades existing SQLite databases so all foreign keys enforce ON DELETE RESTRICT.
+        Creates a one-time backup file before rebuilding rigs, sessions, and scanned_files.
+        """
+        user_ver = self.conn.execute("PRAGMA user_version").fetchone()[0]
+        if user_ver >= 2:
+            return
+
+        sess_sql_row = self.conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='sessions'"
+        ).fetchone()
+        sess_sql = (sess_sql_row["sql"] if sess_sql_row else "").upper()
+        needs_rebuild = ("ON DELETE CASCADE" in sess_sql) or ("ON DELETE SET NULL" in sess_sql) or ("ON DELETE RESTRICT" not in sess_sql)
+
+        if not needs_rebuild:
+            self.conn.execute("PRAGMA user_version = 2")
+            self.conn.commit()
+            return
+
+        # 1. Create safety backup before altering table definitions
+        if self.db_path.exists():
+            backup_path = self.db_path.with_suffix(".db.bak_fk_migration")
+            if not backup_path.exists():
+                shutil.copy2(self.db_path, backup_path)
+
+        # 2. Rebuild tables inside an atomic transaction with FK checks suspended
+        self.conn.execute("PRAGMA foreign_keys = OFF;")
+        try:
+            self.conn.execute("BEGIN IMMEDIATE TRANSACTION;")
+
+            # Clean up any dangling nullable FK references
+            self.conn.execute("UPDATE rigs SET filter_id = NULL WHERE filter_id IS NOT NULL AND filter_id NOT IN (SELECT id FROM filters)")
+            self.conn.execute("UPDATE sessions SET rig_id = NULL WHERE rig_id IS NOT NULL AND rig_id NOT IN (SELECT id FROM rigs)")
+
+            # Rebuild rigs (filter_id is nullable for bare-sensor / filterless rigs)
+            self.conn.execute("DROP TABLE IF EXISTS rigs_new;")
+            self.conn.execute(
+                """
+                CREATE TABLE rigs_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE,
+                    optic_id INTEGER NOT NULL,
+                    camera_id INTEGER NOT NULL,
+                    filter_id INTEGER,
+                    FOREIGN KEY (optic_id) REFERENCES optics(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (filter_id) REFERENCES filters(id) ON DELETE RESTRICT
+                );
+                """
+            )
+            self.conn.execute("INSERT INTO rigs_new (id, name, optic_id, camera_id, filter_id) SELECT id, name, optic_id, camera_id, filter_id FROM rigs;")
+            self.conn.execute("DROP TABLE rigs;")
+            self.conn.execute("ALTER TABLE rigs_new RENAME TO rigs;")
+
+            # Rebuild sessions
+            self.conn.execute("DROP TABLE IF EXISTS sessions_new;")
+            self.conn.execute(
+                """
+                CREATE TABLE sessions_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    target_id INTEGER NOT NULL,
+                    rig_id INTEGER,
+                    session_date TEXT NOT NULL,
+                    filter_name TEXT DEFAULT '',
+                    calib_mask TEXT DEFAULT '',
+                    frame_count INTEGER NOT NULL,
+                    exposure_sec REAL NOT NULL,
+                    total_integration_sec REAL NOT NULL,
+                    rotation_angle REAL,
+                    gain INTEGER,
+                    binning INTEGER DEFAULT 1,
+                    sensor_temp REAL,
+                    source_type TEXT DEFAULT 'FITS',
+                    folder_path TEXT DEFAULT '',
+                    drive_label TEXT DEFAULT '',
+                    notes TEXT DEFAULT '',
+                    FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE RESTRICT,
+                    FOREIGN KEY (rig_id) REFERENCES rigs(id) ON DELETE RESTRICT
+                );
+                """
+            )
+            self.conn.execute(
+                """
+                INSERT INTO sessions_new (
+                    id, target_id, rig_id, session_date, filter_name, calib_mask,
+                    frame_count, exposure_sec, total_integration_sec, rotation_angle,
+                    gain, binning, sensor_temp, source_type, folder_path, drive_label, notes
+                )
+                SELECT
+                    id, target_id, rig_id, session_date, filter_name, calib_mask,
+                    frame_count, exposure_sec, total_integration_sec, rotation_angle,
+                    gain, COALESCE(binning, 1), sensor_temp, source_type, folder_path,
+                    COALESCE(drive_label, ''), COALESCE(notes, '')
+                FROM sessions
+                WHERE target_id IN (SELECT id FROM targets);
+                """
+            )
+            self.conn.execute("DROP TABLE sessions;")
+            self.conn.execute("ALTER TABLE sessions_new RENAME TO sessions;")
+
+            # Rebuild scanned_files
+            self.conn.execute("DROP TABLE IF EXISTS scanned_files_new;")
+            self.conn.execute(
+                """
+                CREATE TABLE scanned_files_new (
+                    file_path TEXT PRIMARY KEY,
+                    file_size INTEGER,
+                    mtime REAL,
+                    session_id INTEGER,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE RESTRICT
+                );
+                """
+            )
+            self.conn.execute(
+                """
+                INSERT INTO scanned_files_new (file_path, file_size, mtime, session_id)
+                SELECT file_path, file_size, mtime, session_id
+                FROM scanned_files
+                WHERE session_id IN (SELECT id FROM sessions);
+                """
+            )
+            self.conn.execute("DROP TABLE scanned_files;")
+            self.conn.execute("ALTER TABLE scanned_files_new RENAME TO scanned_files;")
+
+            self.conn.execute("PRAGMA user_version = 2;")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        finally:
+            self.conn.execute("PRAGMA foreign_keys = ON;")
 
     def _ensure_default_placeholders(self):
         cur = self.conn.cursor()

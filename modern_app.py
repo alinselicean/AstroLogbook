@@ -48,7 +48,7 @@ from planner_engine import (
 
 from PIL import Image
 
-img = Image.open("icon.png")
+img = Image.open("app_icon.ico")
 img.save("app_icon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 if getattr(sys, "frozen", False):

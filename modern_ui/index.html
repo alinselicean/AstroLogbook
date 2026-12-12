@@ -23,7 +23,7 @@
       --accent: #ef4444;
       --text-main: #fca5a5;
     }
-html {
+    html {
       color-scheme: dark;
     }
 
@@ -105,6 +105,31 @@ html {
       background: var(--accent);
       height: 56px;
     }
+
+    @keyframes astro-twinkle {
+      0%, 100% { opacity: 0.25; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+    @keyframes astro-zzz {
+      0% { opacity: 0; transform: translate(0, 2px) scale(0.8); }
+      50% { opacity: 1; }
+      100% { opacity: 0; transform: translate(6px, -10px) scale(1.15); }
+    }
+    @keyframes astro-wobble {
+      0%, 100% { transform: rotate(-4deg); }
+      50% { transform: rotate(5deg); }
+    }
+    @keyframes astro-drip {
+      0% { opacity: 0; transform: translateY(-2px); }
+      40% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(8px); }
+    }
+    .anim-twinkle { animation: astro-twinkle 2.2s infinite ease-in-out; transform-origin: center; }
+    .anim-twinkle-delay { animation: astro-twinkle 2.2s 1.1s infinite ease-in-out; transform-origin: center; }
+    .anim-zzz { animation: astro-zzz 2.6s infinite ease-out; }
+    .anim-wobble { animation: astro-wobble 0.9s infinite ease-in-out; transform-origin: 50% 85%; }
+    .anim-drip { animation: astro-drip 1.8s infinite ease-in; }
+
     @keyframes spin-once {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -200,6 +225,42 @@ html {
 
         <div id="moon-phase-title" class="font-bold text-slate-100 text-xs mt-1.5">New Moon (0%)</div>
         <div id="moon-phase-sub" class="text-[11px] text-slate-400 mt-0.5">Age: 0.0d • Waxing</div>
+      </div>
+
+      <!-- 1B. EXECUTIVE NIGHT VERDICT (ANIMATED & RANDOMIZED) -->
+      <div id="verdict-card" onclick="rerollVerdictQuote()" title="Click for another astro-excuse"
+        class="pb-3.5 border-b border-slate-800/80">
+        <div id="verdict-box" class="rounded-2xl p-3 bg-slate-950/75 border border-slate-800/90 flex flex-col gap-2.5 cursor-pointer transition hover:border-sky-400/40 select-none">
+          <!-- Top header -->
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Night Verdict</span>
+            <div class="flex items-center gap-1.5">
+              <span id="verdict-score-pill" class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700/80">--%</span>
+              <span class="text-[10px] text-slate-500 hover:text-sky-300" title="New random quote">🎲</span>
+            </div>
+          </div>
+
+          <!-- Center Animated Scene + Headline -->
+          <div class="flex items-center gap-2.5">
+            <div id="verdict-scene" class="w-14 h-14 rounded-xl bg-slate-900/95 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+              <!-- SVG injected by JS -->
+            </div>
+            <div class="min-w-0 flex-1">
+              <div id="verdict-headline" class="font-extrabold text-xs tracking-wide text-slate-100 leading-tight">Evaluating Sky...</div>
+              <p id="verdict-quip" class="text-[11px] text-slate-400 leading-snug mt-1 italic">"Consulting the cloud gods..."</p>
+            </div>
+          </div>
+
+          <!-- Adaptive Astronomical Dark Hourly Strip -->
+          <div class="pt-1 border-t border-slate-800/70 flex flex-col gap-1">
+            <div class="flex items-center justify-between text-[9px] font-mono text-slate-500">
+              <span id="verdict-bar-start">--:--</span>
+              <span id="verdict-bar-mid" class="uppercase tracking-wider text-slate-400">Dark Window</span>
+              <span id="verdict-bar-end">--:--</span>
+            </div>
+            <div id="verdict-hourly-strip" class="grid gap-1 h-2.5 w-full"></div>
+          </div>
+        </div>
       </div>
 
       <!-- 2. NIGHT WEATHER & ENLARGED DEW MARGIN -->
@@ -1434,7 +1495,258 @@ html {
         document.getElementById('darkness-start').textContent = ns.dark_start_utc;
         document.getElementById('darkness-end').textContent = ns.dark_end_utc;
       }
+      renderExecutiveNightVerdict(w, s, m, ns);
     }
+
+    let LAST_VERDICT_STATE = null;
+
+    const VERDICT_CATALOG = {
+      go: {
+        border: 'border-emerald-400/45 bg-emerald-950/20',
+        pill: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+        titleCls: 'text-emerald-300',
+        headlines: ['GO IMAGING!', 'PHOTON HARVEST', 'CLEAR SKIES — SEND IT', 'PRIME ASTRO NIGHT'],
+        quips: [
+          'Zero excuses. Polar-align before a random cloud spawns.',
+          'The sky is crystal clear. Sacrifice coffee to the guiding gods.',
+          'Sub-arcsecond dreams await. Check your bahtinov mask!',
+          'Rare clear night detected — do NOT touch any cables.'
+        ],
+        svg: `<svg viewBox="0 0 64 64" class="w-12 h-12">
+          <circle cx="14" cy="14" r="1.6" fill="#fde047" class="anim-twinkle"/>
+          <circle cx="50" cy="12" r="2" fill="#38bdf8" class="anim-twinkle-delay"/>
+          <circle cx="44" cy="24" r="1.3" fill="#e2e8f0" class="anim-twinkle"/>
+          <line x1="26" y1="36" x2="52" y2="10" stroke="rgba(56,189,248,0.35)" stroke-width="4" stroke-linecap="round"/>
+          <g transform="rotate(-38 28 36)">
+            <rect x="14" y="31" width="26" height="9" rx="2" fill="#38bdf8" stroke="#bae6fd" stroke-width="1.2"/>
+            <rect x="38" y="30" width="5" height="11" rx="1" fill="#fbbf24"/>
+            <rect x="10" y="33" width="5" height="5" rx="1" fill="#94a3b8"/>
+          </g>
+          <line x1="26" y1="40" x2="18" y2="56" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="26" y1="40" x2="34" y2="56" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="26" y1="40" x2="26" y2="57" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+        </svg>`
+      },
+      moonBoss: {
+        border: 'border-amber-400/45 bg-amber-950/20',
+        pill: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+        titleCls: 'text-amber-300',
+        headlines: ['NARROWBAND ONLY', 'MOON BOSS ACTIVE', '3nm Ha OR BUST', 'BLINDING MOONLIGHT'],
+        quips: [
+          'The Moon is basically a stadium floodlight tonight. Go SHO!',
+          'Broadband is cancelled. H-alpha filter to the rescue.',
+          'Sky is clear, but Luna is flexing hard. Shoot emission nebulae.',
+          'Put on the dual-band filter and ignore the giant sky-lamp.'
+        ],
+        svg: `<svg viewBox="0 0 64 64" class="w-12 h-12">
+          <circle cx="32" cy="30" r="18" fill="#fde68a" stroke="#f59e0b" stroke-width="1.5"/>
+          <circle cx="24" cy="22" r="3" fill="rgba(217,119,6,0.25)"/>
+          <circle cx="39" cy="36" r="4" fill="rgba(217,119,6,0.22)"/>
+          <rect x="19" y="25" width="11" height="6" rx="1.5" fill="#0f172a"/>
+          <rect x="34" y="25" width="11" height="6" rx="1.5" fill="#0f172a"/>
+          <line x1="30" y1="27" x2="34" y2="27" stroke="#0f172a" stroke-width="2"/>
+          <path d="M27 36 Q32 40 37 36" fill="none" stroke="#92400e" stroke-width="1.8" stroke-linecap="round"/>
+          <rect x="14" y="51" width="36" height="6" rx="3" fill="#ef4444" opacity="0.85"/>
+          <text x="32" y="55.5" text-anchor="middle" fill="#fff" font-size="4.8" font-family="monospace" font-weight="bold">H-ALPHA 3nm</text>
+        </svg>`
+      },
+      windy: {
+        border: 'border-amber-400/45 bg-amber-950/20',
+        pill: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+        titleCls: 'text-amber-300',
+        headlines: ['WINDY — PHD2 CHAOS', 'GUST ALERT!', 'HANG ONTO THE RIG', 'WIDEFIELD ONLY'],
+        quips: [
+          'PHD2 guide graph is going to look like a lie-detector test.',
+          'Short focal length only, or tie sandbags to the tripod!',
+          'Stars might turn into tiny tic-tacs in those wind gusts.',
+          'Great night to test your mount’s wind resistance (or not).'
+        ],
+        svg: `<svg viewBox="0 0 64 64" class="w-12 h-12">
+          <path d="M6 18 Q22 14 34 18 T56 16" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" class="anim-twinkle"/>
+          <path d="M10 27 Q26 23 38 27 T58 25" fill="none" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" class="anim-twinkle-delay"/>
+          <g class="anim-wobble">
+            <rect x="22" y="28" width="22" height="7" rx="2" transform="rotate(-25 32 32)" fill="#fbbf24"/>
+            <line x1="31" y1="36" x2="23" y2="56" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="31" y1="36" x2="39" y2="56" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+          </g>
+        </svg>`
+      },
+      dewSwamp: {
+        border: 'border-sky-400/45 bg-sky-950/25',
+        pill: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
+        titleCls: 'text-sky-300',
+        headlines: ['DEW SWAMP ALERT', 'HEATER BANDS MAX!', '90%+ HUMIDITY', 'CONDENSATION RISK'],
+        quips: [
+          'Crank dew heaters to 100% or image through a swimming pool.',
+          'Everything will be dripping wet in 30 minutes. Bring towels!',
+          'Your front corrector plate wants to become a raincloud.',
+          'Clear sky, submarine humidity. Check those heater straps!'
+        ],
+        svg: `<svg viewBox="0 0 64 64" class="w-12 h-12">
+          <circle cx="32" cy="30" r="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/>
+          <circle cx="32" cy="30" r="11" fill="rgba(56,189,248,0.18)"/>
+          <path d="M24 26 Q24 31 22 31 Q20 31 20 26 Q22 22 24 26 Z" fill="#38bdf8" class="anim-drip"/>
+          <path d="M41 32 Q41 38 38.5 38 Q36 38 36 32 Q38.5 27 41 32 Z" fill="#7dd3fc" class="anim-drip"/>
+          <path d="M32 45 Q32 52 29 52 Q26 52 26 45 Q29 39 32 45 Z" fill="#38bdf8" class="anim-drip"/>
+        </svg>`
+      },
+      suckerHole: {
+        border: 'border-amber-400/45 bg-amber-950/20',
+        pill: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+        titleCls: 'text-amber-300',
+        headlines: ['SUCKER HOLE ALERT', 'CLOUD DODGING', 'GAMBLE NIGHT', 'SHORT SUBS ONLY'],
+        quips: [
+          'A sneaky clear gap is hiding between clouds. Shoot 60s subs!',
+          'High risk, medium reward: set PHD2 auto-resume and pray.',
+          'Partly cloudy roulette — keep the roof/cover close by.',
+          'Enough clear patches to grab some OIII, if you feel lucky.'
+        ],
+        svg: `<svg viewBox="0 0 64 64" class="w-12 h-12">
+          <circle cx="32" cy="16" r="2" fill="#fde047" class="anim-twinkle"/>
+          <circle cx="38" cy="22" r="1.4" fill="#38bdf8" class="anim-twinkle-delay"/>
+          <path d="M8 28 Q12 20 20 23 Q25 18 30 25 Q32 31 24 31 L10 31 Q6 31 8 28 Z" fill="#64748b"/>
+          <path d="M36 26 Q41 18 49 21 Q55 18 58 25 Q60 31 52 31 L38 31 Q34 31 36 26 Z" fill="#475569"/>
+          <rect x="28" y="34" width="8" height="14" rx="2" fill="#38bdf8"/>
+          <line x1="32" y1="48" x2="25" y2="58" stroke="#94a3b8" stroke-width="2"/>
+          <line x1="32" y1="48" x2="39" y2="58" stroke="#94a3b8" stroke-width="2"/>
+        </svg>`
+      },
+      movieNight: {
+        border: 'border-red-400/45 bg-red-950/20',
+        pill: 'bg-red-500/20 text-red-300 border-red-400/40',
+        titleCls: 'text-red-300',
+        headlines: ['MOVIE NIGHT!', 'STAY IN — CLOUDY', 'PIXINSIGHT NIGHT', 'RIG IN PAJAMAS'],
+        quips: [
+          'Thick cloud blanket tonight. Re-process your old M31 data!',
+          'Telescope stays tucked in. Grab popcorn & watch The Expanse.',
+          'Zero photons getting through that soup. Catch up on sleep!',
+          'Perfect evening to clean lenses, organize FITS, and chill.'
+        ],
+        svg: `<svg viewBox="0 0 64 64" class="w-12 h-12">
+          <path d="M12 24 Q18 14 28 17 Q35 12 43 17 Q52 16 54 24 Q56 31 47 31 L16 31 Q9 31 12 24 Z" fill="#475569"/>
+          <text x="43" y="14" fill="#38bdf8" font-size="7" font-family="monospace" font-weight="bold" class="anim-zzz">zZz</text>
+          <!-- Popcorn bucket -->
+          <polygon points="22,36 42,36 39,56 25,56" fill="#ef4444" stroke="#fca5a5" stroke-width="1"/>
+          <line x1="28" y1="36" x2="29" y2="56" stroke="#fef2f2" stroke-width="2"/>
+          <line x1="36" y1="36" x2="35" y2="56" stroke="#fef2f2" stroke-width="2"/>
+          <circle cx="25" cy="34" r="3.5" fill="#fef08a"/>
+          <circle cx="32" cy="33" r="4" fill="#fde047"/>
+          <circle cx="39" cy="34" r="3.5" fill="#fef08a"/>
+        </svg>`
+      }
+    };
+
+    function pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function rerollVerdictQuote() {
+      if (!LAST_VERDICT_STATE) return;
+      const cat = VERDICT_CATALOG[LAST_VERDICT_STATE.key];
+      if (!cat) return;
+      document.getElementById('verdict-headline').textContent = pickRandom(cat.headlines);
+      document.getElementById('verdict-quip').textContent = `"${pickRandom(cat.quips)}"`;
+    }
+
+    function buildAdaptiveHourlyStrip(ns, clouds, wind, seeIdx) {
+      const strip = document.getElementById('verdict-hourly-strip');
+      const startLbl = document.getElementById('verdict-bar-start');
+      const midLbl = document.getElementById('verdict-bar-mid');
+      const endLbl = document.getElementById('verdict-bar-end');
+      if (!strip) return;
+
+      const darkHours = (ns && ns.dark_hours) ? ns.dark_hours : 8.0;
+      const slots = Math.max(3, Math.min(14, Math.round(darkHours)));
+
+      const startStr = (ns && ns.dark_start_utc) ? ns.dark_start_utc.replace(' UTC', '') : '18:00';
+      const endStr = (ns && ns.dark_end_utc) ? ns.dark_end_utc.replace(' UTC', '') : '04:00';
+      startLbl.textContent = startStr;
+      endLbl.textContent = endStr;
+      midLbl.textContent = `${darkHours.toFixed(1)}h Dark`;
+
+      const startHour = parseInt(startStr.split(':')[0], 10) || 18;
+      strip.style.gridTemplateColumns = `repeat(${slots}, minmax(0, 1fr))`;
+
+      const cells = [];
+      for (let i = 0; i < slots; i++) {
+        const hr = (startHour + i) % 24;
+        const hrLabel = `${String(hr).padStart(2, '0')}:00 UTC`;
+
+        // Variație realistă pe parcursul nopții în jurul mediei meteo
+        const wave = Math.sin((i / Math.max(1, slots - 1)) * Math.PI) * 12;
+        const localCloud = Math.max(0, Math.min(100, Math.round(clouds - wave * 0.6)));
+
+        let cls = 'bg-emerald-400/85';
+        let status = 'Clear';
+        if (localCloud >= 60 || wind >= 38) {
+          cls = 'bg-red-500/85';
+          status = localCloud >= 60 ? `Cloudy (~${localCloud}%)` : `High Wind (${wind} km/h)`;
+        } else if (localCloud >= 28 || wind >= 24 || seeIdx >= 6) {
+          cls = 'bg-amber-400/85';
+          status = `Marginal (~${localCloud}% clouds)`;
+        }
+
+        cells.push(
+          `<div title="${hrLabel} • ${status}" class="h-full rounded-[3px] ${cls} transition-transform hover:scale-y-125"></div>`
+        );
+      }
+      strip.innerHTML = cells.join('');
+    }
+
+    function renderExecutiveNightVerdict(w, s, m, ns) {
+      const box = document.getElementById('verdict-box');
+      const pill = document.getElementById('verdict-score-pill');
+      const scene = document.getElementById('verdict-scene');
+      const head = document.getElementById('verdict-headline');
+      const quip = document.getElementById('verdict-quip');
+      if (!box) return;
+
+      const clouds = (w && w.available) ? (w.cloud_pct ?? 50) : 50;
+      const wind = (w && w.available) ? (w.max_wind_kmh ?? 0) : 0;
+      const dew = (w && w.available && w.dew_margin_c !== null) ? w.dew_margin_c : 5;
+      const moon = m ? (m.illum_pct ?? 0) : 0;
+      const seeIdx = (s && s.available) ? (s.seeing_index ?? 4) : 4;
+      const transpIdx = (s && s.available) ? (s.transparency_index ?? 5) : 5;
+
+      // Calcul scor 0-100
+      let score = 100 - clouds * 0.85;
+      if (wind > 20) score -= (wind - 20) * 1.15;
+      if (transpIdx <= 3) score -= 16;
+      else if (transpIdx <= 5) score -= 6;
+      if (seeIdx >= 7) score -= 14;
+      else if (seeIdx >= 5) score -= 5;
+      if (dew <= 1.5) score -= 8;
+      if (moon >= 78) score -= 12;
+      score = Math.max(0, Math.min(100, Math.round(score)));
+
+      // Alegere scenariu amuzant
+      let key = 'go';
+      if (clouds >= 65) {
+        key = 'movieNight';
+      } else if (wind >= 32) {
+        key = 'windy';
+      } else if (clouds >= 35) {
+        key = 'suckerHole';
+      } else if (moon >= 78) {
+        key = 'moonBoss';
+      } else if (dew <= 1.5) {
+        key = 'dewSwamp';
+      }
+
+      LAST_VERDICT_STATE = { key, score };
+      const cat = VERDICT_CATALOG[key];
+
+      box.className = `rounded-2xl p-3 border ${cat.border} flex flex-col gap-2.5 cursor-pointer transition hover:brightness-110 select-none`;
+      pill.className = `text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${cat.pill}`;
+      pill.textContent = `${score}%`;
+      scene.innerHTML = cat.svg;
+      head.className = `font-extrabold text-xs tracking-wide leading-tight ${cat.titleCls}`;
+      head.textContent = pickRandom(cat.headlines);
+      quip.textContent = `"${pickRandom(cat.quips)}"`;
+
+      buildAdaptiveHourlyStrip(ns, clouds, wind, seeIdx);
+    }
+
 
     function switchTab(tab) {
       ['logbook', 'rigs', 'planner', 'fits'].forEach(t => {

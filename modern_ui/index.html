@@ -23,13 +23,34 @@
       --accent: #ef4444;
       --text-main: #fca5a5;
     }
+html {
+      color-scheme: dark;
+    }
+
     body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
 
+    /* Fix global pentru toate input-urile, select-urile și modalele pe Windows WebView2 */
+    input, select, textarea {
+      color: #e2e8f0;
+      background-color: #020617;
+    }
+
+    select option {
+      background-color: #0f172a;
+      color: #e2e8f0;
+    }
+
+    input::placeholder, textarea::placeholder {
+      color: #64748b;
+    }
+    
     code, pre, .font-mono {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
       font-variant-ligatures: none;

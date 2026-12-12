@@ -472,15 +472,9 @@ def get_night_summary(night_date_str: str, lat_deg: float, lon_deg: float) -> di
     }
 
 
-def fetch_astro_seeing_forecast(night_date_str: str, lat: float, lon: float) -> dict:
-    """
-    Fetches astronomical seeing & transparency forecast from the open-source 7Timer! ASTRO API
-    (NOAA GFS-based, no API key required) for the target observing night.
-    """
+def _fetch_7timer_series(lat: float, lon: float) -> tuple[datetime | None, list[dict]]:
+    """Fetches raw 7Timer! ASTRO dataseries once so all 3 covered nights reuse it."""
     try:
-        dt_target_start = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=18, tzinfo=timezone.utc)
-        dt_target_end = dt_target_start + timedelta(hours=12)
-
         params = urllib.parse.urlencode({
             "lon": round(lon, 4),
             "lat": round(lat, 4),
@@ -497,65 +491,171 @@ def fetch_astro_seeing_forecast(night_date_str: str, lat: float, lon: float) -> 
         init_str = str(payload.get("init") or "").strip()
         series = payload.get("dataseries") or []
         if len(init_str) < 10 or not series:
-            return {"available": False, "summary": "Unavailable"}
-
+            return None, []
         init_dt = datetime.strptime(init_str[:10], "%Y%m%d%H").replace(tzinfo=timezone.utc)
-
-        seeing_vals: list[int] = []
-        transp_vals: list[int] = []
-        for pt in series:
-            tp = int(pt.get("timepoint", 0))
-            pt_dt = init_dt + timedelta(hours=tp)
-            if dt_target_start <= pt_dt <= dt_target_end:
-                s_val = pt.get("seeing")
-                t_val = pt.get("transparency")
-                if isinstance(s_val, (int, float)) and 1 <= int(s_val) <= 8:
-                    seeing_vals.append(int(s_val))
-                if isinstance(t_val, (int, float)) and 1 <= int(t_val) <= 8:
-                    transp_vals.append(int(t_val))
-
-        if not seeing_vals:
-            return {"available": False, "summary": "Out of 3-day range"}
-
-        avg_seeing_idx = round(sum(seeing_vals) / len(seeing_vals))
-        avg_seeing_idx = max(1, min(8, avg_seeing_idx))
-        seeing_arcsec = SEVENTIMER_SEEING_ARCSEC.get(avg_seeing_idx, '1.0–1.5"')
-
-        if avg_seeing_idx <= 3:
-            seeing_quality = "Sharp"
-        elif avg_seeing_idx <= 5:
-            seeing_quality = "Average"
-        else:
-            seeing_quality = "Soft"
-
-        avg_transp_idx = round(sum(transp_vals) / len(transp_vals)) if transp_vals else 5
-        avg_transp_idx = max(1, min(8, avg_transp_idx))
-
-        if avg_transp_idx >= 7:
-            transp_label = "Excellent"
-        elif avg_transp_idx >= 5:
-            transp_label = "Good"
-        elif avg_transp_idx >= 3:
-            transp_label = "Moderate"
-        else:
-            transp_label = "Poor"
-
-        return {
-            "available": True,
-            "seeing_index": avg_seeing_idx,
-            "seeing_arcsec": seeing_arcsec,
-            "seeing_quality": seeing_quality,
-            "transparency_index": avg_transp_idx,
-            "transparency_label": transp_label,
-        }
+        return init_dt, series
     except Exception:
+        return None, []
+
+
+def _extract_seeing_for_night(night_date_str: str, init_dt: datetime | None, series: list[dict]) -> dict:
+    if not init_dt or not series:
         return {"available": False, "summary": "Offline / Unavailable"}
 
+    dt_target_start = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=18, tzinfo=timezone.utc)
+    dt_target_end = dt_target_start + timedelta(hours=12)
 
-def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) -> dict:
+    seeing_vals: list[int] = []
+    transp_vals: list[int] = []
+    for pt in series:
+        tp = int(pt.get("timepoint", 0))
+        pt_dt = init_dt + timedelta(hours=tp)
+        if dt_target_start <= pt_dt <= dt_target_end:
+            s_val = pt.get("seeing")
+            t_val = pt.get("transparency")
+            if isinstance(s_val, (int, float)) and 1 <= int(s_val) <= 8:
+                seeing_vals.append(int(s_val))
+            if isinstance(t_val, (int, float)) and 1 <= int(t_val) <= 8:
+                transp_vals.append(int(t_val))
+
+    if not seeing_vals:
+        return {"available": False, "summary": "Out of 3-day range"}
+
+    avg_seeing_idx = max(1, min(8, round(sum(seeing_vals) / len(seeing_vals))))
+    seeing_arcsec = SEVENTIMER_SEEING_ARCSEC.get(avg_seeing_idx, '1.0–1.5"')
+    seeing_quality = "Sharp" if avg_seeing_idx <= 3 else ("Average" if avg_seeing_idx <= 5 else "Soft")
+
+    avg_transp_idx = max(1, min(8, round(sum(transp_vals) / len(transp_vals)))) if transp_vals else 5
+    if avg_transp_idx >= 7:
+        transp_label = "Excellent"
+    elif avg_transp_idx >= 5:
+        transp_label = "Good"
+    elif avg_transp_idx >= 3:
+        transp_label = "Moderate"
+    else:
+        transp_label = "Poor"
+
+    return {
+        "available": True,
+        "seeing_index": avg_seeing_idx,
+        "seeing_arcsec": seeing_arcsec,
+        "seeing_quality": seeing_quality,
+        "transparency_index": avg_transp_idx,
+        "transparency_label": transp_label,
+    }
+
+
+def fetch_astro_seeing_forecast(night_date_str: str, lat: float, lon: float) -> dict:
+    init_dt, series = _fetch_7timer_series(lat, lon)
+    return _extract_seeing_for_night(night_date_str, init_dt, series)
+
+
+def _summarize_single_night_weather(
+    night_dt: datetime,
+    times: list,
+    clouds: list,
+    temps: list,
+    winds: list,
+    hums: list,
+    dews: list,
+    seeing_info: dict,
+    lat: float,
+    lon: float,
+) -> dict:
+    d_str = night_dt.strftime("%Y-%m-%d")
+    next_d_str = (night_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+
+    night_clouds, night_temps, night_winds, night_hums, dew_spreads = [], [], [], [], []
+    for idx, t_str in enumerate(times):
+        if (t_str.startswith(d_str) and int(t_str[11:13]) >= 18) or (
+            t_str.startswith(next_d_str) and int(t_str[11:13]) <= 5
+        ):
+            c_val = clouds[idx] if idx < len(clouds) else None
+            tmp_val = temps[idx] if idx < len(temps) else None
+            w_val = winds[idx] if idx < len(winds) else None
+            h_val = hums[idx] if idx < len(hums) else None
+            d_val = dews[idx] if idx < len(dews) else None
+
+            if c_val is not None:
+                night_clouds.append(float(c_val))
+            if tmp_val is not None:
+                night_temps.append(float(tmp_val))
+            if w_val is not None:
+                night_winds.append(float(w_val))
+            if h_val is not None:
+                night_hums.append(float(h_val))
+            if tmp_val is not None and d_val is not None:
+                dew_spreads.append(float(tmp_val) - float(d_val))
+
+    ns = get_night_summary(d_str, lat, lon)
+    moon_obj = {
+        "illum_pct": ns["moon_illum_pct"],
+        "is_waxing": ns["moon_is_waxing"],
+        "age_days": ns["moon_age_days"],
+        "phase_name": ns["moon_phase_name"],
+    }
+    dark_obj = {
+        "dark_start_utc": ns["dark_start_utc"],
+        "dark_end_utc": ns["dark_end_utc"],
+        "dark_hours": ns["dark_hours"],
+    }
+
+    if not night_clouds:
+        return {
+            "date": d_str,
+            "day_short": night_dt.strftime("%a %d %b"),
+            "available": False,
+            "summary": "Out of forecast range",
+            "seeing": seeing_info,
+            "moon": moon_obj,
+            "night_summary": dark_obj,
+        }
+
+    avg_cloud = round(sum(night_clouds) / len(night_clouds))
+    min_temp = round(min(night_temps), 1) if night_temps else None
+    max_wind = round(max(night_winds)) if night_winds else None
+    max_hum = round(max(night_hums)) if night_hums else None
+    min_dew_margin = round(min(dew_spreads), 1) if dew_spreads else None
+
+    if min_dew_margin is None:
+        dew_risk = "Unknown"
+    elif min_dew_margin <= 2.0:
+        dew_risk = "High Risk"
+    elif min_dew_margin <= 3.5:
+        dew_risk = "Watch"
+    else:
+        dew_risk = "Safe"
+
+    if avg_cloud <= 15:
+        sky_label = "Clear Sky"
+    elif avg_cloud <= 35:
+        sky_label = "Mostly Clear"
+    elif avg_cloud <= 65:
+        sky_label = "Partly Cloudy"
+    else:
+        sky_label = "Overcast"
+
+    return {
+        "date": d_str,
+        "day_short": night_dt.strftime("%a %d %b"),
+        "available": True,
+        "sky_label": sky_label,
+        "cloud_pct": avg_cloud,
+        "min_temp_c": min_temp,
+        "max_wind_kmh": max_wind,
+        "max_humidity_pct": max_hum,
+        "dew_margin_c": min_dew_margin,
+        "dew_risk": dew_risk,
+        "seeing": seeing_info,
+        "moon": moon_obj,
+        "night_summary": dark_obj,
+    }
+
+
+def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float, days: int = 7) -> dict:
     try:
         dt_start = datetime.strptime(night_date_str, "%Y-%m-%d")
-        dt_end = dt_start + timedelta(days=1)
+        dt_end = dt_start + timedelta(days=days)
         params = urllib.parse.urlencode({
             "latitude": round(lat, 4),
             "longitude": round(lon, 4),
@@ -566,7 +666,7 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) ->
         })
         url = f"https://api.open-meteo.com/v1/forecast?{params}"
         req = urllib.request.Request(url, headers={"User-Agent": "AstroLogbook/1.0"})
-        with _urlopen_with_ssl_fallback(req, timeout=5) as resp:
+        with _urlopen_with_ssl_fallback(req, timeout=6) as resp:
             data = json.loads(resp.read().decode("utf-8"))
 
         hourly = data.get("hourly", {})
@@ -577,76 +677,26 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float) ->
         hums = hourly.get("relative_humidity_2m", [])
         dews = hourly.get("dew_point_2m", [])
 
-        night_clouds = []
-        night_temps = []
-        night_winds = []
-        night_hums = []
-        dew_spreads = []
+        st_init, st_series = _fetch_7timer_series(lat, lon)
 
-        for idx, t_str in enumerate(times):
-            if (t_str.startswith(dt_start.strftime("%Y-%m-%d")) and int(t_str[11:13]) >= 18) or (
-                t_str.startswith(dt_end.strftime("%Y-%m-%d")) and int(t_str[11:13]) <= 5
-            ):
-                c_val = clouds[idx] if idx < len(clouds) else None
-                tmp_val = temps[idx] if idx < len(temps) else None
-                w_val = winds[idx] if idx < len(winds) else None
-                h_val = hums[idx] if idx < len(hums) else None
-                d_val = dews[idx] if idx < len(dews) else None
+        outlook_7d: list[dict] = []
+        for offset in range(days):
+            cur_dt = dt_start + timedelta(days=offset)
+            cur_str = cur_dt.strftime("%Y-%m-%d")
+            seeing_obj = _extract_seeing_for_night(cur_str, st_init, st_series)
+            day_report = _summarize_single_night_weather(
+                cur_dt, times, clouds, temps, winds, hums, dews, seeing_obj, lat, lon
+            )
+            outlook_7d.append(day_report)
 
-                if c_val is not None:
-                    night_clouds.append(float(c_val))
-                if tmp_val is not None:
-                    night_temps.append(float(tmp_val))
-                if w_val is not None:
-                    night_winds.append(float(w_val))
-                if h_val is not None:
-                    night_hums.append(float(h_val))
-                if tmp_val is not None and d_val is not None:
-                    dew_spreads.append(float(tmp_val) - float(d_val))
+        if not outlook_7d or not outlook_7d[0].get("available"):
+            return {"available": False, "summary": "Out of forecast range", "outlook_7d": outlook_7d}
 
-        if not night_clouds:
-            return {"available": False, "summary": "Out of forecast range"}
-
-        avg_cloud = round(sum(night_clouds) / len(night_clouds))
-        min_temp = round(min(night_temps), 1) if night_temps else None
-        max_wind = round(max(night_winds)) if night_winds else None
-        max_hum = round(max(night_hums)) if night_hums else None
-        min_dew_margin = round(min(dew_spreads), 1) if dew_spreads else None
-
-        if min_dew_margin is None:
-            dew_risk = "Unknown"
-        elif min_dew_margin <= 2.0:
-            dew_risk = "High Risk"
-        elif min_dew_margin <= 3.5:
-            dew_risk = "Watch"
-        else:
-            dew_risk = "Safe"
-
-        if avg_cloud <= 15:
-            sky_label = "Clear Sky"
-        elif avg_cloud <= 35:
-            sky_label = "Mostly Clear"
-        elif avg_cloud <= 65:
-            sky_label = "Partly Cloudy"
-        else:
-            sky_label = "Overcast"
-
-        seeing_info = fetch_astro_seeing_forecast(night_date_str, lat, lon)
-
-        return {
-            "available": True,
-            "sky_label": sky_label,
-            "cloud_pct": avg_cloud,
-            "min_temp_c": min_temp,
-            "max_wind_kmh": max_wind,
-            "max_humidity_pct": max_hum,
-            "dew_margin_c": min_dew_margin,
-            "dew_risk": dew_risk,
-            "seeing": seeing_info,
-        }
+        primary = dict(outlook_7d[0])
+        primary["outlook_7d"] = outlook_7d
+        return primary
     except Exception:
-        return {"available": False, "summary": "Offline / Unavailable"}
-
+        return {"available": False, "summary": "Offline / Unavailable", "outlook_7d": []}
 
 def fetch_dss2_sky_cutout_bytes(ra_deg: float, dec_deg: float, fov_deg: float, width: int = 320, height: int = 220) -> bytes | None:
     try:

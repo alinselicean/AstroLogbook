@@ -36,7 +36,6 @@
       font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
 
-    /* Fix global pentru toate input-urile, select-urile și modalele pe Windows WebView2 */
     input, select, textarea {
       color: #e2e8f0;
       background-color: #020617;
@@ -56,7 +55,6 @@
       font-variant-ligatures: none;
     }
 
-    /* Aliniază perfect coloanele numerice (ore, cadre, altitudine, scor) */
     table td, table th {
       font-variant-numeric: tabular-nums;
     }
@@ -140,6 +138,54 @@
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+
+    /* Contextual Help (?) High-Contrast Badges */
+    .panel-help-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+    }
+    .panel-help-btn:hover {
+      background: #38bdf8;
+      color: #030712;
+      transform: scale(1.12);
+    }
+
+    html.red-mode .panel-help-btn {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border-color: #f87171;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.28);
+    }
+    html.red-mode .panel-help-btn:hover {
+      background: #ef4444;
+      color: #090101;
+    }
+
+    html.crt-green .panel-help-btn {
+      background: rgba(34, 197, 94, 0.22);
+      color: #86efac;
+      border-color: #4ade80;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.3);
+    }
+    html.crt-green .panel-help-btn:hover {
+      background: #4ade80;
+      color: #020804;
+    }
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden" onclick="hideContextMenu()">
@@ -154,7 +200,9 @@
         🔭
       </div>
       <div>
-        <h1 class="text-sm font-bold tracking-wide text-sky-300">Astro Session Logbook & Multi-Rig Planner</h1>
+        <div data-help="topbar" class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-wide text-sky-300">Astro Session Logbook & Multi-Rig Planner</h1>
+        </div>
         <p class="text-[11px] text-slate-400">1:1 Desktop Engine • OSC & Mono (SHO/LRGB) Framing Assistant</p>
       </div>
     </div>
@@ -203,9 +251,9 @@
     <!-- GLOBAL LEFT SIDEBAR -->
     <aside class="w-[255px] shrink-0 glass-card rounded-2xl p-3.5 flex flex-col justify-between overflow-y-auto gap-3.5">
       <!-- 1. LUNAR EPHEMERIS -->
-      <div class="flex flex-col items-center text-center pb-3.5 border-b border-slate-800/80">
+      <div ondblclick="openNightOutlookModal()" class="flex flex-col items-center text-center pb-3.5 border-b border-slate-800/80">
         <div class="w-full flex items-center justify-between mb-2 gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Lunar Ephemeris</span>
+          <span data-help="sidebar" class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-sky-400">Lunar Ephemeris</span>
           <div class="flex items-center gap-1.5">
             <span id="sidebar-date-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700/80">Tonight</span>
             <button id="btn-refresh-sidebar" onclick="refreshGlobalNightSidebar(true)"
@@ -264,9 +312,17 @@
       </div>
 
       <!-- 2. NIGHT WEATHER & ENLARGED DEW MARGIN -->
-      <div class="pb-3.5 border-b border-slate-800/80 flex flex-col gap-2">
-        <div class="flex items-center justify-between">
+      <div ondblclick="openNightOutlookModal()" title="Double-click for full 7-Night Astro & Weather Outlook"
+        class="pb-3.5 border-b border-slate-800/80 flex flex-col gap-2 cursor-pointer">
+        <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Night Weather</span>
+          <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+            <button type="button" id="btn-weather-prev" onclick="stepWeatherOutlook(-1)" title="Previous Night"
+              class="w-5 h-5 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-300 border border-slate-700/80 text-[10px] flex items-center justify-center cursor-pointer">◄</button>
+            <span id="weather-day-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 border border-slate-700/80">1/7</span>
+            <button type="button" id="btn-weather-next" onclick="stepWeatherOutlook(1)" title="Next Night"
+              class="w-5 h-5 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-300 border border-slate-700/80 text-[10px] flex items-center justify-center cursor-pointer">►</button>
+          </div>
           <span id="weather-coords-badge" class="text-[10px] font-mono text-slate-500">Site</span>
         </div>
 
@@ -304,10 +360,20 @@
             <span id="weather-hum-txt" class="text-[11px] text-slate-400">RH: --%</span>
           </div>
         </div>
+
+        <!-- 7-Night Quick Sky Outlook Strip (Click any day to inspect, double-click for 7-day modal) -->
+        <div onclick="event.stopPropagation()" class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-2 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-[9px] font-mono text-slate-400">
+            <span class="uppercase tracking-wider">7-Night Sky Outlook</span>
+            <span id="weather-7d-selected-lbl" class="text-sky-300 font-bold">Tonight</span>
+          </div>
+          <div id="weather-7d-strip" class="grid grid-cols-7 gap-1"></div>
+        </div>
       </div>
 
       <!-- 3. SEEING & SKY (STACKED VERTICAL CARDS) -->
-      <div class="pb-3.5 border-b border-slate-800/80 flex flex-col gap-2">
+      <div ondblclick="openNightOutlookModal()" title="Double-click for full 7-Night Astro & Weather Outlook"
+        class="pb-3.5 border-b border-slate-800/80 flex flex-col gap-2 cursor-pointer">
         <div class="flex items-center justify-between">
           <span class="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Seeing & Sky</span>
           <span class="text-[9px] font-mono text-slate-500">7Timer! Astro</span>
@@ -335,7 +401,8 @@
       </div>
 
       <!-- 4. ASTRONOMICAL DARKNESS -->
-      <div class="flex flex-col gap-2">
+      <div ondblclick="openNightOutlookModal()" title="Double-click for full 7-Night Astro & Weather Outlook"
+        class="flex flex-col gap-2 cursor-pointer">
         <div class="flex items-center justify-between">
           <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">Astronomical Dark</span>
           <span class="text-sm">🌌</span>
@@ -403,7 +470,7 @@
 
         <div id="split-logbook" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <div id="split-logbook-left" style="width: 42%" class="min-w-[280px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
-            <div class="p-3 border-b border-slate-800/80 flex items-center gap-2">
+            <div data-help="logbook_portfolio" class="p-3 border-b border-slate-800/80 flex items-center gap-2">
               <input id="log-search" oninput="renderPortfolio()" type="text" placeholder="Search target (M 31, Trunk, Veil...)"
                 class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/70 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
               <select id="log-status" onchange="renderPortfolio()"
@@ -449,7 +516,7 @@
                   </div>
                   <p id="detail-sub" class="text-xs text-slate-400 mt-0.5">Right-click any target or session row for quick actions</p>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div data-help="logbook_sessions" class="flex items-center gap-2 shrink-0">
                   <button id="btn-edit-target" onclick="openEditTargetModal()" title="Edit Target Details"
                     class="hidden p-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 transition">
                     <span id="icon-slot-edit-target"></span>
@@ -504,7 +571,7 @@
       <main id="view-rigs" class="hidden flex-1 flex-col gap-3.5 overflow-y-auto">
         <div class="glass-card rounded-2xl p-4">
           <div class="flex items-center justify-between mb-3">
-            <h2 class="text-sm font-bold text-sky-300">Configured Optical Rigs (Telescope + Camera + Filter)</h2>
+            <h2 data-help="rigs" class="text-sm font-bold text-sky-300">Configured Optical Rigs (Telescope + Camera + Filter)</h2>
             <div class="flex items-center gap-2 text-xs">
               <input id="new-rig-name" placeholder="Rig Name (e.g. RC8 ASI2600MM Ha)" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 w-48" />
               <select id="new-rig-optic" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1"></select>
@@ -532,19 +599,19 @@
 
         <div class="grid grid-cols-3 gap-3.5">
           <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-300">Optics / Telescopes</h3>
+            <h3 data-help="rigs_optics" class="text-xs font-bold uppercase tracking-wider text-amber-300">Optics</h3>
             <div class="grid grid-cols-2 gap-1.5 text-xs">
               <input id="opt-name" placeholder="Name (e.g. Evolux 62ED)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1" />
               <input id="opt-fl" type="number" placeholder="Focal (mm)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
               <input id="opt-ap" type="number" placeholder="Aperture (mm)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
               <input id="opt-red" type="number" step="0.01" value="1.0" placeholder="Reducer (1.0)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
-              <button onclick="addOptic()" class="bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded px-2 py-1 hover:bg-amber-500/30">+ Add Optic</button>
+              <button onclick="addOptic()" class="bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded px-2 py-1 hover:bg-amber-500/30">+ Add Optics</button>
             </div>
             <div id="optics-list" class="divide-y divide-slate-800/50 text-xs mt-1"></div>
           </div>
 
           <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Cameras (OSC / Mono)</h3>
+            <h3 data-help="rigs_cameras" class="text-xs font-bold uppercase tracking-wider text-emerald-300">Cameras</h3>
             <div class="grid grid-cols-2 gap-1.5 text-xs">
               <input id="cam-name" placeholder="Name (e.g. ASI2600MM Pro)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1" />
               <input id="cam-w" type="number" placeholder="Width (px)" class="bg-slate-950 border border-slate-700 rounded px-2 py-1" />
@@ -560,12 +627,12 @@
           </div>
 
           <div class="glass-card rounded-2xl p-4 flex flex-col gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-purple-300">Filters</h3>
+            <h3 data-help="rigs_filters" class="text-xs font-bold uppercase tracking-wider text-purple-300">Filters</h3>
             <div class="grid grid-cols-2 gap-1.5 text-xs">
               <input id="flt-name" placeholder="Name (e.g. Ha 3nm)" class="col-span-2 bg-slate-950 border border-slate-700 rounded px-2 py-1" />
               <select id="flt-band" class="bg-slate-950 border border-slate-700 rounded px-2 py-1">
-                <option value="Broadband">Broadband (UV/IR Cut / LRGB)</option>
-                <option value="Dual-Band">Dual-Band (Ha+OIII)</option>
+                <option value="Broadband">Broadband (UVIR Cut / LRGB)</option>
+                <option value="Dual-Band">Dual-Band (Ha+OIII / SII+OIII)</option>
                 <option value="Narrowband">Narrowband (Ha / OIII / SII)</option>
               </select>
               <button onclick="addFilter()" class="bg-purple-500/20 text-purple-300 border border-purple-400/30 rounded px-2 py-1 hover:bg-purple-500/30">+ Add Filter</button>
@@ -615,20 +682,24 @@
               </div>
             </div>
 
-            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/60">
-              <span id="catalog-status-label" class="text-[11px] text-slate-400 truncate"></span>
-              <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition shrink-0">
-                Load Targets & Suggestions
-              </button>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+              <span id="planner-catalog-status" class="text-[11px] text-slate-400">Active: Online Cloud Catalog — 2,806 total candidates</span>
+              <!-- Contextual help container for night parameters & catalog source -->
+              <div data-help="planner_controls" class="flex items-center gap-2">
+                <button onclick="loadPlannerSuggestions()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20">
+                  Load Targets
+                </button>
+              </div>
             </div>
           </div>
 
           <!-- RIGHT BOX: MULTI-SELECT RIGS LISTBOX (DYNAMIC WIDTH) -->
           <div class="w-[38%] min-w-[250px] max-w-[440px] glass-card rounded-2xl px-3.5 py-2.5 flex flex-col gap-1.5 text-xs">
             <div class="flex items-center justify-between border-b border-slate-800/70 pb-1">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">
-                Active Rigs <span id="active-rigs-count" class="text-slate-400 font-mono">(0/0)</span>
-              </span>
+            <!-- Contextual help container for active rigs selection -->
+            <span data-help="planner_active_rigs" class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-400">
+              Active Rigs <span id="active-rigs-count" class="text-slate-400 font-mono">(0/0)</span>
+            </span>
               <div class="flex items-center gap-1.5 text-[10px]">
                 <button type="button" onclick="selectAllPlannerRigs(true)" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 transition">All</button>
                 <button type="button" onclick="selectAllPlannerRigs(false)" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition">None</button>
@@ -642,7 +713,7 @@
         <div id="split-planner" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <!-- Left Pane: Suggestions & Visible Pool -->
           <div id="split-planner-left" style="width: 52%" class="min-w-[320px] max-w-[78%] glass-card rounded-2xl flex flex-col overflow-hidden">
-            <div class="p-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
+            <div data-help="planner_candidates" class="p-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
               <input id="plan-filter" oninput="renderCandidates()" type="text" placeholder="Filter visible targets..."
                 class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap">
@@ -682,7 +753,7 @@
           <!-- Right Pane: Tonight's Plan + Enlarged Framing Assistant -->
           <div class="flex-1 min-w-[340px] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div class="p-2.5 border-b border-slate-800/80 flex items-center justify-between">
-              <span class="text-xs font-bold uppercase tracking-wider text-sky-300">Tonight's Acquisition Plan</span>
+              <span data-help="planner_plan" class="text-xs font-bold uppercase tracking-wider text-sky-300">Tonight's Acquisition Plan</span>
               <div class="flex items-center gap-1.5">
                 <button onclick="clearPlan()" class="px-2 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300">Clear</button>
                 <button onclick="savePlanToLogbook()" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30">
@@ -725,7 +796,10 @@
 
               <div class="flex-1 flex flex-col justify-between h-[195px] text-xs min-w-0">
                 <div>
-                  <div id="fov-title" class="font-bold text-sm text-slate-100 truncate">Select a target to frame</div>
+                  <!-- Contextual help wrapper keeps the (?) button safe when #fov-title updates dynamically -->
+                  <div data-help="planner_framing" class="flex items-center justify-between gap-2">
+                    <div id="fov-title" class="font-bold text-sm text-slate-100 truncate">Select a target to preview framing</div>
+                  </div>
                   <div id="fov-coords" class="font-mono text-[11px] text-sky-300 mt-0.5"></div>
                   <div id="fov-details" class="text-slate-400 text-[11px] mt-1.5 leading-relaxed">
                     Hover or click any target to load real DSS2 sky survey imagery and sensor framing.
@@ -765,7 +839,7 @@
             </button>
           </div>
 
-          <div class="flex items-center gap-3 font-mono text-[11px] shrink-0">
+          <div data-help="fits_inspector" class="flex items-center gap-3 font-mono text-[11px] shrink-0">
             <span class="text-slate-400">Frames: <b id="fits-stat-total" class="text-slate-100">0</b></span>
             <span class="text-slate-400">OK: <b id="fits-stat-ok" class="text-emerald-300">0</b></span>
             <span class="text-slate-400">Rej: <b id="fits-stat-rej" class="text-red-400">0</b></span>
@@ -780,7 +854,7 @@
             <!-- Telemetry Graph (HFR & Sky ADU over session) -->
             <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/60 shrink-0">
               <div class="flex items-center justify-between text-[10px] mb-1">
-                <span class="font-bold uppercase tracking-wider text-sky-400">Session Quality Telemetry (↑/↓ Blink Navigation)</span>
+                <span data-help="fits_telemetry" class="font-bold uppercase tracking-wider text-sky-400">Session Quality Telemetry (↑/↓ Blink Navigation)</span>
                 <div class="flex items-center gap-3 font-mono">
                   <span class="text-amber-300">● HFR (px)</span>
                   <span class="text-sky-400">● Sky Background (ADU)</span>
@@ -811,13 +885,14 @@
             </div>
           </div>
 
-          <!-- Right 5 Cols -->
-          <div class="col-span-6 glass-card rounded-2xl flex flex-col overflow-hidden">
+          <!-- Right Pane: STF Preview + FITS Header Table -->
+          <div class="flex-1 min-w-[300px] glass-card rounded-2xl flex flex-col overflow-hidden">
             <!-- STF Auto-Stretched Image Preview -->
             <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-2 shrink-0">
               <div class="flex items-center justify-between text-xs">
                 <span id="fits-preview-title" class="font-bold text-slate-100 truncate pr-2">Select a subframe to inspect</span>
-                <div class="flex items-center gap-2 shrink-0">
+                <!-- Contextual help container for Auto-STF preview, 3x3 Tilt & frame culling -->
+                <div data-help="fits_stf" class="flex items-center gap-2 shrink-0">
                   <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[11px]" title="STF Auto-Stretch Intensity (click label to reset)">
                     <span onclick="onFitsStretchCommit(22)" class="text-slate-400 cursor-pointer hover:text-emerald-300">STF:</span>
                     <input id="fits-stretch-slider" type="range" min="6" max="50" value="22"
@@ -973,7 +1048,7 @@
     </div>
 
     <div id="modal-settings" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
-      <h3 class="text-sm font-bold text-sky-300">Application & Observatory Settings</h3>
+      <h3 data-help="settings" class="text-sm font-bold text-sky-300">Application & Observatory Settings</h3>
       <div class="grid grid-cols-2 gap-2">
         <label class="flex flex-col gap-1">
           <span class="text-slate-400">Default Latitude (°)</span>
@@ -1036,10 +1111,13 @@
           class="px-3 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/30 font-semibold">
           Reject Frame
         </button>
-        <button onclick="closeFitsFullscreenModal()"
-          class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold" title="Close (Esc)">
-          ✕ Close
-        </button>
+        <!-- Contextual help container for Fullscreen Lightbox & 1:1 native zoom -->
+        <div data-help="fits_lightbox" class="flex items-center gap-2">
+          <button onclick="closeFitsFullscreenModal()"
+            class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold" title="Close (Esc)">
+            ✕ Close
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1101,7 +1179,33 @@
           <div id="tilt-grid-3x3" class="col-span-7 grid grid-cols-3 gap-2"></div>
         </div>
 
-        <div id="tilt-advice-box" class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 leading-relaxed"></div>
+<div id="tilt-advice-box" class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-300 leading-relaxed"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 7-NIGHT ASTRO & WEATHER OUTLOOK MODAL (DBL-CLICK ANY SIDEBAR CARD)      -->
+  <!-- ======================================================================= -->
+  <div id="night-outlook-modal" onclick="closeNightOutlookModal()"
+    class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()"
+      class="glass-card rounded-2xl p-5 w-[1180px] max-w-full max-h-[90vh] flex flex-col gap-3.5 text-xs shadow-2xl border border-sky-400/35">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 shrink-0">
+        <div>
+          <h3 class="text-sm font-bold text-sky-300">7-Night Astronomical & Weather Outlook</h3>
+          <p id="outlook-modal-subtitle" class="text-[11px] text-slate-400 font-mono mt-0.5">
+            Nocturnal Sky Window (18:00–05:00 UTC) • Weather, Seeing, Moon & Dark Hours
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-slate-400 hidden sm:inline">Click a card to preview in sidebar or load into Target Planner</span>
+          <button onclick="closeNightOutlookModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕ Close</button>
+        </div>
+      </div>
+
+      <div id="outlook-7d-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 overflow-y-auto pr-1">
+        <!-- 7 Night Cards injected by JS -->
       </div>
     </div>
   </div>
@@ -1320,6 +1424,7 @@
       document.getElementById('icon-slot-del-target').innerHTML = ICON_TRASH;
 
       initResizablePanels();
+      initContextualHelp();
 
       if (!document.getElementById('plan-date').value) {
         document.getElementById('plan-date').value = getLocalTodayIso();
@@ -1411,37 +1516,43 @@
       } catch (_) {}
     }
 
-    function applyNightConditionsToSidebar(data) {
-      const m = data.moon;
+    let OUTLOOK_7D = [];
+    let OUTLOOK_IDX = 0;
+
+    function _renderSingleDayToSidebar(dayItem, fallbackMoon, fallbackNs) {
+      const m = dayItem.moon || fallbackMoon;
       if (m) {
         drawMoonGraphic(m.illum_pct, m.is_waxing);
         document.getElementById('moon-phase-title').textContent = `${m.phase_name} (${m.illum_pct.toFixed(0)}%)`;
         document.getElementById('moon-phase-sub').textContent = `Age: ${m.age_days}d • ${m.is_waxing ? 'Waxing' : 'Waning'}`;
       }
 
-      const w = data.weather;
+      if (dayItem.date) {
+        document.getElementById('sidebar-date-badge').textContent = dayItem.date;
+      }
+
       const dewBadge = document.getElementById('weather-dew-badge');
       const dewRiskEl = document.getElementById('weather-dew-risk');
       const humTxtEl = document.getElementById('weather-hum-txt');
 
-      if (w && w.available) {
-        document.getElementById('weather-icon').textContent = w.cloud_pct <= 20 ? '✨' : (w.cloud_pct <= 50 ? '⛅' : '☁️');
-        document.getElementById('weather-title').textContent = w.sky_label;
-        document.getElementById('weather-cloud-txt').textContent = `Cloud Cover: ${w.cloud_pct}%`;
-        document.getElementById('weather-cloud-bar').style.width = `${w.cloud_pct}%`;
-        document.getElementById('weather-temp').textContent = `${w.min_temp_c} °C`;
-        document.getElementById('weather-wind').textContent = `${w.max_wind_kmh} km/h`;
+      if (dayItem && dayItem.available) {
+        document.getElementById('weather-icon').textContent = dayItem.cloud_pct <= 20 ? '✨' : (dayItem.cloud_pct <= 50 ? '⛅' : '☁️');
+        document.getElementById('weather-title').textContent = dayItem.sky_label;
+        document.getElementById('weather-cloud-txt').textContent = `Cloud Cover: ${dayItem.cloud_pct}%`;
+        document.getElementById('weather-cloud-bar').style.width = `${dayItem.cloud_pct}%`;
+        document.getElementById('weather-temp').textContent = `${dayItem.min_temp_c} °C`;
+        document.getElementById('weather-wind').textContent = `${dayItem.max_wind_kmh} km/h`;
 
-        if (w.dew_margin_c !== null && w.dew_margin_c !== undefined) {
-          dewBadge.textContent = `+${w.dew_margin_c} °C`;
-          dewRiskEl.textContent = w.dew_risk;
-          humTxtEl.textContent = (w.max_humidity_pct !== null && w.max_humidity_pct !== undefined)
-            ? `Max RH: ${w.max_humidity_pct}%`
+        if (dayItem.dew_margin_c !== null && dayItem.dew_margin_c !== undefined) {
+          dewBadge.textContent = `+${dayItem.dew_margin_c} °C`;
+          dewRiskEl.textContent = dayItem.dew_risk;
+          humTxtEl.textContent = (dayItem.max_humidity_pct !== null && dayItem.max_humidity_pct !== undefined)
+            ? `Max RH: ${dayItem.max_humidity_pct}%`
             : 'RH: --%';
 
-          const colorCls = w.dew_risk === 'High Risk'
+          const colorCls = dayItem.dew_risk === 'High Risk'
             ? 'text-red-400'
-            : (w.dew_risk === 'Watch' ? 'text-amber-300' : 'text-emerald-300');
+            : (dayItem.dew_risk === 'Watch' ? 'text-amber-300' : 'text-emerald-300');
           dewBadge.className = `font-mono text-sm font-extrabold ${colorCls}`;
           dewRiskEl.className = `text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 ${colorCls}`;
         } else {
@@ -1449,9 +1560,9 @@
           dewRiskEl.textContent = '--';
           humTxtEl.textContent = 'RH: --%';
         }
-      } else if (w) {
+      } else if (dayItem) {
         document.getElementById('weather-icon').textContent = '🛰️';
-        document.getElementById('weather-title').textContent = w.summary || 'Offline';
+        document.getElementById('weather-title').textContent = dayItem.summary || 'Offline';
         document.getElementById('weather-cloud-txt').textContent = 'Cloud Cover: N/A';
         document.getElementById('weather-cloud-bar').style.width = '0%';
         document.getElementById('weather-temp').textContent = '-- °C';
@@ -1462,7 +1573,7 @@
       }
 
       // 7Timer! Astro Seeing & Transparency
-      const s = w && w.seeing ? w.seeing : null;
+      const s = dayItem && dayItem.seeing ? dayItem.seeing : null;
       const seeArcEl = document.getElementById('seeing-arcsec');
       const seeQualEl = document.getElementById('seeing-quality');
       const trScoreEl = document.getElementById('transp-score');
@@ -1489,13 +1600,192 @@
         trLabelEl.textContent = 'N/A';
       }
 
-      const ns = data.night_summary;
+      const ns = dayItem.night_summary || fallbackNs;
       if (ns) {
         document.getElementById('darkness-hours').textContent = `${ns.dark_hours.toFixed(1)} h`;
         document.getElementById('darkness-start').textContent = ns.dark_start_utc;
         document.getElementById('darkness-end').textContent = ns.dark_end_utc;
       }
-      renderExecutiveNightVerdict(w, s, m, ns);
+
+      renderExecutiveNightVerdict(dayItem, s, m, ns);
+      renderWeather7DayStrip();
+    }
+
+    function renderWeather7DayStrip() {
+      const strip = document.getElementById('weather-7d-strip');
+      const dayBadge = document.getElementById('weather-day-badge');
+      const selLbl = document.getElementById('weather-7d-selected-lbl');
+      const prevBtn = document.getElementById('btn-weather-prev');
+      const nextBtn = document.getElementById('btn-weather-next');
+      if (!strip) return;
+
+      const total = OUTLOOK_7D.length;
+      if (!total) {
+        strip.innerHTML = '';
+        if (dayBadge) dayBadge.textContent = '1/1';
+        return;
+      }
+
+      if (dayBadge) dayBadge.textContent = `${OUTLOOK_IDX + 1}/${total}`;
+      if (prevBtn) prevBtn.disabled = OUTLOOK_IDX <= 0;
+      if (nextBtn) nextBtn.disabled = OUTLOOK_IDX >= total - 1;
+
+      const cur = OUTLOOK_7D[OUTLOOK_IDX];
+      if (selLbl && cur) {
+        selLbl.textContent = OUTLOOK_IDX === 0 ? `Tonight (${cur.day_short})` : `${cur.day_short} (+${OUTLOOK_IDX}d)`;
+      }
+
+      strip.innerHTML = OUTLOOK_7D.map((d, idx) => {
+        const isSel = idx === OUTLOOK_IDX;
+        const c = d.available ? (d.cloud_pct ?? 50) : 50;
+        let dotCls = 'bg-slate-600';
+        let icon = '•';
+        if (d.available) {
+          if (c <= 20) { dotCls = 'bg-emerald-400'; icon = '✨'; }
+          else if (c <= 45) { dotCls = 'bg-amber-400'; icon = '⛅'; }
+          else { dotCls = 'bg-red-400'; icon = '☁️'; }
+        }
+        const shortDay = (d.day_short || '').split(' ')[0] || `D${idx + 1}`;
+        const ringCls = isSel
+          ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+          : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-600';
+
+        return `
+          <button type="button" onclick="selectWeatherOutlookDay(${idx})"
+            title="${d.day_short}: ${d.available ? `${d.sky_label} (${c}% clouds, min ${d.min_temp_c}°C)` : 'N/A'}"
+            class="rounded-lg border ${ringCls} py-1 px-0.5 flex flex-col items-center gap-0.5 transition cursor-pointer">
+            <span class="text-[8px] font-mono leading-none">${shortDay}</span>
+            <span class="text-[10px] leading-none">${icon}</span>
+            <span class="w-2.5 h-1 rounded-full ${dotCls}"></span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectWeatherOutlookDay(idx) {
+      if (!OUTLOOK_7D.length) return;
+      OUTLOOK_IDX = Math.max(0, Math.min(OUTLOOK_7D.length - 1, idx));
+      _renderSingleDayToSidebar(OUTLOOK_7D[OUTLOOK_IDX], null, null);
+    }
+
+    function stepWeatherOutlook(delta) {
+      selectWeatherOutlookDay(OUTLOOK_IDX + delta);
+    }
+
+    function openNightOutlookModal() {
+      const modal = document.getElementById('night-outlook-modal');
+      const grid = document.getElementById('outlook-7d-grid');
+      if (!modal || !grid) return;
+
+      const lat = parseFloat(document.getElementById('plan-lat').value || '46.57');
+      const lon = parseFloat(document.getElementById('plan-lon').value || '23.79');
+      document.getElementById('outlook-modal-subtitle').textContent =
+        `Observatory (${lat.toFixed(2)}°, ${lon.toFixed(2)}°) • Nocturnal Sky Window (18:00–05:00 UTC)`;
+
+      if (!OUTLOOK_7D.length) {
+        grid.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400">No forecast data loaded yet.</div>`;
+        modal.classList.remove('hidden');
+        return;
+      }
+
+      grid.innerHTML = OUTLOOK_7D.map((d, idx) => {
+        const clouds = d.available ? (d.cloud_pct ?? 50) : 50;
+        const wind = d.available ? (d.max_wind_kmh ?? 0) : 0;
+        const isGood = d.available && clouds <= 25 && wind < 30;
+        const isMarginal = d.available && !isGood && clouds <= 55;
+
+        const cardBorder = idx === OUTLOOK_IDX
+          ? 'border-sky-400 bg-sky-950/25'
+          : (isGood ? 'border-emerald-500/40 bg-emerald-950/15' : (isMarginal ? 'border-amber-500/35 bg-amber-950/10' : 'border-slate-800 bg-slate-950/75'));
+
+        const verdictPill = !d.available
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] font-bold">N/A</span>`
+          : (isGood
+              ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 text-[10px] font-bold">GO IMAGING</span>`
+              : (isMarginal
+                  ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35 text-[10px] font-bold">MARGINAL</span>`
+                  : `<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/35 text-[10px] font-bold">CLOUDY</span>`));
+
+        const skyIcon = !d.available ? '🛰️' : (clouds <= 20 ? '✨' : (clouds <= 50 ? '⛅' : '☁️'));
+        const s = d.seeing || {};
+        const m = d.moon || {};
+        const ns = d.night_summary || {};
+
+        const seeingHtml = s.available
+          ? `<div class="flex justify-between"><span>Seeing:</span><b class="text-sky-300">${s.seeing_arcsec}</b></div>
+             <div class="flex justify-between"><span>Transp:</span><b class="text-emerald-300">${s.transparency_index}/8 (${s.transparency_label})</b></div>`
+          : `<div class="text-slate-500 italic">${s.summary || 'Out of 72h range'}</div>`;
+
+        return `
+          <div onclick="selectWeatherOutlookDay(${idx}); closeNightOutlookModal();"
+            class="rounded-2xl border ${cardBorder} p-3 flex flex-col justify-between gap-2.5 cursor-pointer hover:border-sky-400/70 transition">
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-100">${idx === 0 ? 'Tonight' : `+${idx}d`}</span>
+                ${verdictPill}
+              </div>
+              <div class="text-[11px] font-mono text-slate-400">${d.day_short} • ${d.date}</div>
+
+              <!-- Weather Block -->
+              <div class="mt-1 p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
+                <div class="flex items-center gap-1.5 font-bold text-slate-100">
+                  <span class="text-base">${skyIcon}</span>
+                  <span class="truncate">${d.available ? d.sky_label : 'Unavailable'}</span>
+                </div>
+                <div class="flex justify-between text-slate-300"><span>Clouds:</span><b class="font-mono text-sky-300">${d.available ? clouds + '%' : '--'}</b></div>
+                <div class="flex justify-between text-slate-300"><span>Min Temp:</span><b class="font-mono text-amber-300">${d.available ? d.min_temp_c + '°C' : '--'}</b></div>
+                <div class="flex justify-between text-slate-300"><span>Max Wind:</span><b class="font-mono text-emerald-300">${d.available ? wind + ' km/h' : '--'}</b></div>
+                <div class="flex justify-between text-slate-300"><span>Dew ΔT:</span><b class="font-mono">${d.available && d.dew_margin_c !== null ? '+' + d.dew_margin_c + '°C' : '--'}</b></div>
+              </div>
+
+              <!-- Seeing Block -->
+              <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
+                <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-400">Seeing & Sky</div>
+                ${seeingHtml}
+              </div>
+
+              <!-- Moon & Dark Block -->
+              <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
+                <div class="text-[9px] font-bold uppercase tracking-wider text-amber-400">Moon & Darkness</div>
+                <div class="flex justify-between text-slate-300"><span>Moon:</span><b class="font-mono text-amber-200">${m.illum_pct !== undefined ? m.illum_pct.toFixed(0) + '%' : '--'}</b></div>
+                <div class="text-[10px] text-slate-400 truncate">${m.phase_name || ''}</div>
+                <div class="flex justify-between text-slate-300"><span>Dark:</span><b class="font-mono text-amber-300">${ns.dark_hours !== undefined ? ns.dark_hours.toFixed(1) + 'h' : '--'}</b></div>
+                <div class="text-[10px] font-mono text-slate-400">${ns.dark_start_utc || '--'} → ${ns.dark_end_utc || '--'}</div>
+              </div>
+            </div>
+
+            <button type="button" onclick="event.stopPropagation(); loadNightIntoPlanner('${d.date}');"
+              class="w-full py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/35 font-semibold text-[11px] transition cursor-pointer">
+              Plan This Night →
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeNightOutlookModal() {
+      const modal = document.getElementById('night-outlook-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function loadNightIntoPlanner(dateStr) {
+      closeNightOutlookModal();
+      const inp = document.getElementById('plan-date');
+      if (inp) inp.value = dateStr;
+      switchTab('planner');
+      runPlanner();
+    }
+
+    function applyNightConditionsToSidebar(data) {
+      const w = data.weather;
+      OUTLOOK_7D = (w && Array.isArray(w.outlook_7d) && w.outlook_7d.length) ? w.outlook_7d : (w ? [w] : []);
+      OUTLOOK_IDX = 0;
+
+      if (OUTLOOK_7D.length) {
+        _renderSingleDayToSidebar(OUTLOOK_7D[0], data.moon, data.night_summary);
+      }
     }
 
     let LAST_VERDICT_STATE = null;
@@ -2511,7 +2801,7 @@ const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
     function updateCatalogStatusText(totalCandidates = null) {
       const src = document.getElementById('plan-source').value;
       const suffix = totalCandidates !== null ? ` — ${totalCandidates.toLocaleString()} total candidates` : '';
-      const lbl = document.getElementById('catalog-status-label');
+      const lbl = document.getElementById('planner-catalog-status');
       const dlBtn = document.getElementById('btn-dl-csv');
 
       if (dlBtn) {
@@ -3628,18 +3918,81 @@ let FITS_FS_NATIVE = false;
       drawAstapTiltPolygon(data);
     }
 
-    const USER_MANUAL_URL = "https://github.com/alinselicean/AstroLogbook/wiki/Astro-Logbook-User-Manual";
+    const WIKI_ROOT_URL = "https://github.com/alinselicean/AstroLogbook/wiki";
 
-    async function openUserManual() {
+    // Central registry mapping UI panel keys to GitHub Wiki pages and section anchors
+    const HELP_TOPICS = {
+      home:                { slug: "",                             title: "User Manual Hub (Dispatcher)" },
+      topbar:              { slug: "UI-Top-Bar-and-Scanner",       title: "Top Bar, FITS Scanner & Themes" },
+      sidebar:             { slug: "UI-Night-Conditions-Sidebar",  title: "Night Conditions & Verdict Sidebar" },
+      logbook_portfolio:   { slug: "UI-Session-Logbook",           anchor: "target-portfolio-left-pane", title: "Target Portfolio & Filtering" },
+      logbook_sessions:    { slug: "UI-Session-Logbook",           anchor: "session-details--channel-breakdown-right-pane", title: "Session Micro-Management & Disk Links" },
+
+      // Equipment & Rigs (4 sub-panels)
+      rigs:                { slug: "UI-Equipment-and-Rigs",        anchor: "assembled-optical-rigs-top-table", title: "Configured Optical Rigs" },
+      rigs_optics:         { slug: "UI-Equipment-and-Rigs",        anchor: "component-libraries-bottom-cards", title: "Optics & Telescopes Configuration" },
+      rigs_cameras:        { slug: "UI-Equipment-and-Rigs",        anchor: "component-libraries-bottom-cards", title: "Cameras (OSC / Mono) Configuration" },
+      rigs_filters:        { slug: "UI-Equipment-and-Rigs",        anchor: "component-libraries-bottom-cards", title: "Astronomical Filters Configuration" },
+
+      // Target Planner (5 sub-panels)
+      planner_controls:    { slug: "UI-Target-Planner",            anchor: "1-night-controls--active-rigs", title: "Night Parameters & Catalog Source" },
+      planner_active_rigs: { slug: "UI-Target-Planner",            anchor: "1-night-controls--active-rigs", title: "Active Rigs Selection" },
+      planner_candidates:  { slug: "UI-Target-Planner",            anchor: "2-target-scoring--candidate-pool-left-pane", title: "Multi-Rig Target Scoring" },
+      planner_plan:        { slug: "UI-Target-Planner",            anchor: "3-dss2-framing-assistant--exports-right-pane", title: "Tonight's Acquisition Plan & Exports" },
+      planner_framing:     { slug: "UI-Target-Planner",            anchor: "3-dss2-framing-assistant--exports-right-pane", title: "DSS2 Real-Sky Framing Assistant" },
+
+      // FITS Inspector (4 sub-panels)
+      fits_inspector:      { slug: "UI-FITS-Inspector",            title: "FITS Subframe Inspector Overview" },
+      fits_telemetry:      { slug: "UI-FITS-Inspector",            anchor: "1-telemetry-chart--blink-navigation-left-pane", title: "Session Quality Telemetry & Blinking" },
+      fits_stf:            { slug: "UI-FITS-Inspector",            anchor: "2-auto-stf-preview--fullscreen-lightbox-right-pane", title: "Auto-STF Preview, Tilt & Frame Culling" },
+      fits_lightbox:       { slug: "UI-FITS-Inspector",            anchor: "2-auto-stf-preview--fullscreen-lightbox-right-pane", title: "Fullscreen Lightbox & 1:1 Zoom" },
+
+      // Settings Modal
+      settings:            { slug: "UI-Top-Bar-and-Scanner",       anchor: "observatory--scanner-settings", title: "Observatory & Scanner Settings" }
+    };
+
+    function buildHelpUrl(topicKey = "home") {
+      const topic = HELP_TOPICS[topicKey] || HELP_TOPICS.home;
+      const base = topic.slug ? `${WIKI_ROOT_URL}/${topic.slug}` : WIKI_ROOT_URL;
+      return topic.anchor ? `${base}#${topic.anchor}` : base;
+    }
+
+    async function openHelpTopic(topicKey = "home") {
+      const url = buildHelpUrl(topicKey);
       try {
         await fetch('/api/open-url', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: USER_MANUAL_URL })
+          body: JSON.stringify({ url })
         });
       } catch (err) {
-        window.open(USER_MANUAL_URL, '_blank', 'noopener,noreferrer');
+        window.open(url, '_blank', 'noopener,noreferrer');
       }
+    }
+
+    // Pastreaza compatibilitatea cu butonul "Help" din Top Bar (deschide pagina Home / Dispecer)
+    function openUserManual() {
+      openHelpTopic("home");
+    }
+
+    // Scaneaza tot HTML-ul dupa atributul data-help="..." si injecteaza automat butonul (?)
+    function initContextualHelp() {
+      document.querySelectorAll('[data-help]').forEach(container => {
+        if (container.querySelector('.panel-help-btn')) return;
+        const key = container.getAttribute('data-help');
+        const topic = HELP_TOPICS[key] || HELP_TOPICS.home;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'panel-help-btn';
+        btn.textContent = '?';
+        btn.title = `Help: ${topic.title} (opens GitHub Wiki)`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          openHelpTopic(key);
+        };
+        container.appendChild(btn);
+      });
     }
 
     function drawAstapTiltPolygon(data) {

@@ -45,7 +45,7 @@ No Python setup or command line required:
 
 ### 5. Multi-Rig Smart Target Planner & Framing Assistant
 - **Simultaneous Multi-Rig Scoring:** Evaluates thousands of OpenNGC, SIMBAD, and portfolio targets for your exact date, coordinates, horizon limit, Moon phase/separation, optimal binning recommendation, and per-rig FOV framing.
-- **DSS2 Optical Sky Framing Preview:** Interactive field-of-view overlay on real DSS2 sky survey imagery with live camera rotation slider (`0°–359°`).
+- **DSS2 Optical Sky Framing Preview:** Interactive field-of-view overlay on real DSS2 sky survey imagery with live camera rotation slider (`0°–180°`).
 - **Live Night Sidebar:** Real-time lunar phase renderer, astronomical darkness window (`Dusk End` → `Dawn Start`), and night cloud/temperature/wind forecast (Open-Meteo).
 - **One-Click Exports:** Export tonight's acquisition plan directly to **N.I.N.A. Sequencer (`.json`)**, **iCalendar (`.ics`)**, or save planned sessions into your logbook.
 

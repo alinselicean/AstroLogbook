@@ -312,6 +312,26 @@ def _infer_target_from_lights_folder(lights_dir: str, scan_root: str) -> str:
 
     return Path(lights_dir).parent.name
 
+def resolve_canonical_filter_name(raw_filter: str, rigs_detailed: list[dict], all_filter_names: list[str] | None = None) -> str:
+    """Maps raw FITS FILTER string to the canonical filter name configured in DB (ignoring quotes/case)."""
+    clean = (raw_filter or "").strip()
+    if not clean:
+        return "No Filter"
+
+    def _norm(s: str) -> str:
+        return " ".join(s.replace('"', "").replace("'", "").strip().lower().split())
+
+    target_norm = _norm(clean)
+    candidates: list[str] = list(all_filter_names or [])
+    for r in rigs_detailed or []:
+        fn = (r.get("filter_name") or "").strip()
+        if fn:
+            candidates.append(fn)
+
+    for cand in candidates:
+        if _norm(cand) == target_norm:
+            return cand
+    return clean
 
 def scan_folder_for_new_sessions(
     root_dir: str | Path,
@@ -393,7 +413,8 @@ def scan_folder_for_new_sessions(
                             if imagetyp and "LIGHT" not in imagetyp:
                                 continue
 
-                            filter_name = str(hdr.get("FILTER", "No Filter")).strip() or "No Filter"
+                            raw_filter = str(hdr.get("FILTER", "")).strip()
+                            filter_name = resolve_canonical_filter_name(raw_filter, rigs_detailed)
                             if active_excludes and any(kw in filter_name.lower() for kw in active_excludes):
                                 continue
 

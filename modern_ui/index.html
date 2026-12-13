@@ -2506,6 +2506,9 @@ function renderPortfolio(resetPage = false) {
           const hasPlan = isTargetPlanned(t);
 
           const el = document.createElement('div');
+          if (t.notes && t.notes.trim()) {
+            el.title = `Notes: ${t.notes.trim()}`;
+          }
           if (isSel && hasPlan) {
             el.className = 'px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24]';
           } else if (isSel) {
@@ -2643,9 +2646,11 @@ function renderPortfolio(resetPage = false) {
         tr.className = isPlanned
           ? 'bg-amber-500/[0.06] hover:bg-amber-500/[0.12] border-l-2 border-amber-400/75 cursor-pointer transition'
           : 'hover:bg-slate-800/40 cursor-pointer transition';
-        tr.title = folderPath
+        const baseTitle = folderPath
           ? `Folder${labelTag}: ${folderPath}`
           : (isPlanned ? 'Planned acquisition session (waiting for capture)' : 'Manual entry (no folder)');
+        const noteStr = (s.notes || '').trim();
+        tr.title = noteStr ? `${baseTitle}\nNotes: ${noteStr}` : baseTitle;
         tr.onclick = () => onLogbookSessionClick(s);
         tr.ondblclick = () => openEditSessionModal(s.id);
         tr.oncontextmenu = (e) => {

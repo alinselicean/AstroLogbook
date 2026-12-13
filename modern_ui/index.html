@@ -473,21 +473,6 @@
             <div data-help="logbook_portfolio" class="p-3 border-b border-slate-800/80 flex items-center gap-2">
               <input id="log-search" oninput="renderPortfolio(true)" type="text" placeholder="Search target (M 31, Trunk, Veil...)"
                 class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/70 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
-              <select id="log-status" onchange="renderPortfolio(true)"
-                class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
-                <option value="All">All Status</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Completed">Completed</option>
-                <option value="Planned">Planned</option>
-              </select>
-              <select id="log-bin" onchange="renderPortfolio(true)" title="Filter targets by sensor binning"
-                class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs font-mono focus:outline-none">
-                <option value="All">All Bin</option>
-                <option value="1">1×1</option>
-                <option value="2">2×2</option>
-                <option value="3">3×3</option>
-                <option value="4">4×4</option>
-              </select>
               <select id="log-sort" onchange="renderPortfolio(true)" title="Sort portfolio targets"
                 class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
                 <option value="newest" selected>Newest first</option>
@@ -497,10 +482,89 @@
                 <option value="name_asc">Name: A–Z</option>
                 <option value="name_desc">Name: Z–A</option>
               </select>
+              <button id="btn-toggle-filters" type="button" onclick="togglePortfolioFiltersPanel()"
+                title="Filter targets by status, type, filter channel, binning & data"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                </svg>
+                <span>Filters</span>
+                <span id="filters-active-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-sky-500 text-slate-950">0</span>
+              </button>
               <button onclick="enrichPortfolioNames()" title="Auto-fill friendly names & 3-letter object types from catalog"
-                class="px-2.5 py-1.5 rounded-lg text-xs bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 whitespace-nowrap">
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 whitespace-nowrap cursor-pointer">
                 ✨ Enrich
               </button>
+            </div>
+
+            <!-- COLLAPSIBLE TARGET FILTER PANEL -->
+            <div id="portfolio-filters-panel" class="hidden px-3 py-2.5 border-b border-slate-800/80 bg-slate-950/85 flex flex-col gap-2 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Status</span>
+                  <select id="flt-pf-status" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                    <option value="All">All Statuses</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Planned">Planned</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Target Type</span>
+                  <select id="flt-pf-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                    <option value="All">All Types</option>
+                    <option value="Nbl">Nebulae (Nbl)</option>
+                    <option value="PlN">Planetary Nebula (PlN)</option>
+                    <option value="SNR">Supernova Remnant (SNR)</option>
+                    <option value="Glx">Galaxies (Glx)</option>
+                    <option value="OCl">Open Cluster (OCl)</option>
+                    <option value="GCl">Globular Cluster (GCl)</option>
+                    <option value="Str">Stars (Str)</option>
+                    <option value="Exo">Exoplanets (Exo)</option>
+                    <option value="Cmt">Comets (Cmt)</option>
+                    <option value="Sol">Solar System (Sol)</option>
+                    <option value="DSO">Unknown / DSO</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Filter / Band</span>
+                  <select id="flt-pf-filter" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                    <option value="All">All Filters</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Binning</span>
+                  <select id="flt-pf-bin" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+                    <option value="All">All Binning</option>
+                    <option value="1">1×1</option>
+                    <option value="2">2×2</option>
+                    <option value="3">3×3</option>
+                    <option value="4">4×4</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/70">
+                <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
+                  <span class="text-slate-400">Data:</span>
+                  <select id="flt-pf-data" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                    <option value="All">All Targets</option>
+                    <option value="has_data">Has Data (> 0h)</option>
+                    <option value="no_data">No Data (0h)</option>
+                  </select>
+                </label>
+
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="resetPortfolioFilters()"
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition cursor-pointer">
+                    Reset
+                  </button>
+                  <button type="button" onclick="applyPortfolioFilters()"
+                    class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition cursor-pointer">
+                    Apply
+                  </button>
+                </div>
+              </div>
             </div>
             <div id="portfolio-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/50"></div>
             <div id="portfolio-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
@@ -536,7 +600,13 @@
               <div id="filter-breakdown-panel" class="hidden bg-slate-950/65 border border-slate-800/90 rounded-xl p-2.5 flex flex-col gap-2">
                 <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400">
                   <span>Integration by Filter Channel</span>
-                  <span id="filter-channels-count">0 channels</span>
+                  <div class="flex items-center gap-3">
+                    <label id="sessions-match-filter-wrap" class="hidden items-center gap-1.5 text-[11px] normal-case text-sky-300 cursor-pointer select-none">
+                      <input id="chk-sessions-only-matching" type="checkbox" onchange="renderTargetSessionsTable()" class="accent-sky-400 cursor-pointer" />
+                      <span id="lbl-sessions-only-matching">Only matching</span>
+                    </label>
+                    <span id="filter-channels-count">0 channels</span>
+                  </div>
                 </div>
                 <div id="filter-stacked-bar" class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden flex gap-0.5"></div>
                 <div id="filter-badges-row" class="flex flex-wrap gap-1.5"></div>
@@ -1359,6 +1429,13 @@
       pagination: {
       portfolio: { page: 1, pageSize: 15 },
       planner: { page: 1, pageSize: 20 }
+      },
+      portfolioFilters: {
+        status: 'All',
+        type: 'All',
+        filter: 'All',
+        bin: 'All',
+        data: 'All'
       }
     };
 
@@ -1615,6 +1692,7 @@
 
       drawMoonGraphic(0, true);
       updateCatalogStatusText();
+      populatePortfolioFilterDropdown();
       renderPortfolio();
       renderEquipmentTab();
       renderPlannerRigsStrip();
@@ -2464,11 +2542,125 @@
       });
     }
     
-function renderPortfolio(resetPage = false) {
+    function _classifyFilterBand(name) {
+      const up = (name || '').trim().toUpperCase();
+      if (!up || up === 'NO FILTER') return 'Broadband';
+      if (/\b(HA|H-ALPHA|HALPHA|OIII|O3|SII|S2)\b/.test(up) || up.includes('SULFUR') || up.includes('OXYGEN')) {
+        return 'Narrowband';
+      }
+      if (up.includes('EXTREME') || up.includes('ENHANCE') || up.includes('ULTIMATE') || up.includes('ALP-T') || up.includes('DUO') || up.includes('DUAL')) {
+        return 'Dual-Band';
+      }
+      return 'Broadband';
+    }
+
+    function escAttr(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    }
+
+    function populatePortfolioFilterDropdown() {
+      const sel = document.getElementById('flt-pf-filter');
+      if (!sel) return;
+      const prevVal = STATE.portfolioFilters.filter || 'All';
+
+      // Deduplicare case-insensitive (ex. "L-Enhance" vs "L-ENHANCE")
+      const namesMap = new Map();
+      (STATE.equipment.filters || []).forEach(f => {
+        const clean = (f.name || '').trim();
+        if (clean) namesMap.set(clean.toLowerCase(), clean);
+      });
+      (STATE.portfolio || []).forEach(t => {
+        (t.filter_breakdown || []).forEach(b => {
+          const clean = (b.filter_name || '').trim();
+          if (clean && !namesMap.has(clean.toLowerCase())) {
+            namesMap.set(clean.toLowerCase(), clean);
+          }
+        });
+      });
+
+      const sortedNames = Array.from(namesMap.values()).sort((a, b) => a.localeCompare(b));
+      sel.innerHTML = `
+        <option value="All">All Filters</option>
+        <optgroup label="By Band Category">
+          <option value="BAND:Broadband">All Broadband (L/R/G/B/UV-IR)</option>
+          <option value="BAND:Narrowband">All Narrowband (Ha/OIII/SII)</option>
+          <option value="BAND:Dual-Band">All Dual-Band (L-Ext/Enh/Ult)</option>
+        </optgroup>
+        <optgroup label="Specific Filter">
+          ${sortedNames.map(n => `<option value="FLT:${escAttr(n)}">${n}</option>`).join('')}
+        </optgroup>
+        `;
+      const matchedOpt = Array.from(sel.options).find(o => o.value.toLowerCase() === prevVal.toLowerCase());
+      sel.value = matchedOpt ? matchedOpt.value : 'All';
+    }
+
+    function togglePortfolioFiltersPanel() {
+      const panel = document.getElementById('portfolio-filters-panel');
+      if (!panel) return;
+      panel.classList.toggle('hidden');
+    }
+
+    function updateFiltersBadgeUi() {
+      const f = STATE.portfolioFilters;
+      const activeCount = [f.status, f.type, f.filter, f.bin, f.data].filter(v => v && v !== 'All').length;
+      const badge = document.getElementById('filters-active-badge');
+      const btn = document.getElementById('btn-toggle-filters');
+      if (badge) {
+        badge.textContent = String(activeCount);
+        badge.classList.toggle('hidden', activeCount === 0);
+      }
+      if (btn) {
+        btn.classList.toggle('border-sky-400/60', activeCount > 0);
+        btn.classList.toggle('bg-sky-500/15', activeCount > 0);
+        btn.classList.toggle('text-sky-300', activeCount > 0);
+      }
+    }
+
+    function applyPortfolioFilters() {
+      STATE.portfolioFilters = {
+        status: document.getElementById('flt-pf-status')?.value || 'All',
+        type: document.getElementById('flt-pf-type')?.value || 'All',
+        filter: document.getElementById('flt-pf-filter')?.value || 'All',
+        bin: document.getElementById('flt-pf-bin')?.value || 'All',
+        data: document.getElementById('flt-pf-data')?.value || 'All',
+      };
+      updateFiltersBadgeUi();
+      document.getElementById('portfolio-filters-panel')?.classList.add('hidden');
+      renderPortfolio(true);
+      if (STATE.selectedTargetId) selectTarget(STATE.selectedTargetId);
+    }
+
+    function resetPortfolioFilters() {
+      STATE.portfolioFilters = { status: 'All', type: 'All', filter: 'All', bin: 'All', data: 'All' };
+      if (document.getElementById('flt-pf-status')) document.getElementById('flt-pf-status').value = 'All';
+      if (document.getElementById('flt-pf-type')) document.getElementById('flt-pf-type').value = 'All';
+      if (document.getElementById('flt-pf-filter')) document.getElementById('flt-pf-filter').value = 'All';
+      if (document.getElementById('flt-pf-bin')) document.getElementById('flt-pf-bin').value = 'All';
+      if (document.getElementById('flt-pf-data')) document.getElementById('flt-pf-data').value = 'All';
+      updateFiltersBadgeUi();
+      renderPortfolio(true);
+      if (STATE.selectedTargetId) selectTarget(STATE.selectedTargetId);
+    }
+
+    function matchesFilterCriterion(filterName, criterion) {
+      if (!criterion || criterion === 'All') return true;
+      const fn = (filterName || 'No Filter').trim();
+      if (criterion.startsWith('BAND:')) {
+        const targetBand = criterion.slice(5);
+        const eqObj = (STATE.equipment.filters || []).find(x => x.name.toLowerCase() === fn.toLowerCase());
+        const actualBand = eqObj ? eqObj.band_type : _classifyFilterBand(fn);
+        return actualBand === targetBand;
+      }
+      if (criterion.startsWith('FLT:')) {
+        return fn.toLowerCase() === criterion.slice(4).toLowerCase();
+      }
+      return true;
+    }
+
+    function renderPortfolio(resetPage = false) {
       if (resetPage) STATE.pagination.portfolio.page = 1;
       const q = document.getElementById('log-search').value.toLowerCase();
-      const st = document.getElementById('log-status').value;
-      const binFilter = document.getElementById('log-bin')?.value || 'All';
+      const pf = STATE.portfolioFilters;
       const sortMode = document.getElementById('log-sort')?.value || 'newest';
       const box = document.getElementById('portfolio-list');
       box.innerHTML = '';
@@ -2477,45 +2669,25 @@ function renderPortfolio(resetPage = false) {
 
       const filteredSorted = STATE.portfolio
         .filter(t => {
-          if (st !== 'All') {
-            if (st === 'Planned') {
+          if (pf.status !== 'All') {
+            if (pf.status === 'Planned') {
               if (!isTargetPlanned(t)) return false;
-            } else if (t.status !== st) {
+            } else if (t.status !== pf.status) {
               return false;
             }
           }
-          if (binFilter !== 'All' && !(t.binnings || []).includes(parseInt(binFilter, 10))) return false;
+          if (pf.type !== 'All' && (t.type_acronym || 'DSO') !== pf.type) return false;
+          if (pf.bin !== 'All' && !(t.binnings || []).includes(parseInt(pf.bin, 10))) return false;
+          if (pf.data === 'has_data' && (t.total_hours || 0) <= 0) return false;
+          if (pf.data === 'no_data' && (t.total_hours || 0) > 0) return false;
+          if (pf.filter !== 'All') {
+            const hasMatchingChannel = (t.filter_breakdown || []).some(b =>
+              matchesFilterCriterion(b.filter_name, pf.filter)
+            );
+            if (!hasMatchingChannel) return false;
+          }
           return `${t.canonical_name} ${t.common_name} ${t.type_acronym}`.toLowerCase().includes(q);
         })
-        .sort((a, b) => {
-          // 1. Always keep targets with planned sessions at the very top
-          const pa = isTargetPlanned(a) ? 0 : 1;
-          const pb = isTargetPlanned(b) ? 0 : 1;
-          if (pa !== pb) return pa - pb;
-
-          // 2. Secondary sort criteria (within each group)
-          if (sortMode === 'oldest') {
-            const da = a.last_date && a.last_date !== '-' ? a.last_date : '9999-99-99';
-            const db = b.last_date && b.last_date !== '-' ? b.last_date : '9999-99-99';
-            return da.localeCompare(db) || a.canonical_name.localeCompare(b.canonical_name);
-          }
-          if (sortMode === 'hours_desc') {
-            return (b.total_hours - a.total_hours) || a.canonical_name.localeCompare(b.canonical_name);
-          }
-          if (sortMode === 'hours_asc') {
-            return (a.total_hours - b.total_hours) || a.canonical_name.localeCompare(b.canonical_name);
-          }
-          if (sortMode === 'name_asc') {
-            return a.canonical_name.localeCompare(b.canonical_name);
-          }
-          if (sortMode === 'name_desc') {
-            return b.canonical_name.localeCompare(a.canonical_name);
-          }
-          // Default: 'newest'
-          const da = a.last_date && a.last_date !== '-' ? a.last_date : '0000-00-00';
-          const db = b.last_date && b.last_date !== '-' ? b.last_date : '0000-00-00';
-          return db.localeCompare(da) || a.canonical_name.localeCompare(b.canonical_name);
-        });
 
       const pag = STATE.pagination.portfolio;
       renderPaginationBar('portfolio-pagination', filteredSorted.length, pag, [10, 15, 25, 50, 100], () => {
@@ -2625,26 +2797,50 @@ function renderPortfolio(resetPage = false) {
 
       const breakdown = data.filter_breakdown || [];
       const bdPanel = document.getElementById('filter-breakdown-panel');
+
+      const activeFlt = STATE.portfolioFilters.filter || 'All';
+      const activeBin = STATE.portfolioFilters.bin || 'All';
+      const hasSessionScopeFilter = (activeFlt !== 'All') || (activeBin !== 'All');
+
+      const matchWrap = document.getElementById('sessions-match-filter-wrap');
+      const matchLbl = document.getElementById('lbl-sessions-only-matching');
+      if (matchWrap && matchLbl) {
+        if (hasSessionScopeFilter) {
+          const parts = [];
+          if (activeFlt !== 'All') parts.push(activeFlt.replace(/^(BAND|FLT):/, ''));
+          if (activeBin !== 'All') parts.push(`${activeBin}×${activeBin}`);
+          matchLbl.textContent = `Only matching (${parts.join(' • ')})`;
+          matchWrap.classList.remove('hidden');
+          matchWrap.classList.add('flex');
+        } else {
+          matchWrap.classList.add('hidden');
+          matchWrap.classList.remove('flex');
+        }
+      }
+
       if (breakdown.length > 0) {
         bdPanel.classList.remove('hidden');
         document.getElementById('filter-channels-count').textContent = `${breakdown.length} channel(s)`;
-        document.getElementById('filter-stacked-bar').innerHTML = breakdown.map(b =>
-          `<div style="width:${Math.max(4, b.pct)}%; background:${b.color}" title="${b.filter_name}: ${b.hours}h (${b.pct}%)"></div>`
-        ).join('');
-        document.getElementById('filter-badges-row').innerHTML = breakdown.map(b =>
-          `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-[11px]">
+        document.getElementById('filter-stacked-bar').innerHTML = breakdown.map(b => {
+          const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
+          return `<div style="width:${Math.max(4, b.pct)}%; background:${b.color}; opacity:${isMatch ? '1' : '0.28'}" title="${b.filter_name}: ${b.hours}h (${b.pct}%)"></div>`;
+        }).join('');
+        document.getElementById('filter-badges-row').innerHTML = breakdown.map(b => {
+          const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
+          const badgeCls = (activeFlt !== 'All' && isMatch)
+            ? 'bg-sky-500/15 border-sky-400/50 ring-1 ring-sky-400/30'
+            : (isMatch ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-900/50 border-slate-800 opacity-50');
+          return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${badgeCls} text-[11px]">
              <span class="w-2 h-2 rounded-full" style="background:${b.color}"></span>
              <span class="font-bold text-slate-100">${b.filter_name}:</span>
              <span class="font-mono text-amber-300 font-semibold">${b.hours.toFixed(2)}h</span>
              <span class="text-slate-400">(${b.frames}f • ${b.pct}%)</span>
-           </div>`
-        ).join('');
+           </div>`;
+        }).join('');
       } else {
         bdPanel.classList.add('hidden');
       }
 
-      const tbody = document.getElementById('sessions-tbody');
-      tbody.innerHTML = '';
       STATE.currentSessions = data.sessions || [];
 
       const delTargetBtn = document.getElementById('btn-del-target');
@@ -2657,7 +2853,30 @@ function renderPortfolio(resetPage = false) {
           : 'Delete Empty Target';
       }
 
-      STATE.currentSessions.forEach(s => {
+      renderTargetSessionsTable();
+    }
+
+    function renderTargetSessionsTable() {
+      const tbody = document.getElementById('sessions-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const activeFlt = STATE.portfolioFilters.filter || 'All';
+      const activeBin = STATE.portfolioFilters.bin || 'All';
+      const hasScopeFilter = (activeFlt !== 'All') || (activeBin !== 'All');
+      const onlyMatching = Boolean(document.getElementById('chk-sessions-only-matching')?.checked) && hasScopeFilter;
+
+      const sessionMatches = (s) => {
+        if (activeFlt !== 'All' && !matchesFilterCriterion(s.filter_name, activeFlt)) return false;
+        if (activeBin !== 'All' && Number(s.binning || 1) !== parseInt(activeBin, 10)) return false;
+        return true;
+      };
+
+      const rowsToRender = onlyMatching
+        ? (STATE.currentSessions || []).filter(sessionMatches)
+        : (STATE.currentSessions || []);
+
+      rowsToRender.forEach(s => {
         const folderPath = (s.folder_path || '').trim();
         const driveLabel = (s.drive_label || '').trim();
         const labelTag = driveLabel ? ` [${driveLabel}]` : '';
@@ -2665,11 +2884,15 @@ function renderPortfolio(resetPage = false) {
         const escapedLabel = driveLabel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
         const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
+        const isMatch = !hasScopeFilter || sessionMatches(s);
 
         const tr = document.createElement('tr');
+        const dimCls = (hasScopeFilter && !isMatch) ? 'opacity-45 hover:opacity-90' : '';
+        const matchRingCls = (hasScopeFilter && isMatch && !isPlanned) ? 'bg-sky-500/[0.06]' : '';
         tr.className = isPlanned
-          ? 'bg-amber-500/[0.06] hover:bg-amber-500/[0.12] border-l-2 border-amber-400/75 cursor-pointer transition'
-          : 'hover:bg-slate-800/40 cursor-pointer transition';
+          ? `bg-amber-500/[0.06] hover:bg-amber-500/[0.12] border-l-2 border-amber-400/75 cursor-pointer transition ${dimCls}`
+          : `${matchRingCls} hover:bg-slate-800/40 cursor-pointer transition ${dimCls}`;
+
         const baseTitle = folderPath
           ? `Folder${labelTag}: ${folderPath}`
           : (isPlanned ? 'Planned acquisition session (waiting for capture)' : 'Manual entry (no folder)');

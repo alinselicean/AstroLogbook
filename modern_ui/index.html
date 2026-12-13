@@ -939,7 +939,7 @@
             <!-- Telemetry Graph (HFR & Sky ADU over session) -->
             <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/60 shrink-0">
               <div class="flex items-center justify-between text-[10px] mb-1">
-                <span data-help="fits_telemetry" class="font-bold uppercase tracking-wider text-sky-400">Session Quality Telemetry (↑/↓ Blink Navigation)</span>
+                <span data-help="fits_telemetry" class="font-bold uppercase tracking-wider text-sky-400">Session Quality Telemetry (Click Chart or ↑/↓ to Jump)</span>
                 <div class="flex items-center gap-3 font-mono">
                   <span class="text-amber-300">● HFR (px)</span>
                   <span class="text-sky-400">● Sky Background (ADU)</span>
@@ -1427,12 +1427,12 @@
       document.getElementById('modal-edit-session').classList.remove('hidden');
     }
 
-    async function openSessionFolder(folderPath, expectedLabel = '') {
+    async function openSessionFolder(folderPath, expectedLabel = '', selectFile = false) {
       if (!folderPath) return;
       const res = await fetch('/api/open-folder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: folderPath, expected_label: expectedLabel })
+        body: JSON.stringify({ path: folderPath, expected_label: expectedLabel, select_file: selectFile })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1443,6 +1443,7 @@
         alert(`Notice: ${data.warning}`);
       }
     }
+
 
     async function saveSessionEdit() {
       if (!EDIT_SESSION_ID) return;
@@ -4357,6 +4358,51 @@ function renderPortfolio(resetPage = false) {
         i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       });
       ctx.stroke();
+
+      // Selected frame highlight dots on both curves
+      if (FITS_STATE.selectedIdx >= 0 && FITS_STATE.selectedIdx < frames.length) {
+        const selF = frames[FITS_STATE.selectedIdx];
+        const sx = padX + (FITS_STATE.selectedIdx / (frames.length - 1)) * plotW;
+        const sySky = padY + plotH - ((selF.sky_adu - minSky) / (maxSky - minSky)) * plotH;
+        const syHfr = padY + plotH - ((selF.hfr - minHfr) / (maxHfr - minHfr)) * plotH;
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(sx, sySky, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(sx, syHfr, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Interactive click & hover scrubbing on telemetry chart
+      canvas.style.cursor = 'pointer';
+      const getIndexFromMouse = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / Math.max(1, rect.width);
+        const clickX = (e.clientX - rect.left) * scaleX;
+        const ratio = Math.max(0, Math.min(1, (clickX - padX) / Math.max(1, plotW)));
+        return Math.round(ratio * (frames.length - 1));
+      };
+
+      canvas.onclick = (e) => {
+        if (!FITS_STATE.frames.length) return;
+        const idx = getIndexFromMouse(e);
+        selectFitsFrame(idx);
+        const rowEl = document.querySelector(`#fits-frames-tbody tr:nth-child(${idx + 1})`);
+        if (rowEl) rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      };
+
+      canvas.onmousemove = (e) => {
+        if (!FITS_STATE.frames.length) return;
+        const idx = getIndexFromMouse(e);
+        const f = FITS_STATE.frames[idx];
+        if (!f) return;
+        const timeTag = f.date_obs ? ` • ${f.date_obs.replace('T', ' ').slice(0, 19)}` : '';
+        canvas.title = `#${idx + 1}: ${f.filename}${timeTag}\nHFR: ${f.hfr || '-'} px • Sky: ${f.sky_adu} ADU (Click to jump)`;
+      };
     }
 
     function renderFitsFramesTable() {
@@ -4369,6 +4415,21 @@ function renderPortfolio(resetPage = false) {
         tr.className = `cursor-pointer transition ${isSel ? 'bg-sky-500/20' : 'hover:bg-slate-800/45'} ${f.is_rejected ? 'opacity-50' : ''}`;
         tr.onclick = () => selectFitsFrame(idx);
         tr.ondblclick = () => { selectFitsFrame(idx); openFitsFullscreenModal(); };
+        tr.oncontextmenu = (e) => {
+          selectFitsFrame(idx);
+          showContextMenu(e, [
+            {
+              label: 'Open Containing Folder',
+              action: () => openSessionFolder(f.path, '', true)
+            },
+            { separator: true },
+            {
+              label: 'Delete File Permanently...',
+              danger: true,
+              action: () => deleteFitsFile(idx)
+            }
+          ]);
+        };
 
         const eccCls = f.eccentricity > 0.65 ? 'text-red-400 font-bold' : (f.eccentricity > 0.52 ? 'text-amber-300' : 'text-slate-300');
         const statusBadge = f.is_rejected
@@ -4384,7 +4445,7 @@ function renderPortfolio(resetPage = false) {
           <td class="py-1.5 px-1.5 text-center font-bold text-amber-300">${f.hfr || '-'}</td>
           <td class="py-1.5 px-1.5 text-center ${eccCls}">${f.eccentricity || '-'}</td>
           <td class="py-1.5 px-1.5 text-center text-slate-300">${f.stars}</td>
-          <td class="py-1.5 px-1.5 text-center font-mono text-slate-400">${f.sky_adu}</td>
+          <td class="py-1.5 px-1.5 text-center font-mono text-sky-400">${f.sky_adu}</td>
           <td class="py-1.5 px-2 text-right">${statusBadge}</td>
         `;
         tbody.appendChild(tr);
@@ -4449,6 +4510,43 @@ function renderPortfolio(resetPage = false) {
       if (!document.getElementById('fits-fullscreen-modal').classList.contains('hidden')) updateFitsFullscreenImage();
     }
 
+    async function deleteFitsFile(idx) {
+      const f = FITS_STATE.frames[idx];
+      if (!f) return;
+      if (!confirm(`⚠️ Permanently delete this FITS file from disk?\n\n${f.filename}\n\nThis cannot be undone!`)) {
+        return;
+      }
+      const res = await fetch('/api/fits/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: f.path })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        alert(`Delete failed: ${data.error || 'Unknown error'}`);
+        return;
+      }
+
+      FITS_STATE.frames.splice(idx, 1);
+      updateFitsStatsAndChart();
+
+      if (FITS_STATE.frames.length === 0) {
+        FITS_STATE.selectedIdx = -1;
+        renderFitsFramesTable();
+        document.getElementById('fits-preview-title').textContent = 'Select a subframe to inspect';
+        document.getElementById('fits-preview-img').classList.add('hidden');
+        document.getElementById('fits-preview-badge').classList.add('hidden');
+        const ph = document.getElementById('fits-preview-placeholder');
+        ph.textContent = 'PixInsight-style STF auto-stretch preview';
+        ph.classList.remove('hidden');
+        FITS_STATE.headerCards = [];
+        renderFitsHeaderTable();
+      } else {
+        const nextIdx = Math.min(idx, FITS_STATE.frames.length - 1);
+        selectFitsFrame(nextIdx);
+      }
+    }
+    
     function renderFitsHeaderTable() {
       const q = document.getElementById('fits-header-filter').value.toLowerCase();
       const tbody = document.getElementById('fits-header-tbody');

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import json
 import os
+import subprocess
 from pathlib import Path
 import socket
 import ssl
@@ -111,6 +112,7 @@ def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
 class OpenFolderReq(BaseModel):
     path: str
     expected_label: str = ""
+    select_file: bool = False
 
 
 class TargetUpdateReq(BaseModel):
@@ -286,39 +288,51 @@ def _find_relocated_folder(orig_path: str, expected_label: str) -> str | None:
     return None
 
 
+def _launch_explorer(target_path: str, select_file: bool = False):
+    norm = os.path.normpath(target_path)
+    if os.name == "nt":
+        if select_file and os.path.isfile(norm):
+            subprocess.Popen(["explorer", "/select,", norm])
+        else:
+            os.startfile(norm if os.path.isdir(norm) else os.path.dirname(norm))
+    else:
+        os.startfile(norm if os.path.isdir(norm) else os.path.dirname(norm))
+
+
 @app.post("/api/open-folder")
 def api_open_folder(req: OpenFolderReq):
     target_path = (req.path or "").strip()
     expected = (req.expected_label or "").strip()
     if not target_path:
-        raise HTTPException(status_code=400, detail="Empty folder path.")
+        raise HTTPException(status_code=400, detail="Empty path.")
 
-    current_label = get_drive_volume_label(target_path) if os.path.exists(os.path.splitdrive(target_path)[0] + "\\") else ""
+    drive_root = os.path.splitdrive(target_path)[0] + "\\"
+    current_label = get_drive_volume_label(target_path) if os.path.exists(drive_root) else ""
 
-    # Case 1: Folder exists at original path
-    if os.path.isdir(target_path):
+    # Case 1: Path exists on disk (either file or folder)
+    if os.path.exists(target_path):
         if expected and current_label and expected.lower() != current_label.lower():
             relocated = _find_relocated_folder(target_path, expected)
             if relocated:
-                os.startfile(relocated)
+                _launch_explorer(relocated, req.select_file)
                 return {
                     "status": "relocated",
                     "opened_path": relocated,
                     "warning": f"Drive letter changed! Found [{expected}] on {relocated}.",
                 }
-            os.startfile(target_path)
+            _launch_explorer(target_path, req.select_file)
             return {
                 "status": "label_mismatch",
                 "opened_path": target_path,
                 "warning": f"Drive label mismatch: expected [{expected}], current drive is [{current_label}].",
             }
-        os.startfile(target_path)
+        _launch_explorer(target_path, req.select_file)
         return {"status": "ok", "opened_path": target_path}
 
     # Case 2: Original path missing -> try locating the disk by expected_label
     relocated = _find_relocated_folder(target_path, expected)
     if relocated:
-        os.startfile(relocated)
+        _launch_explorer(relocated, req.select_file)
         return {
             "status": "relocated",
             "opened_path": relocated,
@@ -326,7 +340,7 @@ def api_open_folder(req: OpenFolderReq):
         }
 
     label_hint = f" (expected disk [{expected}], current drive is [{current_label or 'offline'}])" if expected else ""
-    raise HTTPException(status_code=404, detail=f"Folder not found: {target_path}{label_hint}")
+    raise HTTPException(status_code=404, detail=f"Path not found: {target_path}{label_hint}")
 
 
 # =============================================================================
@@ -1113,6 +1127,28 @@ def api_fits_preview(path: str, zoom: str = "fit", w: int = 1100, stretch: float
 @app.post("/api/fits/reject")
 def api_fits_reject(body: dict):
     return toggle_reject_fits_file(body.get("path", ""), body.get("base_folder", ""))
+
+@app.post("/api/fits/delete")
+def api_fits_delete(body: dict):
+    file_path = (body.get("path") or "").strip()
+    if not file_path:
+        return {"ok": False, "error": "No file path provided."}
+    p = Path(file_path)
+    if not p.is_file():
+        return {"ok": False, "error": f"File not found: {file_path}"}
+    if p.suffix.lower() not in {".fit", ".fits", ".fts"}:
+        return {"ok": False, "error": "Safety check: only FITS files (.fit/.fits/.fts) can be deleted."}
+    try:
+        p.unlink()
+        db = get_db()
+        try:
+            db.conn.execute("DELETE FROM scanned_files WHERE file_path = ?", (str(p),))
+            db.conn.commit()
+        finally:
+            db.close()
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 @app.get("/api/fits/tilt")
 def api_fits_tilt(path: str):

@@ -511,20 +511,7 @@
                 </label>
                 <label class="flex flex-col gap-1">
                   <span class="text-[10px] uppercase tracking-wider text-slate-400">Target Type</span>
-                  <select id="flt-pf-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                    <option value="All">All Types</option>
-                    <option value="Nbl">Nebulae (Nbl)</option>
-                    <option value="PlN">Planetary Nebula (PlN)</option>
-                    <option value="SNR">Supernova Remnant (SNR)</option>
-                    <option value="Glx">Galaxies (Glx)</option>
-                    <option value="OCl">Open Cluster (OCl)</option>
-                    <option value="GCl">Globular Cluster (GCl)</option>
-                    <option value="Str">Stars (Str)</option>
-                    <option value="Exo">Exoplanets (Exo)</option>
-                    <option value="Cmt">Comets (Cmt)</option>
-                    <option value="Sol">Solar System (Sol)</option>
-                    <option value="DSO">Unknown / DSO</option>
-                  </select>
+                  <select id="flt-pf-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs"></select>
                 </label>
                 <label class="flex flex-col gap-1">
                   <span class="text-[10px] uppercase tracking-wider text-slate-400">Filter / Band</span>
@@ -1156,20 +1143,7 @@
       <input id="edit-t-name" placeholder="Canonical Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
       <input id="edit-t-common" placeholder="Friendly / Common Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
       <div class="grid grid-cols-2 gap-2">
-        <select id="edit-t-type" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">
-          <option value="Emission Nebula">Emission Nebula (Nbl)</option>
-          <option value="Reflection Nebula">Reflection Nebula (Nbl)</option>
-          <option value="Planetary Nebula">Planetary Nebula (PlN)</option>
-          <option value="Supernova Remnant">Supernova Remnant (SNR)</option>
-          <option value="Galaxy">Galaxy (Glx)</option>
-          <option value="Open Cluster">Open Cluster (OCl)</option>
-          <option value="Globular Cluster">Globular Cluster (GCl)</option>
-          <option value="Star">Star (Str)</option>
-          <option value="Exoplanet">Exoplanet (Exo)</option>
-          <option value="Comet">Comet (Cmt)</option>
-          <option value="Solar System">Solar System (Sol)</option>
-          <option value="Unknown">Unknown (DSO)</option>
-        </select>
+        <select id="edit-t-type" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></select>
         <select id="edit-t-status" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">
           <option value="In Progress">In Progress</option>
           <option value="Completed">Completed</option>
@@ -1259,20 +1233,7 @@
         <div class="flex items-center gap-2.5">
           <input id="chk-bt-type" type="checkbox" onchange="toggleBulkField('bt-type', this.checked)" class="accent-sky-400 cursor-pointer" />
           <label for="chk-bt-type" class="w-24 text-slate-300 cursor-pointer">Target Type</label>
-          <select id="bt-type" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 disabled:opacity-40">
-            <option value="Emission Nebula">Emission Nebula (Nbl)</option>
-            <option value="Reflection Nebula">Reflection Nebula (Nbl)</option>
-            <option value="Planetary Nebula">Planetary Nebula (PlN)</option>
-            <option value="Supernova Remnant">Supernova Remnant (SNR)</option>
-            <option value="Galaxy">Galaxy (Glx)</option>
-            <option value="Open Cluster">Open Cluster (OCl)</option>
-            <option value="Globular Cluster">Globular Cluster (GCl)</option>
-            <option value="Star">Star (Str)</option>
-            <option value="Exoplanet">Exoplanet (Exo)</option>
-            <option value="Comet">Comet (Cmt)</option>
-            <option value="Solar System">Solar System (Sol)</option>
-            <option value="Unknown">Unknown (DSO)</option>
-          </select>
+          <select id="bt-type" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 disabled:opacity-40"></select>
         </div>
 
         <div class="flex items-center gap-2.5">
@@ -1638,6 +1599,7 @@
       rigs: [],
       activeRigIds: new Set(),
       equipment: { optics: [], cameras: [], filters: [] },
+      targetTypes: [],
       candidates: [],
       lookup: {},
       plan: [],
@@ -1892,6 +1854,8 @@
       STATE.portfolio = data.portfolio;
       STATE.rigs = data.rigs;
       STATE.equipment = data.equipment;
+      STATE.targetTypes = data.target_types || [];
+      populateTargetTypeDropdowns();
 
       let hasNewRig = false;
       STATE.rigs.forEach(r => {
@@ -2776,6 +2740,42 @@
 
     function escAttr(str) {
       return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    }
+
+    function populateTargetTypeDropdowns() {
+      const types = STATE.targetTypes || [];
+
+      // 1. Portfolio Filter dropdown (#flt-pf-type) — grouped by unique acronym (Nbl, PlN, SNR, Glx, ...)
+      const fltSel = document.getElementById('flt-pf-type');
+      if (fltSel) {
+        const prev = STATE.portfolioFilters.type || 'All';
+        const seenAcronyms = new Set();
+        const filterOpts = ['<option value="All">All Types</option>'];
+        types.forEach(t => {
+          if (!seenAcronyms.has(t.acronym)) {
+            seenAcronyms.add(t.acronym);
+            filterOpts.push(`<option value="${escAttr(t.acronym)}">${t.filter_group_label}</option>`);
+          }
+        });
+        fltSel.innerHTML = filterOpts.join('');
+        fltSel.value = seenAcronyms.has(prev) ? prev : 'All';
+      }
+
+      // 2. Edit Target (singular) dropdown (#edit-t-type)
+      const editSel = document.getElementById('edit-t-type');
+      if (editSel) {
+        editSel.innerHTML = types
+          .map(t => `<option value="${escAttr(t.name)}">${t.name} (${t.acronym})</option>`)
+          .join('');
+      }
+
+      // 3. Bulk Edit Targets dropdown (#bt-type) — keeps "Keep Unchanged" as the first option
+      const bulkSel = document.getElementById('bt-type');
+      if (bulkSel) {
+        bulkSel.innerHTML =
+          '<option value="">— Keep Unchanged —</option>' +
+          types.map(t => `<option value="${escAttr(t.name)}">${t.name} (${t.acronym})</option>`).join('');
+      }
     }
 
     function populatePortfolioFilterDropdown() {
@@ -4763,9 +4763,19 @@
     function openEditTargetModal() {
       const t = STATE.portfolio.find(x => x.id === STATE.selectedTargetId);
       if (!t) return;
+
+      const editTypeSel = document.getElementById('edit-t-type');
+      const curType = t.target_type || 'Unknown';
+      if (!Array.from(editTypeSel.options).some(o => o.value === curType)) {
+        const opt = document.createElement('option');
+        opt.value = curType;
+        opt.textContent = `${curType} (${t.type_acronym || 'DSO'})`;
+        editTypeSel.appendChild(opt);
+      }
+
       document.getElementById('edit-t-name').value = t.canonical_name;
       document.getElementById('edit-t-common').value = t.common_name || '';
-      document.getElementById('edit-t-type').value = t.target_type || 'Unknown';
+      editTypeSel.value = curType;
       document.getElementById('edit-t-status').value = t.status || 'In Progress';
       document.getElementById('edit-t-notes').value = t.notes || '';
       document.getElementById('modal-backdrop').classList.remove('hidden');

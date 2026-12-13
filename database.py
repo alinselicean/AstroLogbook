@@ -231,6 +231,14 @@ class LogbookDatabase:
                 session_id INTEGER,
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE RESTRICT
             );
+
+            CREATE TABLE IF NOT EXISTS target_types (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                acronym TEXT NOT NULL,
+                filter_group_label TEXT NOT NULL,
+                sort_order INTEGER DEFAULT 100
+            );            
             """
         )
 
@@ -346,6 +354,109 @@ class LogbookDatabase:
                 self.conn.execute("PRAGMA foreign_keys = ON;")
             return
 
+    def _generate_unique_acronym(self, clean_name: str, existing_acronyms: set[str]) -> str:
+        """
+        Generates a 3-character acronym for a novel target type, avoiding
+        collisions with existing acronyms in target_types.
+        """
+        base = get_target_type_acronym(clean_name)
+        existing_lower = {a.lower() for a in existing_acronyms}
+
+        # Standard astronomical families are allowed to share group acronyms (e.g., Nbl, Glx)
+        known_family_acronyms = {"nbl", "pln", "snr", "glx", "ocl", "gcl", "str", "exo", "cmt", "sol", "dso"}
+        if base.lower() in known_family_acronyms or base.lower() not in existing_lower:
+            return base
+
+        # 1. Try multi-word initials + consonant (e.g., "Molecular Cloud" -> "MCl")
+        words = [w for w in re.split(r"[^A-Za-z0-9]+", clean_name) if w]
+        if len(words) >= 2:
+            cand = (words[0][0] + words[1][:2]).capitalize()
+            if len(cand) == 3 and cand.lower() not in existing_lower:
+                return cand
+
+        # 2. Try first 2 letters + subsequent characters from the primary word
+        letters = re.sub(r"[^A-Za-z]", "", clean_name)
+        if len(letters) >= 3:
+            prefix = letters[:2].capitalize()
+            for ch in letters[2:]:
+                cand = f"{prefix}{ch.lower()}"
+                if cand.lower() not in existing_lower:
+                    return cand
+
+        # 3. Numeric suffix fallback (e.g., "As2", "As3")
+        prefix2 = (letters[:2] or "Ty").capitalize()
+        for idx in range(2, 100):
+            cand = f"{prefix2}{idx}"
+            if cand.lower() not in existing_lower:
+                return cand
+
+        return base
+
+    def ensure_target_type(self, type_name: str, auto_commit: bool = True) -> str:
+        """
+        Resolves a target_type against existing rows in target_types (exact or
+        token-subset match) without hardcoded alias dictionaries. Registers truly
+        novel types with a collision-free 3-letter acronym and incremental sort_order
+        (placing unknown/unclassified variants above 9000).
+        """
+        clean = (type_name or "").strip() or "Unknown"
+        clean_low = clean.lower()
+
+        rows = self.conn.execute(
+            "SELECT name, acronym, filter_group_label, sort_order FROM target_types ORDER BY sort_order ASC, id ASC"
+        ).fetchall()
+
+        # 1. Exact case-insensitive match
+        for r in rows:
+            if r["name"].lower() == clean_low:
+                return r["name"]
+
+        # 2. Dynamic token match against existing DB types (e.g., "Cluster" -> "Open Cluster")
+        clean_tokens = {tok for tok in re.findall(r"[a-z0-9]+", clean_low) if len(tok) >= 4}
+        if clean_tokens:
+            for r in rows:
+                if r["name"].lower() == "unknown":
+                    continue
+                row_tokens = set(re.findall(r"[a-z0-9]+", r["name"].lower()))
+                if clean_tokens.issubset(row_tokens):
+                    return r["name"]
+
+        # 3. Novel category: generate collision-free acronym
+        existing_acronyms = {r["acronym"] for r in rows}
+        acronym = self._generate_unique_acronym(clean, existing_acronyms)
+
+        group_row = next((r for r in rows if r["acronym"].lower() == acronym.lower()), None)
+        group_label = group_row["filter_group_label"] if group_row else f"{clean} ({acronym})"
+
+        # 4. Place unknown/unclassified types at the tail (>= 9000); normal types stay below 9000
+        is_unknown_variant = (
+            acronym.upper() == "DSO"
+            or any(k in clean_low for k in ("unknown", "unclassified", "other", "misc"))
+        )
+        if is_unknown_variant:
+            max_tail = max(
+                (int(r["sort_order"] or 9000) for r in rows if int(r["sort_order"] or 0) >= 9000),
+                default=9000,
+            )
+            next_sort_order = max_tail + 10
+        else:
+            max_regular = max(
+                (int(r["sort_order"] or 0) for r in rows if int(r["sort_order"] or 0) < 9000),
+                default=0,
+            )
+            next_sort_order = max_regular + 10
+
+        self.conn.execute(
+            """
+            INSERT OR IGNORE INTO target_types (name, acronym, filter_group_label, sort_order)
+            VALUES (?, ?, ?, ?)
+            """,
+            (clean, acronym, group_label, next_sort_order),
+        )
+        if auto_commit:
+            self.conn.commit()
+        return clean
+
     def _ensure_default_placeholders(self):
         cur = self.conn.cursor()
         cur.execute("SELECT COUNT(*) FROM filters")
@@ -366,6 +477,44 @@ class LogbookDatabase:
             ]
             cur.executemany("INSERT OR IGNORE INTO filters (name, band_type) VALUES (?, ?)", default_filters)
             self.conn.commit()
+
+        cur.execute("SELECT COUNT(*) FROM target_types")
+        if cur.fetchone()[0] == 0:
+            default_target_types = [
+                ("Emission Nebula", "Nbl", "Nebulae (Nbl)", 10),
+                ("Reflection Nebula", "Nbl", "Nebulae (Nbl)", 20),
+                ("Planetary Nebula", "PlN", "Planetary Nebula (PlN)", 30),
+                ("Supernova Remnant", "SNR", "Supernova Remnant (SNR)", 40),
+                ("Galaxy", "Glx", "Galaxies (Glx)", 50),
+                ("Open Cluster", "OCl", "Open Cluster (OCl)", 60),
+                ("Globular Cluster", "GCl", "Globular Cluster (GCl)", 70),
+                ("Star", "Str", "Stars (Str)", 80),
+                ("Exoplanet", "Exo", "Exoplanets (Exo)", 90),
+                ("Comet", "Cmt", "Comets (Cmt)", 100),
+                ("Solar System", "Sol", "Solar System (Sol)", 110),
+                ("Unknown", "DSO", "Unknown / DSO", 9000),
+            ]
+            cur.executemany(
+                "INSERT OR IGNORE INTO target_types (name, acronym, filter_group_label, sort_order) VALUES (?, ?, ?, ?)",
+                default_target_types,
+            )
+
+        # Keep Unknown pinned at the very bottom even on existing databases
+        cur.execute("UPDATE target_types SET sort_order = 9000 WHERE LOWER(name) = 'unknown'")
+
+        # Self-heal: register any custom target_type already stored in targets
+        distinct_types = self.conn.execute(
+            "SELECT DISTINCT TRIM(target_type) AS tt FROM targets WHERE target_type IS NOT NULL AND TRIM(target_type) != ''"
+        ).fetchall()
+        for row in distinct_types:
+            self.ensure_target_type(row["tt"], auto_commit=False)
+        self.conn.commit()
+
+    def get_target_types(self) -> list[dict]:
+            rows = self.conn.execute(
+                "SELECT id, name, acronym, filter_group_label, sort_order FROM target_types ORDER BY sort_order ASC, name ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     # =========================================================================
     # SCANNED FILES INDEX
@@ -511,6 +660,7 @@ class LogbookDatabase:
                 or new_ra != cur_ra
                 or new_dec != cur_dec
             ):
+                new_type = self.ensure_target_type(new_type, auto_commit=False)
                 self.conn.execute(
                     "UPDATE targets SET common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ? WHERE id = ?",
                     (new_common, new_type, new_ra, new_dec, r["id"]),
@@ -577,6 +727,7 @@ class LogbookDatabase:
         )
 
     def save_target(self, t: Target):
+        t.target_type = self.ensure_target_type(t.target_type, auto_commit=False)
         self.conn.execute(
             """
             UPDATE targets
@@ -728,6 +879,10 @@ class LogbookDatabase:
     def get_portfolio_summary(self) -> list[dict]:
         targets = self.conn.execute("SELECT * FROM targets ORDER BY canonical_name").fetchall()
         results: list[dict] = []
+        type_map = {
+                    row["name"].lower(): row["acronym"]
+                    for row in self.conn.execute("SELECT name, acronym FROM target_types").fetchall()
+                }
 
         for t in targets:
             tid = t["id"]
@@ -762,12 +917,14 @@ class LogbookDatabase:
                 hours_by_filter = {}
 
             t_type = t["target_type"] or "Unknown"
+            acronym = type_map.get(t_type.lower()) or get_target_type_acronym(t_type)
+
             results.append({
                 "id": tid,
                 "canonical_name": t["canonical_name"],
                 "common_name": t["common_name"],
                 "target_type": t_type,
-                "type_acronym": get_target_type_acronym(t_type),
+                "type_acronym": acronym,
                 "ra_deg": t["ra_deg"],
                 "dec_deg": t["dec_deg"],
                 "status": t["status"],

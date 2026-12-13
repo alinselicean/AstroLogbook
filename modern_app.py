@@ -290,6 +290,7 @@ def api_bootstrap():
             },
             "portfolio": portfolio,
             "rigs": profiles,
+            "target_types": db.get_target_types(),
             "equipment": {
                 "optics": optics,
                 "cameras": cameras,
@@ -384,21 +385,21 @@ def api_bulk_update_targets(req: BulkTargetUpdateReq):
 
     updates = []
     params = []
-    if req.target_type is not None:
-        updates.append("target_type = ?")
-        params.append(req.target_type.strip())
-    if req.status is not None:
-        updates.append("status = ?")
-        params.append(req.status.strip())
-    if req.notes is not None:
-        updates.append("notes = ?")
-        params.append(req.notes.strip())
-
-    if not updates:
-        return {"status": "ok", "updated": 0}
-
     db = get_db()
     try:
+        if req.target_type is not None:
+            updates.append("target_type = ?")
+            params.append(req.target_type.strip())
+        if req.status is not None:
+            updates.append("status = ?")
+            params.append(req.status.strip())
+        if req.notes is not None:
+            updates.append("notes = ?")
+            params.append(req.notes.strip())
+
+        if not updates:
+            return {"status": "ok", "updated": 0}
+
         placeholders = ",".join("?" for _ in ids)
         sql = f"UPDATE targets SET {', '.join(updates)} WHERE id IN ({placeholders})"
         db.conn.execute(sql, (*params, *ids))
@@ -707,6 +708,7 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
             db.conn.commit()
             return {"status": "merged", "merged_into_id": existing_id}
 
+        canonical_type = db.ensure_target_type(req.target_type)
         db.conn.execute(
             """
             UPDATE targets
@@ -716,7 +718,7 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
             (
                 new_name,
                 req.common_name.strip(),
-                req.target_type.strip(),
+                req.canonical_name,
                 req.status.strip(),
                 req.notes.strip(),
                 target_id,

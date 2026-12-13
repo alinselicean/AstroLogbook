@@ -1076,7 +1076,11 @@
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-slate-400">Assigned Rig</span>
-          <select id="edit-s-rig" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"></select>
+          <select id="edit-s-rig" onchange="syncEditSessionCameraPlaceholder()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"></select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">Camera Override</span>
+          <select id="edit-s-camera" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"></select>
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-slate-400">Filter</span>
@@ -1112,7 +1116,7 @@
             <option value="4">4×4</option>
           </select>
         </label>
-        <label class="flex flex-col gap-1 col-span-2">
+        <label class="flex flex-col gap-1">
           <span class="text-slate-400">Camera Rotation (°)</span>
           <input id="edit-s-rotation" type="number" step="0.1" min="0" max="360" placeholder="e.g. 0 or 45.0"
             class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
@@ -1393,6 +1397,15 @@
       return parts.length ? parts.join(' ') : '-';
     }
 
+    function syncEditSessionCameraPlaceholder() {
+      const rigId = parseInt(document.getElementById('edit-s-rig').value || '0', 10);
+      const rigObj = STATE.rigs.find(r => r.rig_id === rigId);
+      const firstOpt = document.querySelector('#edit-s-camera option[value=""]');
+      if (firstOpt) {
+        firstOpt.textContent = rigObj ? `Default (${rigObj.camera_name})` : 'Default (Rig Camera)';
+      }
+    }
+    
     function openEditSessionModal(sessionId) {
       const s = (STATE.currentSessions || []).find(x => x.id === sessionId);
       if (!s) return;
@@ -1401,7 +1414,15 @@
       document.getElementById('edit-s-date').value = s.session_date || getLocalTodayIso();
 
       const rigSel = document.getElementById('edit-s-rig');
-      rigSel.innerHTML = `<option value="">Unassigned Rig</option>` +
+      const camSel = document.getElementById('edit-s-camera');
+      const rigObj = STATE.rigs.find(r => r.rig_id === s.rig_id);
+      const defaultCamLabel = rigObj ? `Default (${rigObj.camera_name})` : 'Default (Rig Camera)';
+      camSel.innerHTML = `<option value="">${defaultCamLabel}</option>` +
+        STATE.equipment.cameras.map(c =>
+          `<option value="${c.id}" ${c.id === s.camera_id ? 'selected' : ''}>${c.name} ${Boolean(c.is_mono) ? '[MONO]' : '[OSC]'}</option>`
+        ).join('');
+        
+        rigSel.innerHTML = `<option value="">Unassigned Rig</option>` +
         STATE.rigs.map(r => `<option value="${r.rig_id}" ${r.rig_id === s.rig_id ? 'selected' : ''}>${r.rig_name}</option>`).join('');
 
       const fltSel = document.getElementById('edit-s-filter');
@@ -1454,11 +1475,13 @@
       if (document.getElementById('edit-s-cal-df').checked) mask |= 8;
 
       const rigVal = document.getElementById('edit-s-rig').value;
+      const camVal = document.getElementById('edit-s-camera').value;
       const gainRaw = document.getElementById('edit-s-gain').value.trim();
       const rotRaw = document.getElementById('edit-s-rotation').value.trim();
       const body = {
         session_date: document.getElementById('edit-s-date').value,
         rig_id: rigVal ? parseInt(rigVal, 10) : null,
+        camera_id: camVal ? parseInt(camVal, 10) : null,
         filter_name: document.getElementById('edit-s-filter').value,
         calib_mask: mask,
         frame_count: parseInt(document.getElementById('edit-s-frames').value || '0', 10),
@@ -2673,6 +2696,9 @@ function renderPortfolio(resetPage = false) {
         const gainStr = (s.gain !== null && s.gain !== undefined) ? `${s.gain}` : '-';
         const binVal = s.binning || 1;
         const binBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] ${binVal > 1 ? 'bg-amber-500/15 text-amber-300 border border-amber-400/30 font-bold' : 'bg-slate-800/80 text-slate-300'}">${binVal}×${binVal}</span>`;
+        const camOverrideTag = (s.camera_id && s.effective_camera_name)
+          ? ` <span class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-mono bg-purple-500/15 text-purple-300 border border-purple-400/25" title="Session camera override: ${s.effective_camera_name}">${s.effective_camera_name}</span>`
+          : '';
         const rigSensorBadge = (s.is_mono !== null && s.is_mono !== undefined)
           ? ` <span class="ml-1.5 align-middle">${sensorIconOnlyHtml(s.is_mono)}</span>`
           : '';
@@ -2694,7 +2720,7 @@ function renderPortfolio(resetPage = false) {
               : '');
         tr.innerHTML = `
           <td class="py-2 px-3 font-mono text-slate-300">${s.session_date}</td>
-          <td class="py-2 px-3 text-slate-200">${s.rig_name || 'Unassigned Rig'}${rigSensorBadge}</td>
+          <td class="py-2 px-3 text-slate-200">${s.rig_name || 'Unassigned Rig'}${camOverrideTag}${rigSensorBadge}</td>
           <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">${s.filter_name || '-'}</span></td>
           <td class="py-2 px-2 text-center">${binBadge}</td>
           <td class="py-2 px-3 text-center font-mono text-slate-300">${calibStr}</td>

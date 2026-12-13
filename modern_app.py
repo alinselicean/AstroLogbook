@@ -126,6 +126,7 @@ class TargetUpdateReq(BaseModel):
 class SessionUpdateReq(BaseModel):
     session_date: str
     rig_id: int | None = None
+    camera_id: int | None = None
     filter_name: str = ""
     calib_mask: int = 0
     frame_count: int
@@ -535,13 +536,14 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
         db.conn.execute(
             """
             UPDATE sessions
-            SET session_date = ?, rig_id = ?, filter_name = ?, calib_mask = ?,
+            SET session_date = ?, rig_id = ?, camera_id = ?, filter_name = ?, calib_mask = ?,
                 frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?, rotation_angle = ?, notes = ?
             WHERE id = ?
             """,
             (
                 req.session_date.strip(),
                 req.rig_id,
+                req.camera_id,
                 req.filter_name.strip() or "No Filter",
                 int(req.calib_mask),
                 int(req.frame_count),
@@ -677,15 +679,17 @@ def api_add_camera(req: CameraReq):
 def api_del_camera(item_id: int):
     db = get_db()
     try:
-        cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM rigs WHERE camera_id = ?", (item_id,)).fetchone()["cnt"]
-        if cnt > 0:
-            raise HTTPException(status_code=409, detail=f"Cannot delete camera: used by {cnt} configured rig(s).")
+        rig_cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM rigs WHERE camera_id = ?", (item_id,)).fetchone()["cnt"]
+        if rig_cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete camera: used by {rig_cnt} configured rig(s).")
+        sess_cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM sessions WHERE camera_id = ?", (item_id,)).fetchone()["cnt"]
+        if sess_cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete camera: assigned as override on {sess_cnt} session(s).")
         db.conn.execute("DELETE FROM cameras WHERE id = ?", (item_id,))
         db.conn.commit()
         return {"status": "ok"}
     finally:
         db.close()
-
 
 @app.post("/api/equipment/filters")
 def api_add_filter(req: FilterReq):
@@ -810,6 +814,7 @@ def api_scan_fits():
                 id=existing["id"] if existing else None,
                 target_id=t_obj.id,
                 rig_id=d.matched_rig_id,
+                camera_id=d.matched_camera_id,
                 session_date=d.session_date,
                 filter_name=d.filter_name,
                 calib_mask=d.calib_mask,

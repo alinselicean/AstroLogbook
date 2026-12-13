@@ -121,8 +121,37 @@ class TargetUpdateReq(BaseModel):
     target_type: str = "Unknown"
     status: str = "In Progress"
     notes: str = ""
+    force_merge: bool = False
+
+class BulkTargetUpdateReq(BaseModel):
+    target_ids: list[int]
+    target_type: str | None = None
+    status: str | None = None
+    notes: str | None = None
 
 
+class BulkSessionUpdateReq(BaseModel):
+    session_ids: list[int]
+    session_date: str | None = None
+    rig_id: int | None = None
+    clear_rig: bool = False
+    camera_id: int | None = None
+    clear_camera: bool = False
+    filter_name: str | None = None
+    calib_mask: int | None = None
+    frame_count: int | None = None
+    exposure_sec: float | None = None
+    gain: int | None = None
+    clear_gain: bool = False
+    binning: int | None = None
+    rotation_angle: float | None = None
+    clear_rotation: bool = False
+    notes: str | None = None
+
+class MoveSessionsReq(BaseModel):
+    session_ids: list[int]
+    dest_target_id: int
+    
 class SessionUpdateReq(BaseModel):
     session_date: str
     rig_id: int | None = None
@@ -347,6 +376,145 @@ def api_open_folder(req: OpenFolderReq):
 # =============================================================================
 # LOGBOOK & TARGETS CRUD
 # =============================================================================
+@app.put("/api/targets/bulk")
+def api_bulk_update_targets(req: BulkTargetUpdateReq):
+    ids = [int(x) for x in req.target_ids if x]
+    if not ids:
+        raise HTTPException(status_code=400, detail="No targets selected.")
+
+    updates = []
+    params = []
+    if req.target_type is not None:
+        updates.append("target_type = ?")
+        params.append(req.target_type.strip())
+    if req.status is not None:
+        updates.append("status = ?")
+        params.append(req.status.strip())
+    if req.notes is not None:
+        updates.append("notes = ?")
+        params.append(req.notes.strip())
+
+    if not updates:
+        return {"status": "ok", "updated": 0}
+
+    db = get_db()
+    try:
+        placeholders = ",".join("?" for _ in ids)
+        sql = f"UPDATE targets SET {', '.join(updates)} WHERE id IN ({placeholders})"
+        db.conn.execute(sql, (*params, *ids))
+        db.conn.commit()
+        return {"status": "ok", "updated": len(ids)}
+    finally:
+        db.close()
+
+
+@app.put("/api/sessions/bulk")
+def api_bulk_update_sessions(req: BulkSessionUpdateReq):
+    ids = [int(x) for x in req.session_ids if x]
+    if not ids:
+        raise HTTPException(status_code=400, detail="No sessions selected.")
+
+    updates = []
+    params = []
+
+    if req.session_date is not None:
+        updates.append("session_date = ?")
+        params.append(req.session_date.strip())
+    if req.clear_rig:
+        updates.append("rig_id = NULL")
+    elif req.rig_id is not None:
+        updates.append("rig_id = ?")
+        params.append(int(req.rig_id))
+
+    if req.clear_camera:
+        updates.append("camera_id = NULL")
+    elif req.camera_id is not None:
+        updates.append("camera_id = ?")
+        params.append(int(req.camera_id))
+
+    if req.filter_name is not None:
+        updates.append("filter_name = ?")
+        params.append(req.filter_name.strip() or "No Filter")
+    if req.calib_mask is not None:
+        updates.append("calib_mask = ?")
+        params.append(int(req.calib_mask))
+    if req.frame_count is not None:
+        updates.append("frame_count = ?")
+        params.append(max(0, int(req.frame_count)))
+    if req.exposure_sec is not None:
+        updates.append("exposure_sec = ?")
+        params.append(max(0.0, float(req.exposure_sec)))
+
+    if req.clear_gain:
+        updates.append("gain = NULL")
+    elif req.gain is not None:
+        updates.append("gain = ?")
+        params.append(int(req.gain))
+
+    if req.binning is not None:
+        updates.append("binning = ?")
+        params.append(max(1, int(req.binning)))
+
+    if req.clear_rotation:
+        updates.append("rotation_angle = NULL")
+    elif req.rotation_angle is not None:
+        updates.append("rotation_angle = ?")
+        params.append(round(float(req.rotation_angle), 2))
+
+    if req.notes is not None:
+        updates.append("notes = ?")
+        params.append(req.notes.strip())
+
+    if not updates:
+        return {"status": "ok", "updated": 0}
+
+    db = get_db()
+    try:
+        placeholders = ",".join("?" for _ in ids)
+        sql = f"UPDATE sessions SET {', '.join(updates)} WHERE id IN ({placeholders})"
+        db.conn.execute(sql, (*params, *ids))
+
+        if req.frame_count is not None or req.exposure_sec is not None:
+            db.conn.execute(
+                f"UPDATE sessions SET total_integration_sec = ROUND(frame_count * exposure_sec, 2) WHERE id IN ({placeholders})",
+                ids,
+            )
+
+        db.conn.commit()
+        return {"status": "ok", "updated": len(ids)}
+    finally:
+        db.close()
+
+@app.put("/api/sessions/move-target")
+def api_move_sessions(req: MoveSessionsReq):
+    ids = [int(x) for x in req.session_ids if x]
+    if not ids:
+        raise HTTPException(status_code=400, detail="No sessions selected.")
+
+    db = get_db()
+    try:
+        dest = db.conn.execute(
+            "SELECT id, canonical_name FROM targets WHERE id = ?",
+            (int(req.dest_target_id),),
+        ).fetchone()
+        if not dest:
+            raise HTTPException(status_code=404, detail="Destination target not found.")
+
+        placeholders = ",".join("?" for _ in ids)
+        db.conn.execute(
+            f"UPDATE sessions SET target_id = ? WHERE id IN ({placeholders})",
+            (int(req.dest_target_id), *ids),
+        )
+        db.conn.commit()
+        return {
+            "status": "ok",
+            "moved": len(ids),
+            "dest_target_id": int(dest["id"]),
+            "dest_canonical_name": dest["canonical_name"],
+        }
+    finally:
+        db.close()
+        
 @app.post("/api/targets/enrich")
 def api_enrich_targets():
     db = get_db()
@@ -482,8 +650,63 @@ def api_target_sessions(target_id: int):
 
 @app.put("/api/targets/{target_id}")
 def api_update_target(target_id: int, req: TargetUpdateReq):
+    new_name = req.canonical_name.strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Canonical name cannot be empty.")
+
     db = get_db()
     try:
+        src_row = db.conn.execute(
+            "SELECT canonical_name FROM targets WHERE id = ?",
+            (target_id,),
+        ).fetchone()
+        if not src_row:
+            raise HTTPException(status_code=404, detail="Source target not found.")
+
+        dup = db.conn.execute(
+            """
+            SELECT t.id, t.canonical_name, t.common_name, t.target_type, t.status,
+                   COUNT(s.id) AS session_count,
+                   COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS total_hours
+            FROM targets t
+            LEFT JOIN sessions s ON s.target_id = t.id
+            WHERE LOWER(t.canonical_name) = LOWER(?) AND t.id != ?
+            GROUP BY t.id
+            """,
+            (new_name, target_id),
+        ).fetchone()
+
+        if dup:
+            existing_id = int(dup["id"])
+            if not req.force_merge:
+                src_cnt = db.conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM sessions WHERE target_id = ?",
+                    (target_id,),
+                ).fetchone()["cnt"]
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "DUPLICATE_TARGET",
+                        "src_name": src_row["canonical_name"],
+                        "src_sessions": int(src_cnt),
+                        "existing_id": existing_id,
+                        "existing_name": dup["canonical_name"],
+                        "existing_common": dup["common_name"] or "",
+                        "existing_type": dup["target_type"] or "Unknown",
+                        "existing_status": dup["status"] or "In Progress",
+                        "existing_sessions": int(dup["session_count"] or 0),
+                        "existing_hours": round(float(dup["total_hours"] or 0.0), 2),
+                    },
+                )
+
+            db.conn.execute(
+                "UPDATE sessions SET target_id = ? WHERE target_id = ?",
+                (existing_id, target_id),
+            )
+            db.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
+            db.conn.commit()
+            return {"status": "merged", "merged_into_id": existing_id}
+
         db.conn.execute(
             """
             UPDATE targets
@@ -491,7 +714,7 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
             WHERE id = ?
             """,
             (
-                req.canonical_name.strip(),
+                new_name,
                 req.common_name.strip(),
                 req.target_type.strip(),
                 req.status.strip(),
@@ -503,7 +726,6 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
         return {"status": "ok"}
     finally:
         db.close()
-
 
 @app.delete("/api/targets/{target_id}")
 def api_delete_target(target_id: int):
@@ -572,7 +794,6 @@ def api_delete_session(session_id: int):
         return {"status": "ok"}
     finally:
         db.close()
-
 
 # =============================================================================
 # EQUIPMENT & RIGS CRUD

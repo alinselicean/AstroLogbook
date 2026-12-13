@@ -566,6 +566,25 @@
                 </div>
               </div>
             </div>
+            <!-- PORTFOLIO MULTI-SELECT TOOLBAR -->
+            <div class="px-3 py-1.5 border-b border-slate-800/80 bg-slate-950/60 flex items-center justify-between text-[11px]">
+              <div class="flex items-center gap-1.5">
+                <span class="text-slate-400">Select:</span>
+                <button type="button" onclick="selectAllVisibleTargets(true)"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700/80 font-medium transition cursor-pointer">
+                  All
+                </button>
+                <button type="button" onclick="selectAllVisibleTargets(false)"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 font-medium transition cursor-pointer">
+                  None
+                </button>
+                <span id="pf-selected-count" class="ml-1 font-mono text-slate-400">0 selected</span>
+              </div>
+              <button id="btn-bulk-edit-targets" type="button" onclick="handleTargetBulkOrSingleEdit()" disabled
+                class="px-2.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-sky-400/35 font-semibold transition cursor-pointer">
+                Edit Selected
+              </button>
+            </div>            
             <div id="portfolio-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/50"></div>
             <div id="portfolio-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
           </div>
@@ -582,6 +601,10 @@
                   <p id="detail-sub" class="text-xs text-slate-400 mt-0.5">Right-click any target or session row for quick actions</p>
                 </div>
                 <div data-help="logbook_sessions" class="flex items-center gap-2 shrink-0">
+                  <button id="btn-bulk-sessions-header" onclick="openBulkSessionsForCurrentTarget()" title="Bulk Edit All Sessions for this Target"
+                    class="hidden px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 text-[11px] font-semibold transition cursor-pointer">
+                    Bulk Edit Sessions
+                  </button>
                   <button id="btn-edit-target" onclick="openEditTargetModal()" title="Edit Target Details"
                     class="hidden p-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 transition">
                     <span id="icon-slot-edit-target"></span>
@@ -613,10 +636,33 @@
               </div>
             </div>
 
+            <!-- SESSIONS MULTI-SELECT TOOLBAR -->
+            <div id="sessions-select-bar" class="hidden px-3.5 py-1.5 border-b border-slate-800/80 bg-slate-950/60 flex items-center justify-between text-[11px] shrink-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-slate-400">Sessions:</span>
+                <button type="button" onclick="selectAllVisibleSessions(true)"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700/80 font-medium transition cursor-pointer">
+                  All
+                </button>
+                <button type="button" onclick="selectAllVisibleSessions(false)"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 font-medium transition cursor-pointer">
+                  None
+                </button>
+                <span id="sess-selected-count" class="ml-1 font-mono text-slate-400">0 selected</span>
+              </div>
+              <button id="btn-bulk-edit-sessions" type="button" onclick="handleSessionBulkOrSingleEdit()" disabled
+                class="px-2.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-sky-400/35 font-semibold transition cursor-pointer">
+                Edit Selected
+              </button>
+            </div>
+
             <div class="flex-1 overflow-y-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead class="bg-slate-950/70 text-slate-400 sticky top-0">
                   <tr>
+                    <th class="py-2 px-2.5 w-8 text-center">
+                      <input id="chk-sessions-header" type="checkbox" onchange="selectAllVisibleSessions(this.checked)" title="Select / Deselect all displayed sessions" class="accent-sky-400 cursor-pointer" />
+                    </th>
                     <th class="py-2 px-3">Night Date</th>
                     <th class="py-2 px-3">Rig Setup</th>
                     <th class="py-2 px-3">Filter</th>
@@ -1133,7 +1179,7 @@
       <textarea id="edit-t-notes" rows="3" placeholder="Notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
       <div class="flex justify-end gap-2 mt-1">
         <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
-        <button onclick="saveTargetEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Changes</button>
+        <button onclick="saveTargetEdit(false)" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Changes</button>
       </div>
     </div>
 
@@ -1199,6 +1245,178 @@
       <div class="flex justify-end gap-2 mt-1">
         <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
         <button onclick="saveSessionEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Session</button>
+      </div>
+    </div>
+
+    <!-- BULK EDIT TARGETS MODAL -->
+    <div id="modal-bulk-targets" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 id="bulk-t-title" class="text-sm font-bold text-sky-300">Bulk Edit Targets (0 selected)</h3>
+        <span class="text-[10px] text-slate-400">Only checked fields will be updated</span>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bt-type" type="checkbox" onchange="toggleBulkField('bt-type', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bt-type" class="w-24 text-slate-300 cursor-pointer">Target Type</label>
+          <select id="bt-type" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 disabled:opacity-40">
+            <option value="Emission Nebula">Emission Nebula (Nbl)</option>
+            <option value="Reflection Nebula">Reflection Nebula (Nbl)</option>
+            <option value="Planetary Nebula">Planetary Nebula (PlN)</option>
+            <option value="Supernova Remnant">Supernova Remnant (SNR)</option>
+            <option value="Galaxy">Galaxy (Glx)</option>
+            <option value="Open Cluster">Open Cluster (OCl)</option>
+            <option value="Globular Cluster">Globular Cluster (GCl)</option>
+            <option value="Star">Star (Str)</option>
+            <option value="Exoplanet">Exoplanet (Exo)</option>
+            <option value="Comet">Comet (Cmt)</option>
+            <option value="Solar System">Solar System (Sol)</option>
+            <option value="Unknown">Unknown (DSO)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bt-status" type="checkbox" onchange="toggleBulkField('bt-status', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bt-status" class="w-24 text-slate-300 cursor-pointer">Status</label>
+          <select id="bt-status" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 disabled:opacity-40">
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+            <option value="Planned">Planned</option>
+          </select>
+        </div>
+
+        <div class="flex items-start gap-2.5">
+          <input id="chk-bt-notes" type="checkbox" onchange="toggleBulkField('bt-notes', this.checked)" class="accent-sky-400 cursor-pointer mt-1.5" />
+          <label for="chk-bt-notes" class="w-24 text-slate-300 cursor-pointer mt-1">Notes</label>
+          <textarea id="bt-notes" rows="2" disabled placeholder="Overwrite notes for selected targets..."
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 disabled:opacity-40"></textarea>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 mt-1 pt-2 border-t border-slate-800/80">
+        <button type="button" onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">Cancel</button>
+        <button type="button" onclick="saveBulkTargetsEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">Apply to Selected</button>
+      </div>
+    </div>
+
+    <!-- BULK EDIT SESSIONS MODAL -->
+    <div id="modal-bulk-sessions" class="hidden glass-card rounded-2xl p-5 w-[490px] flex flex-col gap-3 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 id="bulk-s-title" class="text-sm font-bold text-sky-300">Bulk Edit Sessions (0 selected)</h3>
+        <span class="text-[10px] text-slate-400">Only checked fields will be updated</span>
+      </div>
+
+      <div class="flex flex-col gap-2 max-h-[65vh] overflow-y-auto pr-1">
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-date" type="checkbox" onchange="toggleBulkField('bs-date', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-date" class="w-28 text-slate-300 cursor-pointer">Night Date</label>
+          <input id="bs-date" type="date" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40" />
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-rig" type="checkbox" onchange="toggleBulkField('bs-rig', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-rig" class="w-28 text-slate-300 cursor-pointer">Assigned Rig</label>
+          <select id="bs-rig" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40"></select>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-camera" type="checkbox" onchange="toggleBulkField('bs-camera', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-camera" class="w-28 text-slate-300 cursor-pointer">Camera Override</label>
+          <select id="bs-camera" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40"></select>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-filter" type="checkbox" onchange="toggleBulkField('bs-filter', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-filter" class="w-28 text-slate-300 cursor-pointer">Filter</label>
+          <select id="bs-filter" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40"></select>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-calib" type="checkbox" onchange="toggleBulkField('bs-calib', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-calib" class="w-28 text-slate-300 cursor-pointer">Calibration</label>
+          <div id="bs-calib-wrap" class="flex-1 flex items-center gap-3 h-[28px] px-2.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-200 opacity-40 pointer-events-none">
+            <label class="flex items-center gap-1 cursor-pointer"><input id="bs-cal-d" type="checkbox" class="accent-sky-400" /><span>D</span></label>
+            <label class="flex items-center gap-1 cursor-pointer"><input id="bs-cal-f" type="checkbox" class="accent-sky-400" /><span>F</span></label>
+            <label class="flex items-center gap-1 cursor-pointer"><input id="bs-cal-b" type="checkbox" class="accent-sky-400" /><span>B</span></label>
+            <label class="flex items-center gap-1 cursor-pointer"><input id="bs-cal-df" type="checkbox" class="accent-sky-400" /><span>DF</span></label>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-binning" type="checkbox" onchange="toggleBulkField('bs-binning', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-binning" class="w-28 text-slate-300 cursor-pointer">Binning</label>
+          <select id="bs-binning" disabled class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono disabled:opacity-40">
+            <option value="1">1×1 (Native)</option>
+            <option value="2">2×2</option>
+            <option value="3">3×3</option>
+            <option value="4">4×4</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-gain" type="checkbox" onchange="toggleBulkField('bs-gain', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-gain" class="w-28 text-slate-300 cursor-pointer">Sensor Gain</label>
+          <input id="bs-gain" type="number" disabled placeholder="Leave empty to clear gain" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40" />
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-frames" type="checkbox" onchange="toggleBulkField('bs-frames', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-frames" class="w-28 text-slate-300 cursor-pointer">Sub-Frames</label>
+          <input id="bs-frames" type="number" min="0" disabled placeholder="e.g. 30" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40" />
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-exp" type="checkbox" onchange="toggleBulkField('bs-exp', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-exp" class="w-28 text-slate-300 cursor-pointer">Exposure (s)</label>
+          <input id="bs-exp" type="number" step="0.1" min="0" disabled placeholder="e.g. 180" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40" />
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bs-rotation" type="checkbox" onchange="toggleBulkField('bs-rotation', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bs-rotation" class="w-28 text-slate-300 cursor-pointer">Rotation (°)</label>
+          <input id="bs-rotation" type="number" step="0.1" min="0" max="360" disabled placeholder="Leave empty to clear" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono disabled:opacity-40" />
+        </div>
+
+        <div class="flex items-start gap-2.5">
+          <input id="chk-bs-notes" type="checkbox" onchange="toggleBulkField('bs-notes', this.checked)" class="accent-sky-400 cursor-pointer mt-1.5" />
+          <label for="chk-bs-notes" class="w-28 text-slate-300 cursor-pointer mt-1">Notes</label>
+          <textarea id="bs-notes" rows="2" disabled placeholder="Overwrite notes for selected sessions..."
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 disabled:opacity-40"></textarea>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 mt-1 pt-2 border-t border-slate-800/80">
+        <button type="button" onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">Cancel</button>
+        <button type="button" onclick="saveBulkSessionsEdit()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">Apply to Selected</button>
+      </div>
+    </div>
+
+    <!-- MOVE / MERGE SESSIONS TO OTHER TARGET MODAL -->
+    <div id="modal-move-sessions" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 id="move-s-title" class="text-sm font-bold text-sky-300">Merge Sessions to Other Target</h3>
+        <span id="move-s-count-pill" class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono text-[10px] font-bold">0 selected</span>
+      </div>
+
+      <p id="move-s-desc" class="text-[11px] text-slate-300 leading-relaxed">
+        Select the destination target where the chosen session(s) will be transferred:
+      </p>
+
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-400">Filter Destination Targets</span>
+        <input id="move-s-filter" type="text" oninput="filterMoveTargetOptions()" placeholder="Type target name (e.g. M 42, NGC 7000, Veil)..."
+          class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
+      </label>
+
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-400">Destination Target</span>
+        <select id="move-s-dest" size="6" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+        </select>
+      </label>
+
+      <div class="flex justify-end gap-2 mt-1 pt-2 border-t border-slate-800/80">
+        <button type="button" onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">Cancel</button>
+        <button type="button" onclick="confirmMoveSessionsToTarget()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">Move Sessions →</button>
       </div>
     </div>
 
@@ -1436,7 +1654,9 @@
         filter: 'All',
         bin: 'All',
         data: 'All'
-      }
+      },
+      selectedTargetIds: new Set(),
+      selectedSessionIds: new Set()
     };
 
     let EDIT_EQUIP_CTX = { kind: null, id: null };
@@ -2688,6 +2908,8 @@
           }
           return `${t.canonical_name} ${t.common_name} ${t.type_acronym}`.toLowerCase().includes(q);
         })
+      STATE.lastFilteredTargets = filteredSorted;
+      updateTargetSelectionUi();
 
       const pag = STATE.pagination.portfolio;
       renderPaginationBar('portfolio-pagination', filteredSorted.length, pag, [10, 15, 25, 50, 100], () => {
@@ -2700,7 +2922,7 @@
         .forEach(t => {
           const isSel = t.id === STATE.selectedTargetId;
           const hasPlan = isTargetPlanned(t);
-
+          const isChecked = STATE.selectedTargetIds.has(t.id);
           const el = document.createElement('div');
           if (t.notes && t.notes.trim()) {
             el.title = `Notes: ${t.notes.trim()}`;
@@ -2721,6 +2943,7 @@
             selectTarget(t.id);
             showContextMenu(e, [
               { label: 'Edit Target Details...', action: openEditTargetModal },
+              { label: 'Edit All Sessions for this Target...', action: () => openBulkSessionsForTarget(t.id) },
               { separator: true },
               { label: 'Set Status: In Progress', action: () => quickSetTargetStatus(t, 'In Progress') },
               { label: 'Set Status: Completed', action: () => quickSetTargetStatus(t, 'Completed') },
@@ -2757,12 +2980,17 @@
             : t.status;
 
           el.innerHTML = `
-            <div class="min-w-0 pr-2">
-              <div class="flex items-center gap-1.5">
-                ${typeBadgeHtml(t.type_acronym, t.target_type)}
-                <div class="font-semibold text-xs text-slate-100 truncate">${t.canonical_name}${friendlyHtml}</div>
+            <div class="flex items-center gap-2.5 min-w-0 pr-2">
+              <input type="checkbox" ${isChecked ? 'checked' : ''}
+                onclick="event.stopPropagation(); toggleTargetSelection(${t.id}, this.checked)"
+                class="accent-sky-400 shrink-0 cursor-pointer" />
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  ${typeBadgeHtml(t.type_acronym, t.target_type)}
+                  <div class="font-semibold text-xs text-slate-100 truncate">${t.canonical_name}${friendlyHtml}</div>
+                </div>
+                <div class="flex flex-wrap gap-1 mt-1">${pillsHtml}</div>
               </div>
-              <div class="flex flex-wrap gap-1 mt-1">${pillsHtml}</div>
             </div>
             <div class="text-right shrink-0">
               <div class="text-xs font-bold text-sky-300">${t.total_hours.toFixed(2)}h</div>
@@ -2771,6 +2999,43 @@
           `;
           box.appendChild(el);
         });
+    }
+
+    function toggleTargetSelection(targetId, checked) {
+      if (checked) STATE.selectedTargetIds.add(targetId);
+      else STATE.selectedTargetIds.delete(targetId);
+      updateTargetSelectionUi();
+    }
+
+    function selectAllVisibleTargets(selectAll) {
+      const visible = STATE.lastFilteredTargets || [];
+      visible.forEach(t => {
+        if (selectAll) STATE.selectedTargetIds.add(t.id);
+        else STATE.selectedTargetIds.delete(t.id);
+      });
+      renderPortfolio(false);
+    }
+
+    function updateTargetSelectionUi() {
+      const cnt = STATE.selectedTargetIds.size;
+      const lbl = document.getElementById('pf-selected-count');
+      const btn = document.getElementById('btn-bulk-edit-targets');
+      if (lbl) lbl.textContent = `${cnt} selected`;
+      if (btn) {
+        btn.disabled = cnt === 0;
+        btn.textContent = cnt === 1 ? 'Edit Target (1)' : (cnt > 1 ? `Bulk Edit (${cnt})` : 'Edit Selected');
+      }
+    }
+
+    function handleTargetBulkOrSingleEdit() {
+      const ids = Array.from(STATE.selectedTargetIds);
+      if (ids.length === 0) return;
+      if (ids.length === 1) {
+        STATE.selectedTargetId = ids[0];
+        openEditTargetModal();
+        return;
+      }
+      openBulkTargetsModal(ids);
     }
 
     async function selectTarget(targetId) {
@@ -2842,6 +3107,23 @@
       }
 
       STATE.currentSessions = data.sessions || [];
+      STATE.selectedSessionIds.clear();
+      STATE.lastVisibleSessions = STATE.currentSessions;
+
+      const bulkHeaderBtn = document.getElementById('btn-bulk-sessions-header');
+      const sessSelectBar = document.getElementById('sessions-select-bar');
+      const hasAnySessions = STATE.currentSessions.length > 0;
+
+      if (bulkHeaderBtn) {
+        bulkHeaderBtn.classList.remove('hidden');
+        bulkHeaderBtn.disabled = !hasAnySessions;
+        bulkHeaderBtn.classList.toggle('opacity-40', !hasAnySessions);
+        bulkHeaderBtn.classList.toggle('cursor-not-allowed', !hasAnySessions);
+      }
+      if (sessSelectBar) {
+        sessSelectBar.classList.toggle('hidden', !hasAnySessions);
+      }
+      updateSessionSelectionUi();
 
       const delTargetBtn = document.getElementById('btn-del-target');
       if (delTargetBtn) {
@@ -2876,7 +3158,9 @@
         ? (STATE.currentSessions || []).filter(sessionMatches)
         : (STATE.currentSessions || []);
 
-      rowsToRender.forEach(s => {
+      STATE.lastVisibleSessions = rowsToRender;
+      updateSessionSelectionUi();
+        rowsToRender.forEach(s => {
         const folderPath = (s.folder_path || '').trim();
         const driveLabel = (s.drive_label || '').trim();
         const labelTag = driveLabel ? ` [${driveLabel}]` : '';
@@ -2901,8 +3185,17 @@
         tr.onclick = () => onLogbookSessionClick(s);
         tr.ondblclick = () => openEditSessionModal(s.id);
         tr.oncontextmenu = (e) => {
+          const targetSessionIds = (STATE.selectedSessionIds.size > 0 && STATE.selectedSessionIds.has(s.id))
+            ? Array.from(STATE.selectedSessionIds)
+            : [s.id];
+
+          const moveLabel = targetSessionIds.length > 1
+            ? `Merge Selected Sessions (${targetSessionIds.length}) to Other Target...`
+            : `Merge Session (${s.session_date} • ${s.filter_name}) to Other Target...`;
+
           const menuItems = [
-            { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) }
+            { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) },
+            { label: moveLabel, action: () => openMoveSessionsModal(targetSessionIds) }
           ];
           if (folderPath) {
             menuItems.push({ label: 'Analyze with FITS Inspector', action: () => openFitsInspectorForFolder(folderPath) });
@@ -2942,6 +3235,11 @@
                 </span>`
               : '');
         tr.innerHTML = `
+          <td class="py-2 px-2.5 text-center" onclick="event.stopPropagation()">
+            <input type="checkbox" ${STATE.selectedSessionIds.has(s.id) ? 'checked' : ''}
+              onchange="toggleSessionSelection(${s.id}, this.checked)"
+              class="accent-sky-400 cursor-pointer" />
+          </td>
           <td class="py-2 px-3 font-mono text-slate-300">${s.session_date}</td>
           <td class="py-2 px-3 text-slate-200">${s.rig_name || 'Unassigned Rig'}${camOverrideTag}${rigSensorBadge}</td>
           <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">${s.filter_name || '-'}</span></td>
@@ -2963,6 +3261,74 @@
         `;
         tbody.appendChild(tr);
       });
+    }
+
+    function toggleSessionSelection(sessionId, checked) {
+      if (checked) STATE.selectedSessionIds.add(sessionId);
+      else STATE.selectedSessionIds.delete(sessionId);
+      updateSessionSelectionUi();
+    }
+
+    function selectAllVisibleSessions(selectAll) {
+      const visible = STATE.lastVisibleSessions || [];
+      visible.forEach(s => {
+        if (selectAll) STATE.selectedSessionIds.add(s.id);
+        else STATE.selectedSessionIds.delete(s.id);
+      });
+      renderTargetSessionsTable();
+    }
+
+    function updateSessionSelectionUi() {
+      const cnt = STATE.selectedSessionIds.size;
+      const lbl = document.getElementById('sess-selected-count');
+      const btn = document.getElementById('btn-bulk-edit-sessions');
+      const hdrChk = document.getElementById('chk-sessions-header');
+      const visible = STATE.lastVisibleSessions || [];
+
+      if (lbl) lbl.textContent = `${cnt} selected`;
+      if (btn) {
+        btn.disabled = cnt === 0;
+        btn.textContent = cnt === 1 ? 'Edit Session (1)' : (cnt > 1 ? `Bulk Edit (${cnt})` : 'Edit Selected');
+      }
+      if (hdrChk) {
+        hdrChk.checked = visible.length > 0 && visible.every(s => STATE.selectedSessionIds.has(s.id));
+        hdrChk.indeterminate = cnt > 0 && !hdrChk.checked;
+      }
+    }
+
+    function handleSessionBulkOrSingleEdit() {
+      const ids = Array.from(STATE.selectedSessionIds);
+      if (ids.length === 0) return;
+      if (ids.length === 1) {
+        openEditSessionModal(ids[0]);
+        return;
+      }
+      openBulkSessionsModal(ids);
+    }
+
+    function openBulkSessionsForCurrentTarget() {
+      if (!STATE.selectedTargetId) return;
+      openBulkSessionsForTarget(STATE.selectedTargetId);
+    }
+
+    async function openBulkSessionsForTarget(targetId) {
+      let sessions = STATE.currentSessions || [];
+      if (STATE.selectedTargetId !== targetId) {
+        const res = await fetch(`/api/targets/${targetId}/sessions`);
+        const data = await res.json();
+        sessions = data.sessions || [];
+      }
+      const ids = sessions.map(s => s.id);
+      if (ids.length === 0) {
+        alert('This target has no sessions to edit.');
+        return;
+      }
+      if (ids.length === 1) {
+        STATE.currentSessions = sessions;
+        openEditSessionModal(ids[0]);
+        return;
+      }
+      openBulkSessionsModal(ids);
     }
 
     async function quickSetTargetStatus(t, status) {
@@ -4406,18 +4772,49 @@
       document.getElementById('modal-edit-target').classList.remove('hidden');
     }
 
-    async function saveTargetEdit() {
+    async function saveTargetEdit(forceMerge = false) {
       if (!STATE.selectedTargetId) return;
-      await fetch(`/api/targets/${STATE.selectedTargetId}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          canonical_name: document.getElementById('edit-t-name').value,
-          common_name: document.getElementById('edit-t-common').value,
-          target_type: document.getElementById('edit-t-type').value,
-          status: document.getElementById('edit-t-status').value,
-          notes: document.getElementById('edit-t-notes').value
-        })
+      const payload = {
+        canonical_name: document.getElementById('edit-t-name').value,
+        common_name: document.getElementById('edit-t-common').value,
+        target_type: document.getElementById('edit-t-type').value,
+        status: document.getElementById('edit-t-status').value,
+        notes: document.getElementById('edit-t-notes').value,
+        force_merge: forceMerge
+      };
+
+      const res = await fetch(`/api/targets/${STATE.selectedTargetId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
       });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.detail && data.detail.code === 'DUPLICATE_TARGET') {
+        const d = data.detail;
+        const commonPart = d.existing_common ? ` — ${d.existing_common}` : '';
+        const promptText =
+          `An existing target with the same canonical name was detected:\n\n` +
+          `• Target: ${d.existing_name}${commonPart}\n` +
+          `• Type / Status: ${d.existing_type} • ${d.existing_status}\n` +
+          `• Existing Data: ${d.existing_sessions} session(s) (${d.existing_hours}h)\n\n` +
+          `Merge all ${d.src_sessions} session(s) from "${d.src_name}" into "${d.existing_name}"?\n` +
+          `(OK = Merge into "${d.existing_name}" • Cancel = Keep separate)`;
+
+        if (confirm(promptText)) {
+          return saveTargetEdit(true);
+        }
+        return;
+      }
+
+      if (!res.ok) {
+        alert(`Failed to update target: ${typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)}`);
+        return;
+      }
+
+      if (data.status === 'merged' && data.merged_into_id) {
+        STATE.selectedTargetId = data.merged_into_id;
+      }
       closeModals();
       init();
     }
@@ -4453,6 +4850,287 @@
       document.getElementById('modal-settings').classList.add('hidden');
       document.getElementById('modal-edit-equip').classList.add('hidden');
       document.getElementById('modal-edit-session').classList.add('hidden');
+      document.getElementById('modal-bulk-targets')?.classList.add('hidden');
+      document.getElementById('modal-bulk-sessions')?.classList.add('hidden');
+      document.getElementById('modal-move-sessions')?.classList.add('hidden');
+    }
+
+    let BULK_TARGET_IDS = [];
+    let BULK_SESSION_IDS = [];
+
+    function toggleBulkField(fieldId, enabled) {
+      if (fieldId === 'bs-calib') {
+        const wrap = document.getElementById('bs-calib-wrap');
+        if (wrap) {
+          wrap.classList.toggle('opacity-40', !enabled);
+          wrap.classList.toggle('pointer-events-none', !enabled);
+        }
+        return;
+      }
+      const el = document.getElementById(fieldId);
+      if (el) el.disabled = !enabled;
+    }
+
+    function openBulkTargetsModal(targetIds) {
+      BULK_TARGET_IDS = [...targetIds];
+      document.getElementById('bulk-t-title').textContent = `Bulk Edit Targets (${BULK_TARGET_IDS.length} selected)`;
+
+      ['type', 'status', 'notes'].forEach(k => {
+        const chk = document.getElementById(`chk-bt-${k}`);
+        if (chk) chk.checked = false;
+        toggleBulkField(`bt-${k}`, false);
+      });
+      document.getElementById('bt-notes').value = '';
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-bulk-targets').classList.remove('hidden');
+    }
+
+    async function saveBulkTargetsEdit() {
+      if (!BULK_TARGET_IDS.length) return;
+      const body = { target_ids: BULK_TARGET_IDS };
+      let hasAny = false;
+
+      if (document.getElementById('chk-bt-type').checked) {
+        body.target_type = document.getElementById('bt-type').value;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bt-status').checked) {
+        body.status = document.getElementById('bt-status').value;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bt-notes').checked) {
+        body.notes = document.getElementById('bt-notes').value;
+        hasAny = true;
+      }
+
+      if (!hasAny) {
+        alert('Check at least one field to update.');
+        return;
+      }
+
+      const res = await fetch('/api/targets/bulk', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        STATE.selectedTargetIds.clear();
+        closeModals();
+        init();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err.detail)
+          ? err.detail.map(e => `${e.loc?.join('.')}: ${e.msg}`).join('\n')
+          : (err.detail || 'Unknown error');
+        alert(`Bulk update failed:\n${msg}`);
+      }
+    }
+
+    function openBulkSessionsModal(sessionIds) {
+      BULK_SESSION_IDS = [...sessionIds];
+      document.getElementById('bulk-s-title').textContent = `Bulk Edit Sessions (${BULK_SESSION_IDS.length} selected)`;
+
+      // Populate dropdowns
+      const rigSel = document.getElementById('bs-rig');
+      rigSel.innerHTML = `<option value="">Unassigned Rig</option>` +
+        STATE.rigs.map(r => `<option value="${r.rig_id}">${r.rig_name}</option>`).join('');
+
+      const camSel = document.getElementById('bs-camera');
+      camSel.innerHTML = `<option value="">Default (Rig Camera)</option>` +
+        STATE.equipment.cameras.map(c =>
+          `<option value="${c.id}">${c.name} ${Boolean(c.is_mono) ? '[MONO]' : '[OSC]'}</option>`
+        ).join('');
+
+      const fltSel = document.getElementById('bs-filter');
+      const fltNames = STATE.equipment.filters.map(f => f.name);
+      fltSel.innerHTML = fltNames.map(fn => `<option value="${escAttr(fn)}">${fn}</option>`).join('');
+
+      document.getElementById('bs-date').value = getLocalTodayIso();
+      document.getElementById('bs-cal-d').checked = false;
+      document.getElementById('bs-cal-f').checked = false;
+      document.getElementById('bs-cal-b').checked = false;
+      document.getElementById('bs-cal-df').checked = false;
+      document.getElementById('bs-binning').value = '1';
+      document.getElementById('bs-gain').value = '';
+      document.getElementById('bs-frames').value = '';
+      document.getElementById('bs-exp').value = '';
+      document.getElementById('bs-rotation').value = '';
+      document.getElementById('bs-notes').value = '';
+
+      ['date', 'rig', 'camera', 'filter', 'calib', 'binning', 'gain', 'frames', 'exp', 'rotation', 'notes'].forEach(k => {
+        const chk = document.getElementById(`chk-bs-${k}`);
+        if (chk) chk.checked = false;
+        toggleBulkField(`bs-${k}`, false);
+      });
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-bulk-sessions').classList.remove('hidden');
+    }
+
+    async function saveBulkSessionsEdit() {
+      if (!BULK_SESSION_IDS.length) return;
+      const body = { session_ids: BULK_SESSION_IDS };
+      let hasAny = false;
+
+      if (document.getElementById('chk-bs-date').checked) {
+        body.session_date = document.getElementById('bs-date').value;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-rig').checked) {
+        const rigVal = document.getElementById('bs-rig').value;
+        if (rigVal) body.rig_id = parseInt(rigVal, 10);
+        else body.clear_rig = true;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-camera').checked) {
+        const camVal = document.getElementById('bs-camera').value;
+        if (camVal) body.camera_id = parseInt(camVal, 10);
+        else body.clear_camera = true;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-filter').checked) {
+        body.filter_name = document.getElementById('bs-filter').value;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-calib').checked) {
+        let mask = 0;
+        if (document.getElementById('bs-cal-d').checked) mask |= 1;
+        if (document.getElementById('bs-cal-f').checked) mask |= 2;
+        if (document.getElementById('bs-cal-b').checked) mask |= 4;
+        if (document.getElementById('bs-cal-df').checked) mask |= 8;
+        body.calib_mask = mask;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-binning').checked) {
+        body.binning = parseInt(document.getElementById('bs-binning').value || '1', 10);
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-gain').checked) {
+        const gainRaw = document.getElementById('bs-gain').value.trim();
+        if (gainRaw !== '') body.gain = parseInt(gainRaw, 10);
+        else body.clear_gain = true;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-frames').checked) {
+        body.frame_count = parseInt(document.getElementById('bs-frames').value || '0', 10);
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-exp').checked) {
+        body.exposure_sec = parseFloat(document.getElementById('bs-exp').value || '0');
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-rotation').checked) {
+        const rotRaw = document.getElementById('bs-rotation').value.trim();
+        if (rotRaw !== '') body.rotation_angle = parseFloat(rotRaw);
+        else body.clear_rotation = true;
+        hasAny = true;
+      }
+      if (document.getElementById('chk-bs-notes').checked) {
+        body.notes = document.getElementById('bs-notes').value;
+        hasAny = true;
+      }
+
+      if (!hasAny) {
+        alert('Check at least one field to update.');
+        return;
+      }
+
+      const res = await fetch('/api/sessions/bulk', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        STATE.selectedSessionIds.clear();
+        closeModals();
+        init();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err.detail)
+          ? err.detail.map(e => `${e.loc?.join('.')}: ${e.msg}`).join('\n')
+          : (err.detail || 'Unknown error');
+        alert(`Bulk update failed:\n${msg}`);
+      }
+    }
+
+    let MOVE_SESSION_IDS = [];
+
+    function openMoveSessionsModal(sessionIds) {
+      MOVE_SESSION_IDS = [...sessionIds];
+      if (!MOVE_SESSION_IDS.length) return;
+
+      const candidates = STATE.portfolio.filter(t => t.id !== STATE.selectedTargetId);
+      if (!candidates.length) {
+        alert('There are no other targets in your portfolio to merge these sessions into.');
+        return;
+      }
+
+      const srcTarget = STATE.portfolio.find(t => t.id === STATE.selectedTargetId);
+      const srcName = srcTarget ? srcTarget.canonical_name : 'current target';
+
+      document.getElementById('move-s-title').textContent = 'Merge Sessions to Other Target';
+      document.getElementById('move-s-count-pill').textContent = `${MOVE_SESSION_IDS.length} session(s)`;
+      document.getElementById('move-s-desc').textContent =
+        `Transfer ${MOVE_SESSION_IDS.length} session(s) from "${srcName}" into another existing target:`;
+
+      const filterInp = document.getElementById('move-s-filter');
+      filterInp.value = '';
+      filterMoveTargetOptions();
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-move-sessions').classList.remove('hidden');
+      filterInp.focus();
+    }
+
+    function filterMoveTargetOptions() {
+      const q = (document.getElementById('move-s-filter')?.value || '').trim().toLowerCase();
+      const sel = document.getElementById('move-s-dest');
+      if (!sel) return;
+
+      const options = STATE.portfolio
+        .filter(t => t.id !== STATE.selectedTargetId)
+        .filter(t => `${t.canonical_name} ${t.common_name || ''} ${t.type_acronym || ''}`.toLowerCase().includes(q))
+        .sort((a, b) => a.canonical_name.localeCompare(b.canonical_name));
+
+      sel.innerHTML = options.map(t => {
+        const common = t.common_name ? ` — ${t.common_name}` : '';
+        return `<option value="${t.id}">${t.canonical_name}${common} (${t.total_hours.toFixed(2)}h)</option>`;
+      }).join('');
+
+      if (sel.options.length > 0) sel.selectedIndex = 0;
+    }
+
+    async function confirmMoveSessionsToTarget() {
+      const sel = document.getElementById('move-s-dest');
+      const destId = parseInt(sel?.value || '0', 10);
+      if (!destId || !MOVE_SESSION_IDS.length) {
+        alert('Please select a destination target.');
+        return;
+      }
+
+      const res = await fetch('/api/sessions/move-target', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_ids: MOVE_SESSION_IDS,
+          dest_target_id: destId
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = Array.isArray(data.detail)
+          ? data.detail.map(e => `${e.loc?.join('.')}: ${e.msg}`).join('\n')
+          : (data.detail || 'Unknown error');
+        alert(`Failed to move sessions:\n${msg}`);
+        return;
+      }
+
+      STATE.selectedSessionIds.clear();
+      STATE.selectedTargetId = destId;
+      closeModals();
+      init();
     }
 
     // =========================================================================

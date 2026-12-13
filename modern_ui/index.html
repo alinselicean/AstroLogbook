@@ -1598,6 +1598,8 @@
       if (STATE.portfolio.length > 0) {
         const toSel = STATE.selectedTargetId || STATE.portfolio[0].id;
         selectTarget(toSel);
+      } else {
+          hideLogbookPlannedInspector();
       }
 
       if (hasNewRig && STATE.candidates.length > 0) {
@@ -2744,6 +2746,7 @@ function renderPortfolio(resetPage = false) {
     async function deleteSession(sessionId) {
       if (!confirm('Delete this session entry?')) return;
       await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
+      hideLogbookPlannedInspector();
       init();
     }
 

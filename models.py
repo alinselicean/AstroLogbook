@@ -75,6 +75,7 @@ class Session:
     exposure_sec: float
     total_integration_sec: float
     rig_id: int | None = None
+    camera_id: int | None = None
     filter_name: str = ""
     calib_mask: int = 0        # Bitmask: 1=D, 2=F, 4=B, 8=DF
     rotation_angle: float | None = None  # CAA / rotator angle in degrees

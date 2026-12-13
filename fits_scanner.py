@@ -82,6 +82,7 @@ class DetectedSessionDraft:
     camera_name: str = ""
     optic_name: str = ""
     matched_rig_id: int | None = None
+    matched_camera_id: int | None = None
     rotation_angle: float | None = None
     gain: int | None = None
     binning: int = 1
@@ -253,6 +254,18 @@ def match_rig_id(camera_name: str, optic_name: str, rigs_detailed: list[dict]) -
         return rigs_detailed[0]["id"]
 
     return best_id
+
+
+def match_camera_id(camera_name: str, rigs_detailed: list[dict]) -> int | None:
+    """Matches FITS INSTRUME string against configured cameras via rigs_detailed."""
+    cam_low = camera_name.strip().lower()
+    if not cam_low or not rigs_detailed:
+        return None
+    for rig in rigs_detailed:
+        r_cam = (rig.get("camera_name") or "").strip().lower()
+        if r_cam and (cam_low in r_cam or r_cam in cam_low):
+            return rig.get("camera_id")
+    return None
 
 
 def _detect_sibling_calib_mask(lights_dir: str) -> int:
@@ -428,6 +441,16 @@ def scan_folder_for_new_sessions(
                             )
 
                             if group_key not in groups:
+                                matched_rig = match_rig_id(camera_name, optic_name, rigs_detailed)
+                                matched_cam = match_camera_id(camera_name, rigs_detailed)
+                                rig_default_cam = next(
+                                    (r.get("camera_id") for r in rigs_detailed if r["id"] == matched_rig),
+                                    None,
+                                )
+                                override_cam_id = (
+                                    matched_cam if (matched_cam and matched_cam != rig_default_cam) else None
+                                )
+
                                 groups[group_key] = DetectedSessionDraft(
                                     session_date=session_date,
                                     target_name=target_raw,
@@ -438,7 +461,8 @@ def scan_folder_for_new_sessions(
                                     calib_mask=sibling_calib_mask,
                                     camera_name=camera_name,
                                     optic_name=optic_name,
-                                    matched_rig_id=match_rig_id(camera_name, optic_name, rigs_detailed),
+                                    matched_rig_id=matched_rig,
+                                    matched_camera_id=override_cam_id,
                                     rotation_angle=round(rot_angle, 2) if rot_angle is not None else None,
                                     gain=gain,
                                     binning=binning,

@@ -950,17 +950,25 @@ def api_edit_camera(item_id: int, req: CameraReq):
 
 @app.put("/api/equipment/filters/{item_id}")
 def api_edit_filter(item_id: int, req: FilterReq):
+    new_name = req.name.strip()
     db = get_db()
     try:
+        old_row = db.conn.execute("SELECT name FROM filters WHERE id = ?", (item_id,)).fetchone()
+        old_name = (old_row["name"] or "").strip() if old_row else ""
+
         db.conn.execute(
             "UPDATE filters SET name = ?, band_type = ? WHERE id = ?",
-            (req.name.strip(), req.band_type.strip(), item_id),
+            (new_name, req.band_type.strip(), item_id),
         )
+        if old_name and new_name and old_name != new_name:
+            db.conn.execute(
+                "UPDATE sessions SET filter_name = ? WHERE LOWER(TRIM(filter_name)) = LOWER(?)",
+                (new_name, old_name),
+            )
         db.conn.commit()
         return {"status": "ok"}
     finally:
         db.close()
-
 
 @app.put("/api/equipment/rigs/{rig_id}")
 def api_edit_rig(rig_id: int, req: RigReq):

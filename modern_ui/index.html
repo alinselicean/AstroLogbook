@@ -495,6 +495,13 @@
                 class="px-2.5 py-1.5 rounded-lg text-xs bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 whitespace-nowrap cursor-pointer">
                 ✨ Enrich
               </button>
+              <button id="btn-refresh-portfolio" onclick="refreshLogbookData()" title="Refresh Portfolio & Sessions from database"
+                class="w-7 h-7 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 active:scale-95 text-sky-300 border border-sky-400/35 flex items-center justify-center shrink-0 transition cursor-pointer">
+                <svg id="icon-refresh-portfolio" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+              </button>
             </div>
 
             <!-- COLLAPSIBLE TARGET FILTER PANEL -->
@@ -1622,6 +1629,45 @@
     </div>
   </div>
 
+  <!-- ======================================================================= -->
+  <!-- DSS2 SKY SURVEY LIGHTBOX MODAL (CLICK ON ANY THUMBNAIL)                 -->
+  <!-- ======================================================================= -->
+  <div id="sky-lightbox-modal" onclick="closeSkyLightbox()"
+    class="hidden fixed inset-0 z-50 bg-black/88 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()"
+      class="glass-card rounded-2xl p-4 w-[760px] max-w-full flex flex-col gap-3 text-xs shadow-2xl border border-amber-300/35">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-2.5">
+        <div class="min-w-0">
+          <h3 id="sky-lb-title" class="text-sm font-bold text-amber-200 truncate">DSS2 Sky Survey</h3>
+          <p id="sky-lb-sub" class="text-[11px] font-mono text-slate-400 mt-0.5">J2000 • FOV --°</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg p-0.5 text-[11px] font-mono">
+            <button type="button" onclick="zoomSkyLightbox(0.65)" title="Zoom In (narrower FOV)"
+              class="px-2 py-0.5 rounded hover:bg-slate-800 text-sky-300 font-bold cursor-pointer">+ Zoom</button>
+            <button type="button" onclick="zoomSkyLightbox(1.5)" title="Zoom Out (wider FOV)"
+              class="px-2 py-0.5 rounded hover:bg-slate-800 text-sky-300 font-bold cursor-pointer">- Wide</button>
+          </div>
+          <button type="button" onclick="closeSkyLightbox()"
+            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+
+      <div class="relative w-full aspect-square max-h-[72vh] rounded-xl overflow-hidden border border-slate-800 bg-[#020409] flex items-center justify-center">
+        <img id="sky-lb-img" class="w-full h-full object-contain" alt="DSS2 Full Sky Survey" />
+        <div id="sky-lb-loading"
+          class="hidden absolute px-3 py-1.5 rounded-lg bg-slate-950/90 text-amber-300 border border-amber-300/35 text-xs font-mono">
+          Fetching high-res DSS2 survey...
+        </div>
+        <!-- Subtle center crosshair -->
+        <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-35">
+          <div class="w-5 h-px bg-sky-400"></div>
+          <div class="h-5 w-px bg-sky-400 -ml-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
   let STATE = {
       config: {},
@@ -1653,6 +1699,50 @@
       selectedSessionIds: new Set()
     };
 
+    let SKY_LB_CTX = { title: '', ra: 0, dec: 0, fov: 0.75 };
+
+    function openSkyLightbox(title, ra, dec, fov = 0.75) {
+      if (ra === null || ra === undefined || dec === null || dec === undefined) return;
+      SKY_LB_CTX = {
+        title: title || 'Deep-Sky Object',
+        ra: Number(ra),
+        dec: Number(dec),
+        fov: Math.max(0.10, Math.min(4.5, Number(fov) || 0.75))
+      };
+      document.getElementById('sky-lightbox-modal').classList.remove('hidden');
+      _loadSkyLightboxImage();
+    }
+
+    function zoomSkyLightbox(factor) {
+      SKY_LB_CTX.fov = Math.max(0.10, Math.min(4.5, SKY_LB_CTX.fov * factor));
+      _loadSkyLightboxImage();
+    }
+
+    function _loadSkyLightboxImage() {
+      const { title, ra, dec, fov } = SKY_LB_CTX;
+      document.getElementById('sky-lb-title').textContent = title;
+      document.getElementById('sky-lb-sub').textContent =
+        `RA ${ra.toFixed(4)}° • DEC ${dec.toFixed(4)}° • FOV ${fov.toFixed(2)}° (${Math.round(fov * 60)}') • CDS DSS2 Color`;
+
+      const img = document.getElementById('sky-lb-img');
+      const loader = document.getElementById('sky-lb-loading');
+      loader.classList.remove('hidden');
+      img.classList.add('opacity-40');
+
+      img.onload = () => {
+        loader.classList.add('hidden');
+        img.classList.remove('opacity-40');
+      };
+      img.onerror = () => {
+        loader.textContent = 'DSS2 image unavailable offline';
+      };
+      img.src = `/api/sky-thumbnail?ra=${ra.toFixed(4)}&dec=${dec.toFixed(4)}&fov=${fov.toFixed(2)}&size=1024`;
+    }
+
+    function closeSkyLightbox() {
+      document.getElementById('sky-lightbox-modal')?.classList.add('hidden');
+    }
+    
     let EDIT_EQUIP_CTX = { kind: null, id: null };
 
     // =========================================================================
@@ -2800,6 +2890,46 @@
       }
     }
 
+    async function refreshLogbookData() {
+      const iconEl = document.getElementById('icon-refresh-portfolio');
+      if (iconEl) {
+        iconEl.classList.remove('animate-spin-once');
+        void iconEl.offsetWidth;
+        iconEl.classList.add('animate-spin-once');
+      }
+
+      const res = await fetch('/api/bootstrap');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      STATE.config = data.config;
+      STATE.stats = data.stats;
+      STATE.portfolio = data.portfolio;
+      STATE.rigs = data.rigs;
+      STATE.equipment = data.equipment;
+      STATE.targetTypes = data.target_types || [];
+
+      document.getElementById('kpi-hours').textContent = `${data.stats.total_hours.toFixed(1)} h`;
+      document.getElementById('kpi-frames').textContent = data.stats.total_frames.toLocaleString();
+      document.getElementById('kpi-targets').textContent = data.stats.targets_count;
+      document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
+
+      populateTargetTypeDropdowns();
+      populatePortfolioFilterDropdown();
+      renderPortfolio(false);
+      renderEquipmentTab();
+      renderPlannerRigsStrip();
+
+      if (STATE.portfolio.length > 0) {
+        const stillExists = STATE.portfolio.some(p => p.id === STATE.selectedTargetId);
+        const toSel = stillExists ? STATE.selectedTargetId : STATE.portfolio[0].id;
+        await selectTarget(toSel);
+      } else {
+        STATE.selectedTargetId = null;
+        hideLogbookPlannedInspector();
+      }
+    }
+
     function sensorIconOnlyHtml(isMono) {
       if (Boolean(isMono)) {
         return `<span class="inline-flex items-center align-middle" title="Monochrome Sensor"><svg width="13" height="13" viewBox="0 0 12 12" style="display:inline-block;border-radius:2px;border:1px solid #64748b;"><polygon points="0,0 12,0 0,12" fill="#f8fafc"/><polygon points="12,0 12,12 0,12" fill="#0f172a"/></svg></span>`;
@@ -3094,8 +3224,15 @@
           : '';
         thumbSlot.innerHTML = `${imgHtml}${fallbackHtml}`;
         thumbSlot.classList.remove('hidden');
+
+        const fullLabel = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
+        thumbSlot.onclick = hasCoords
+          ? () => openSkyLightbox(fullLabel, Number(t.ra_deg), Number(t.dec_deg), Number(adaptiveFov))
+          : null;
+        thumbSlot.title = hasCoords ? 'Click to view large DSS2 sky image' : '';
+        thumbSlot.classList.toggle('cursor-zoom-in', hasCoords);
       }
-      
+
       document.getElementById('detail-title').textContent = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
       document.getElementById('detail-sub').textContent = `${t.target_type} • ${t.total_frames} frames • ${t.total_hours.toFixed(2)}h total`;
       document.getElementById('detail-badge').textContent = t.status;
@@ -3921,11 +4058,15 @@
         ? `/api/sky-thumbnail?ra=${Number(m.ra).toFixed(4)}&dec=${Number(m.dec).toFixed(4)}&fov=${Number(fovDeg).toFixed(2)}&size=160`
         : '';
 
+      const thumbClickAttr = hasCoords
+        ? `onclick="event.stopPropagation(); openSkyLightbox('${escAttr(m.subtitle ? `${m.title} — ${m.subtitle}` : m.title)}', ${Number(m.ra)}, ${Number(m.dec)}, ${Number(fovDeg)})" title="Click to view large DSS2 sky image"`
+        : '';
+
       const fallbackHtml = `
-        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#081224] to-slate-950 text-slate-500 select-none">
-          <span class="font-mono text-[11px] font-bold text-indigo-300/80">${m.acronym || 'DSO'}</span>
-          <span class="text-[8px] uppercase tracking-wider text-slate-600 mt-0.5">${hasCoords ? 'DSS2' : 'No Coords'}</span>
-        </div>
+      <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#081224] to-slate-950 text-slate-500 select-none">
+        <span class="font-mono text-[11px] font-bold text-indigo-300/80">${m.acronym || 'DSO'}</span>
+        <span class="text-[8px] uppercase tracking-wider text-slate-600 mt-0.5">${hasCoords ? 'DSS2' : 'No Coords'}</span>
+      </div>
       `;
 
       const imgHtml = hasCoords
@@ -3957,7 +4098,7 @@
       el.innerHTML = `
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
           ${checkboxHtml}
-          <div class="relative w-[68px] h-[68px] rounded-xl overflow-hidden border border-amber-300/35 bg-[#03060c] shrink-0 shadow-md">
+          <div ${thumbClickAttr} class="relative w-[68px] h-[68px] rounded-xl overflow-hidden border border-amber-300/35 bg-[#03060c] shrink-0 shadow-md ${hasCoords ? 'cursor-zoom-in hover:border-amber-300/80 transition' : ''}">
             ${imgHtml}
             ${fallbackHtml}
             ${overlayHtml}

@@ -65,7 +65,8 @@ class Target:
     status: str = "In Progress"   # "Planned", "In Progress", "Completed"
     notes: str = ""
     id: int | None = None
-
+    mag: float | None = None
+    major_arcmin: float | None = None
 
 @dataclass
 class Session:

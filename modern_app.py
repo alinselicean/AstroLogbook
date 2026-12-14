@@ -23,7 +23,9 @@ from fits_inspector import (
     read_full_fits_header,
     render_stretched_fits_jpeg,
     scan_fits_folder,
+    set_reject_state_batch,
     toggle_reject_fits_file,
+    toggle_reference_fits_file,
 )
 
 from config import ConfigManager, detect_system_coordinates
@@ -130,6 +132,7 @@ def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
         "age_days": age_days,
         "phase_name": phase_name,
     }
+
 
 
 # =============================================================================
@@ -1545,6 +1548,53 @@ def api_fits_delete(body: dict):
         return {"ok": True}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+@app.post("/api/fits/reject-batch")
+def api_fits_reject_batch(body: dict):
+    return set_reject_state_batch(
+        body.get("paths") or [],
+        body.get("base_folder", ""),
+        reject=bool(body.get("reject", True)),
+    )
+
+
+@app.post("/api/fits/delete-batch")
+def api_fits_delete_batch(body: dict):
+    paths = body.get("paths") or []
+    deleted_paths: list[str] = []
+    db = get_db()
+    try:
+        for raw_p in paths:
+            p = Path(str(raw_p).strip())
+            if not p.is_file() or p.suffix.lower() not in {".fit", ".fits", ".fts"}:
+                continue
+            try:
+                p.unlink()
+                deleted_paths.append(str(p))
+                db.conn.execute("DELETE FROM scanned_files WHERE file_path = ?", (str(p),))
+            except Exception as exc:
+                log.warning("Failed to delete FITS file %s: %s", p, exc)
+        db.conn.commit()
+    finally:
+        db.close()
+    return {"ok": True, "deleted": deleted_paths}
+
+@app.post("/api/fits/set-ref")
+def api_fits_set_ref(body: dict):
+    path = str(body.get("path") or "").strip()
+    res = toggle_reference_fits_file(path)
+    if res.get("ok") and res.get("renames"):
+        db = get_db()
+        try:
+            for item in res["renames"]:
+                db.conn.execute(
+                    "UPDATE scanned_files SET file_path = ? WHERE file_path = ?",
+                    (item["new_path"], item["old_path"]),
+                )
+            db.conn.commit()
+        finally:
+            db.close()
+    return res
 
 @app.get("/api/fits/tilt")
 def api_fits_tilt(path: str):

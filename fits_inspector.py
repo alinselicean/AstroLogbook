@@ -139,6 +139,8 @@ def inspect_single_fits_file(file_path: Path, is_rejected: bool = False) -> dict
     star_count, hfr_px, ecc = _measure_stars_sep(img2d)
     sample = img2d[::4, ::4] if min(img2d.shape) > 600 else img2d
     sky_adu = round(float(np.median(sample)), 1)
+    raw_bin = hdr.get("XBINNING") or hdr.get("BINNING") or 1
+    binning = int(raw_bin) if isinstance(raw_bin, (int, float)) and raw_bin >= 1 else 1
 
     # Prefer header HFR if N.I.N.A. wrote it, otherwise use our SEP measurement
     hdr_hfr = hdr.get("HFR") or hdr.get("FWHM")
@@ -151,6 +153,7 @@ def inspect_single_fits_file(file_path: Path, is_rejected: bool = False) -> dict
         "filename": file_path.name,
         "path": str(file_path),
         "is_rejected": is_rejected,
+        "is_manual_ref": file_path.name.startswith(("!REF_", "_REF_")),
         "date_obs": date_obs,
         "time_short": time_short,
         "target": str(hdr.get("OBJECT") or ""),
@@ -167,8 +170,152 @@ def inspect_single_fits_file(file_path: Path, is_rejected: bool = False) -> dict
         "sky_adu": sky_adu,
         "width": int(img2d.shape[1]),
         "height": int(img2d.shape[0]),
+        "binning": binning,
     }
 
+def compute_subframe_scores(frames: list[dict]) -> list[dict]:
+    """
+    Computes a 0-100 quality score for each subframe relative to its peer group
+    keyed by (filter, exptime, gain, binning, temp_bucket) using Median stats.
+    """
+    if not frames:
+        return frames
+
+    def _temp_bucket(t):
+        return round(float(t) / 2.0) * 2 if t is not None else None
+
+    def _norm_gain(g):
+        if g is None or g == "":
+            return None
+        try:
+            return int(round(float(g)))
+        except (TypeError, ValueError):
+            return str(g).strip()
+
+    def _group_key(f: dict):
+        return (
+            (f.get("filter") or "No Filter").strip().lower(),
+            round(float(f.get("exptime") or 0.0), 1),
+            _norm_gain(f.get("gain")),
+            int(f.get("binning") or 1),
+            _temp_bucket(f.get("ccd_temp")),
+        )
+
+    def _mid_key(f: dict):
+        return (
+            (f.get("filter") or "No Filter").strip().lower(),
+            round(float(f.get("exptime") or 0.0), 1),
+            _norm_gain(f.get("gain")),
+            int(f.get("binning") or 1),
+        )
+
+    def _fallback_key(f: dict):
+        return (
+            (f.get("filter") or "No Filter").strip().lower(),
+            round(float(f.get("exptime") or 0.0), 1),
+        )
+
+    active_pool = [f for f in frames if not f.get("is_rejected")] or frames
+    groups, mid_groups, fb_groups = {}, {}, {}
+    for f in active_pool:
+        groups.setdefault(_group_key(f), []).append(f)
+        mid_groups.setdefault(_mid_key(f), []).append(f)
+        fb_groups.setdefault(_fallback_key(f), []).append(f)
+
+    def _medians(pool: list[dict]) -> tuple[float, float, float]:
+        hfrs = sorted(f["hfr"] for f in pool if (f.get("hfr") or 0) > 0)
+        stars = sorted(f["stars"] for f in pool if (f.get("stars") or 0) > 0)
+        skys = sorted(f["sky_adu"] for f in pool if (f.get("sky_adu") or 0) > 0)
+        return (
+            hfrs[len(hfrs) // 2] if hfrs else 0.0,
+            stars[len(stars) // 2] if stars else 0.0,
+            skys[len(skys) // 2] if skys else 0.0,
+        )
+
+    best_by_mid: dict[tuple, tuple[int, int]] = {}
+
+    for idx, f in enumerate(frames):
+        mk = _mid_key(f)
+        pool = groups.get(_group_key(f), [])
+        if len(pool) < 3:
+            pool = mid_groups.get(mk, [])
+        if len(pool) < 3:
+            pool = fb_groups.get(_fallback_key(f), [])
+        if len(pool) < 2:
+            pool = active_pool
+
+        med_hfr, med_stars, med_sky = _medians(pool)
+
+        # 1. HFR (40%)
+        hfr = float(f.get("hfr") or 0.0)
+        if hfr <= 0 or med_hfr <= 0:
+            s_hfr = 50.0
+        else:
+            rel_hfr = (hfr - med_hfr) / med_hfr
+            s_hfr = 100.0 if rel_hfr <= 0 else max(0.0, min(100.0, 100.0 - rel_hfr * 200.0))
+
+        # 2. Eccentricity (25%)
+        ecc = float(f.get("eccentricity") or 0.0)
+        if ecc <= 0:
+            s_ecc = 50.0
+        elif ecc <= 0.45:
+            s_ecc = 100.0
+        else:
+            s_ecc = max(0.0, min(100.0, 100.0 - ((ecc - 0.45) / 0.25) * 100.0))
+
+        # 3. Star Count (20%)
+        stars = float(f.get("stars") or 0.0)
+        if med_stars <= 0:
+            s_stars = 50.0
+        elif stars <= 0:
+            s_stars = 0.0
+        else:
+            ratio = stars / med_stars
+            s_stars = 100.0 if ratio >= 0.90 else max(0.0, min(100.0, ((ratio - 0.40) / 0.50) * 100.0))
+
+        # 4. Sky ADU (15%)
+        sky = float(f.get("sky_adu") or 0.0)
+        if med_sky <= 0 or sky <= 0:
+            s_sky = 85.0
+        else:
+            rel_sky = (sky - med_sky) / med_sky
+            s_sky = 100.0 if rel_sky <= 0.05 else max(0.0, min(100.0, 100.0 - ((rel_sky - 0.05) / 0.45) * 100.0))
+
+        total_score = max(0, min(100, int(round(0.40 * s_hfr + 0.25 * s_ecc + 0.20 * s_stars + 0.15 * s_sky))))
+        reasons: list[str] = []
+        if hfr > 0 and med_hfr > 0 and (hfr - med_hfr) / med_hfr >= 0.15:
+            reasons.append(f"High HFR (+{((hfr - med_hfr) / med_hfr) * 100:.0f}% vs med)")
+        if ecc >= 0.58:
+            reasons.append(f"Elongated stars (Ecc {ecc:.2f})")
+        if med_stars > 0 and 0 < stars < med_stars * 0.78:
+            reasons.append(f"Low stars (-{(1.0 - stars / med_stars) * 100:.0f}% vs med)")
+        if med_sky > 0 and sky > 0 and (sky - med_sky) / med_sky >= 0.20:
+            reasons.append(f"Bright sky (+{((sky - med_sky) / med_sky) * 100:.0f}% ADU)")
+
+        f["quality_reasons"] = reasons
+        f["score_breakdown"] = {
+            "hfr": round(s_hfr),
+            "ecc": round(s_ecc),
+            "stars": round(s_stars),
+            "sky": round(s_sky),
+            "med_hfr": round(med_hfr, 2),
+            "med_stars": int(round(med_stars)),
+            "med_sky": round(med_sky, 1),
+            "group_size": len(pool),
+        }
+        f["quality_score"] = total_score
+        f["quality_grade"] = "keep" if total_score >= 80 else ("warn" if total_score >= 55 else "reject")
+        f["is_best_ref"] = False
+
+        if not f.get("is_rejected"):
+            prev = best_by_mid.get(mk)
+            if prev is None or total_score > prev[0]:
+                best_by_mid[mk] = (total_score, idx)
+
+    for _, best_idx in best_by_mid.values():
+        frames[best_idx]["is_best_ref"] = True
+
+    return frames
 
 def scan_fits_folder(folder_path: str) -> dict:
     root = Path(folder_path)
@@ -203,6 +350,7 @@ def scan_fits_folder(folder_path: str) -> dict:
                     continue
 
     frames.sort(key=lambda f: (f["date_obs"] or f["filename"]))
+    compute_subframe_scores(frames)
     res = {"folder": str(root), "frames": frames}
     if not frames and errors:
         res["error"] = "Failed to read FITS files:\n" + "\n".join(errors)
@@ -273,6 +421,83 @@ def toggle_reject_fits_file(file_path: str, base_folder: str) -> dict:
         dest = rej_dir / p.name
         shutil.move(str(p), str(dest))
         return {"ok": True, "new_path": str(dest), "is_rejected": True}
+
+def set_reject_state_batch(file_paths: list[str], base_folder: str, reject: bool = True) -> dict:
+    root = Path(base_folder)
+    rej_dir = root / "_rejected"
+    if reject:
+        rej_dir.mkdir(parents=True, exist_ok=True)
+
+    updated: list[dict] = []
+    for raw_p in file_paths:
+        p = Path(raw_p)
+        if not p.exists() or not p.is_file():
+            continue
+        in_rej = p.parent.name == "_rejected"
+        if reject and not in_rej:
+            dest = rej_dir / p.name
+            shutil.move(str(p), str(dest))
+            updated.append({"old_path": str(p), "new_path": str(dest), "is_rejected": True})
+        elif not reject and in_rej:
+            dest = root / p.name
+            shutil.move(str(p), str(dest))
+            updated.append({"old_path": str(p), "new_path": str(dest), "is_rejected": False})
+    return {"ok": True, "updated": updated}
+
+REF_PREFIXES = ("!REF_", "_REF_")
+
+def _strip_ref_prefix(filename: str) -> str:
+    for pref in REF_PREFIXES:
+        if filename.startswith(pref):
+            return filename[len(pref):]
+    return filename
+
+def toggle_reference_fits_file(file_path: str) -> dict:
+    """
+    Toggles the '!REF_' prefix on a FITS file so stacking tools (e.g. Siril)
+    pick it first alphabetically as the alignment reference frame.
+    Automatically strips any existing '!REF_' / '_REF_' prefix from peer files in the same folder.
+    """
+    p = Path(file_path)
+    if not p.exists() or not p.is_file():
+        return {"ok": False, "error": "File not found"}
+
+    parent = p.parent
+    currently_ref = p.name.startswith(REF_PREFIXES)
+    renames: list[dict] = []
+
+    # 1. Strip any existing reference prefix from all files in the same directory
+    for peer in sorted(parent.iterdir()):
+        if not peer.is_file() or peer.suffix.lower() not in FITS_EXTENSIONS:
+            continue
+        if peer.name.startswith(REF_PREFIXES):
+            clean_name = _strip_ref_prefix(peer.name)
+            clean_dest = parent / clean_name
+            if clean_dest.exists() and clean_dest != peer:
+                return {"ok": False, "error": f"Cannot rename {peer.name}: {clean_name} already exists"}
+            peer.rename(clean_dest)
+            renames.append({
+                "old_path": str(peer),
+                "new_path": str(clean_dest),
+                "new_filename": clean_dest.name,
+                "is_manual_ref": False,
+            })
+
+    # 2. If the clicked file wasn't already the reference, apply '!REF_' to it now
+    if not currently_ref:
+        # Locate its current path (unchanged since it didn't have REF_PREFIXES)
+        ref_dest = parent / f"!REF_{p.name}"
+        if ref_dest.exists():
+            return {"ok": False, "error": f"Target filename already exists: {ref_dest.name}"}
+        p.rename(ref_dest)
+        renames.append({
+            "old_path": str(p),
+            "new_path": str(ref_dest),
+            "new_filename": ref_dest.name,
+            "is_manual_ref": True,
+        })
+
+    return {"ok": True, "renames": renames}
 
 def analyze_sensor_tilt(file_path: str) -> dict:
     """

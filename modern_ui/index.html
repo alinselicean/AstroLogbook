@@ -1033,44 +1033,114 @@
             <span class="text-slate-400 shrink-0">Subframes Folder:</span>
             <input id="fits-folder-input" type="text" placeholder="Select a session or browse folder (D:\Astro\M31\Light)..."
               class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-xs text-slate-200" />
-            <button onclick="browseFitsFolder()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 shrink-0">
+            <button onclick="browseFitsFolder()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 shrink-0 cursor-pointer">
               Browse...
             </button>
-            <button id="btn-fits-scan" onclick="runFitsInspection()" class="px-3.5 py-1 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition shrink-0">
+            <button id="btn-fits-scan" onclick="runFitsInspection()" class="px-3.5 py-1 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition shrink-0 cursor-pointer">
               Analyze Subframes
             </button>
           </div>
 
-          <div data-help="fits_inspector" class="flex items-center gap-3 font-mono text-[11px] shrink-0">
-            <span class="text-slate-400">Frames: <b id="fits-stat-total" class="text-slate-100">0</b></span>
-            <span class="text-slate-400">OK: <b id="fits-stat-ok" class="text-emerald-300">0</b></span>
-            <span class="text-slate-400">Rej: <b id="fits-stat-rej" class="text-red-400">0</b></span>
-            <span class="text-slate-400">Med HFR: <b id="fits-stat-hfr" class="text-amber-300">--</b></span>
+          <div data-help="fits_inspector" class="flex items-center gap-2 font-mono text-[11px] shrink-0">
+            <button type="button" onclick="setFitsQualityFilter('all')"
+              class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-sky-400/50 cursor-pointer" title="Show all subframes">
+              All: <b id="fits-stat-total" class="text-slate-100">0</b>
+            </button>
+            <button type="button" onclick="setFitsQualityFilter('keep')"
+              class="px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/20 cursor-pointer" title="Filter Keep frames (Score ≥ 80)">
+              Keep: <b id="fits-stat-keep">0</b>
+            </button>
+            <button type="button" onclick="setFitsQualityFilter('warn')"
+              class="px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-300 hover:bg-amber-500/20 cursor-pointer" title="Filter Acceptable frames (Score 55–79)">
+              Warn: <b id="fits-stat-warn">0</b>
+            </button>
+            <button type="button" onclick="setFitsQualityFilter('reject')"
+              class="px-2 py-0.5 rounded-lg bg-red-500/10 border border-red-400/30 text-red-300 hover:bg-red-500/20 cursor-pointer" title="Filter Suggested Rejects (Score < 55)">
+              Low: <b id="fits-stat-low">0</b>
+            </button>
+            <span class="text-slate-400 pl-1">Med HFR: <b id="fits-stat-hfr" class="text-amber-300">--</b></span>
           </div>
         </div>
 
-        <!-- Split Workspace: Left (Telemetry Chart + Subframe Table) | Right (STF Preview + Header) -->
+        <!-- Split Workspace: Left (Telemetry Chart + Frame Inspector Card + Subframe Table) | Right (STF Preview + Header) -->
         <div id="split-fits" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <!-- Left Pane -->
-          <div id="split-fits-left" style="width: 50%" class="min-w-[320px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
-            <!-- Telemetry Graph (HFR & Sky ADU over session) -->
+          <div id="split-fits-left" style="width: 50%" class="min-w-[340px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
+            <!-- 1. Telemetry Graph (HFR, Sky ADU & Quality Score) -->
             <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/60 shrink-0">
               <div class="flex items-center justify-between text-[10px] mb-1">
                 <span data-help="fits_telemetry" class="font-bold uppercase tracking-wider text-sky-400">Session Quality Telemetry (Click Chart or ↑/↓ to Jump)</span>
                 <div class="flex items-center gap-3 font-mono">
+                  <span class="text-emerald-300">▮ Score</span>
                   <span class="text-amber-300">● HFR (px)</span>
-                  <span class="text-sky-400">● Sky Background (ADU)</span>
+                  <span class="text-sky-400">● Sky ADU</span>
                 </div>
               </div>
-              <canvas id="fits-telemetry-canvas" width="640" height="92" class="w-full h-[92px] rounded-lg bg-[#03060c] border border-slate-800/90"></canvas>
+              <canvas id="fits-telemetry-canvas" width="640" height="86" class="w-full h-[86px] rounded-lg bg-[#03060c] border border-slate-800/90"></canvas>
             </div>
 
-            <!-- Subframes Table -->
+            <!-- 2. Selected Subframe Diagnostic Box (3-4 Lines) -->
+            <div id="fits-selected-card" class="hidden px-3 py-2 border-b border-slate-800/80 bg-slate-950/85 flex flex-col gap-1 text-[11px] shrink-0">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <div id="fits-card-path" class="font-mono text-slate-200 truncate" title="">--</div>
+                <div id="fits-card-badges" class="flex items-center gap-1.5 shrink-0"></div>
+              </div>
+              <div id="fits-card-params" class="font-mono text-[10px] text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-0.5"></div>
+              <div id="fits-card-breakdown" class="font-mono text-[10px] text-slate-300 flex flex-wrap items-center gap-x-2.5 gap-y-0.5"></div>
+              <div id="fits-card-reasons" class="text-[11px] text-slate-300 truncate"></div>
+            </div>
+
+            <!-- 3. Filter, Sort & Multi-Select Toolbar -->
+            <div class="px-2.5 py-1.5 border-b border-slate-800/80 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+              <div class="flex items-center gap-1.5">
+                <select id="fits-quality-filter" onchange="renderFitsFramesTable()" title="Filter frames by quality grade"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] text-slate-200 cursor-pointer">
+                  <option value="all">Filter: All Frames</option>
+                  <option value="keep">Keep (Score ≥ 80)</option>
+                  <option value="warn">Acceptable (55–79)</option>
+                  <option value="reject">Suggest Reject (< 55)</option>
+                  <option value="moved_rej">In _rejected Folder</option>
+                </select>
+                <select id="fits-sort-mode" onchange="renderFitsFramesTable()" title="Sort subframes"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] text-slate-200 cursor-pointer">
+                  <option value="chrono">Sort: Chronological</option>
+                  <option value="score_desc">Score: Best first</option>
+                  <option value="score_asc">Score: Worst first</option>
+                  <option value="hfr_asc">HFR: Sharpest first</option>
+                </select>
+              </div>
+
+              <div class="flex items-center gap-1">
+                <span class="text-slate-400 mr-0.5">Select:</span>
+                <button type="button" onclick="selectFilteredFitsFrames('all')"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700/80 font-medium cursor-pointer">All</button>
+                <button type="button" onclick="selectFilteredFitsFrames('none')"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 font-medium cursor-pointer">None</button>
+                <button type="button" onclick="selectFilteredFitsFrames('rejects')"
+                  class="px-2 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-400/30 font-medium cursor-pointer" title="Select all frames with Score < 55">Low (<55)</button>
+              </div>
+            </div>
+
+            <!-- Batch Actions Bar -->
+            <div id="fits-batch-bar" class="hidden px-3 py-1.5 border-b border-sky-400/30 bg-sky-950/35 flex items-center justify-between gap-2 text-[11px] shrink-0">
+              <span id="fits-selected-count" class="font-mono font-bold text-sky-300">0 selected</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="batchSetFitsReject(true)"
+                  class="px-2.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 font-semibold cursor-pointer">Move to _rejected</button>
+                <button type="button" onclick="batchSetFitsReject(false)"
+                  class="px-2.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 font-semibold cursor-pointer">Restore</button>
+                <button type="button" onclick="batchDeleteFitsFiles()"
+                  class="px-2.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/35 font-semibold cursor-pointer">Delete Selected</button>
+              </div>
+            </div>
+
+            <!-- 4. Compact Single-Line Subframes Table -->
             <div class="flex-1 overflow-y-auto">
               <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-950/80 text-slate-400 sticky top-0">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0 z-10">
                   <tr>
-                    <th class="py-1.5 px-2">#</th>
+                    <th class="py-1.5 px-2 w-6 text-center"></th>
+                    <th class="py-1.5 px-1.5">#</th>
                     <th class="py-1.5 px-2">Subframe File</th>
                     <th class="py-1.5 px-1.5 text-center">Filter</th>
                     <th class="py-1.5 px-1.5 text-center">Exp</th>
@@ -1079,7 +1149,7 @@
                     <th class="py-1.5 px-1.5 text-center">Ecc</th>
                     <th class="py-1.5 px-1.5 text-center">Stars</th>
                     <th class="py-1.5 px-1.5 text-center">Sky ADU</th>
-                    <th class="py-1.5 px-2 text-right">Status</th>
+                    <th class="py-1.5 px-2 text-right">Quality</th>
                   </tr>
                 </thead>
                 <tbody id="fits-frames-tbody" class="divide-y divide-slate-800/40"></tbody>
@@ -1087,13 +1157,14 @@
             </div>
           </div>
 
+          <div class="split-resizer" data-split="fits" title="Drag to resize panels (double-click to reset)"></div>
+
           <!-- Right Pane: STF Preview + FITS Header Table -->
           <div class="flex-1 min-w-[300px] glass-card rounded-2xl flex flex-col overflow-hidden">
             <!-- STF Auto-Stretched Image Preview -->
             <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-2 shrink-0">
               <div class="flex items-center justify-between text-xs">
                 <span id="fits-preview-title" class="font-bold text-slate-100 truncate pr-2">Select a subframe to inspect</span>
-                <!-- Contextual help container for Auto-STF preview, 3x3 Tilt & frame culling -->
                 <div data-help="fits_stf" class="flex items-center gap-2 shrink-0">
                   <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[11px]" title="STF Auto-Stretch Intensity (click label to reset)">
                     <span onclick="onFitsStretchCommit(22)" class="text-slate-400 cursor-pointer hover:text-emerald-300">STF:</span>
@@ -1102,13 +1173,13 @@
                       class="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
                     <span id="fits-stretch-lbl" class="font-mono text-emerald-300 w-7 text-right">22%</span>
                   </div>
-                  <button id="btn-fits-tilt" onclick="openFitsTiltModal()" class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[11px] text-amber-300 border border-amber-400/30 font-semibold" title="ASTAP-style 3x3 Sensor Tilt & Backfocus Analysis">
+                  <button id="btn-fits-tilt" onclick="openFitsTiltModal()" class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[11px] text-amber-300 border border-amber-400/30 font-semibold cursor-pointer" title="ASTAP-style 3x3 Sensor Tilt & Backfocus Analysis">
                     Tilt
                   </button>
-                  <button id="btn-fits-zoom" onclick="toggleFitsZoom()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 border border-slate-700">
+                  <button id="btn-fits-zoom" onclick="toggleFitsZoom()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 border border-slate-700 cursor-pointer">
                     100% Center
                   </button>
-                  <button id="btn-fits-reject" onclick="toggleRejectSelectedFits()" class="px-2.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-[11px] text-red-300 border border-red-400/30 font-semibold">
+                  <button id="btn-fits-reject" onclick="toggleRejectSelectedFits()" class="px-2.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-[11px] text-red-300 border border-red-400/30 font-semibold cursor-pointer">
                     Reject Frame
                   </button>
                 </div>
@@ -2110,10 +2181,13 @@
       renderPlannerRigsStrip();
 
       if (STATE.portfolio.length > 0) {
-        const toSel = STATE.selectedTargetId || STATE.portfolio[0].id;
+        const firstDisplayedId = (STATE.lastFilteredTargets && STATE.lastFilteredTargets.length > 0)
+          ? STATE.lastFilteredTargets[0].id
+          : STATE.portfolio[0].id;
+        const toSel = STATE.selectedTargetId || firstDisplayedId;
         selectTarget(toSel);
       } else {
-          hideLogbookPlannedInspector();
+        hideLogbookPlannedInspector();
       }
 
       if (hasNewRig && STATE.candidates.length > 0) {
@@ -2932,7 +3006,10 @@
 
       if (STATE.portfolio.length > 0) {
         const stillExists = STATE.portfolio.some(p => p.id === STATE.selectedTargetId);
-        const toSel = stillExists ? STATE.selectedTargetId : STATE.portfolio[0].id;
+        const firstDisplayedId = (STATE.lastFilteredTargets && STATE.lastFilteredTargets.length > 0)
+          ? STATE.lastFilteredTargets[0].id
+          : STATE.portfolio[0].id;
+        const toSel = stillExists ? STATE.selectedTargetId : firstDisplayedId;
         await selectTarget(toSel);
       } else {
         STATE.selectedTargetId = null;
@@ -5679,17 +5756,34 @@
       init();
     }
 
-    // =========================================================================
+// =========================================================================
     // TAB 4: FITS SUBFRAME & HEADER INSPECTOR
     // =========================================================================
     let FITS_STATE = {
       folder: '',
       frames: [],
       selectedIdx: -1,
+      checkedPaths: new Set(),
+      visibleIndices: [],
       zoomMode: 'fit',
       stretch: 0.22,
       headerCards: []
     };
+
+    function formatAbstractFitsPath(fullPath, filename) {
+      if (!fullPath) return filename || '';
+      const norm = String(fullPath).replace(/\//g, '\\');
+      const parts = norm.split('\\').filter(Boolean);
+      const fname = filename || parts[parts.length - 1] || norm;
+      if (parts.length <= 2) return norm;
+      return `${parts[0]}\\...\\${fname}`;
+    }
+
+    function setFitsQualityFilter(val) {
+      const sel = document.getElementById('fits-quality-filter');
+      if (sel) sel.value = val;
+      renderFitsFramesTable();
+    }
 
     function onFitsStretchInput(val) {
       const pct = Math.max(6, Math.min(50, parseInt(val, 10) || 22));
@@ -5714,7 +5808,7 @@
         }
       }
     }
-    
+
     function openFitsInspectorForFolder(folderPath) {
       switchTab('fits');
       document.getElementById('fits-folder-input').value = folderPath;
@@ -5753,12 +5847,15 @@
         }
         FITS_STATE.folder = data.folder || folder;
         FITS_STATE.frames = data.frames || [];
+        FITS_STATE.checkedPaths.clear();
         FITS_STATE.selectedIdx = FITS_STATE.frames.length > 0 ? 0 : -1;
 
         updateFitsStatsAndChart();
         renderFitsFramesTable();
         if (FITS_STATE.selectedIdx >= 0) {
           selectFitsFrame(0);
+        } else {
+          document.getElementById('fits-selected-card')?.classList.add('hidden');
         }
       } finally {
         btn.disabled = false;
@@ -5769,15 +5866,20 @@
     function updateFitsStatsAndChart() {
       const frames = FITS_STATE.frames;
       const active = frames.filter(f => !f.is_rejected);
-      const rejCount = frames.length - active.length;
+      const keepCnt = active.filter(f => (f.quality_score ?? 0) >= 80).length;
+      const warnCnt = active.filter(f => (f.quality_score ?? 0) >= 55 && (f.quality_score ?? 0) < 80).length;
+      const lowCnt = active.filter(f => (f.quality_score ?? 0) < 55).length;
+
       const hfrs = active.map(f => f.hfr).filter(v => v > 0).sort((a, b) => a - b);
       const medHfr = hfrs.length ? hfrs[Math.floor(hfrs.length / 2)].toFixed(2) + ' px' : '--';
 
       document.getElementById('fits-stat-total').textContent = frames.length;
-      document.getElementById('fits-stat-ok').textContent = active.length;
-      document.getElementById('fits-stat-rej').textContent = rejCount;
+      document.getElementById('fits-stat-keep').textContent = keepCnt;
+      document.getElementById('fits-stat-warn').textContent = warnCnt;
+      document.getElementById('fits-stat-low').textContent = lowCnt;
       document.getElementById('fits-stat-hfr').textContent = medHfr;
 
+      updateFitsBatchBarUi();
       drawFitsTelemetryChart();
     }
 
@@ -5799,18 +5901,30 @@
       const minHfr = Math.min(...hfrVals), maxHfr = Math.max(...hfrVals, minHfr + 0.5);
       const minSky = Math.min(...skyVals), maxSky = Math.max(...skyVals, minSky + 10);
 
-      // Selected vertical marker
+      // Barele discrete de scor in fundal (verde / amber / rosu)
+      const barW = Math.max(2, Math.min(8, (plotW / frames.length) * 0.65));
+      frames.forEach((f, i) => {
+        const sc = f.quality_score ?? 0;
+        const x = padX + (i / (frames.length - 1)) * plotW - barW / 2;
+        const bh = (sc / 100) * (plotH * 0.45);
+        ctx.fillStyle = sc >= 80
+          ? 'rgba(52, 211, 153, 0.22)'
+          : (sc >= 55 ? 'rgba(251, 191, 36, 0.22)' : 'rgba(248, 113, 113, 0.30)');
+        ctx.fillRect(x, padY + plotH - bh, barW, bh);
+      });
+
+      // Linia verticala a cadrului selectat
       if (FITS_STATE.selectedIdx >= 0) {
         const sx = padX + (FITS_STATE.selectedIdx / (frames.length - 1)) * plotW;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(sx, 2);
         ctx.lineTo(sx, h - 2);
         ctx.stroke();
       }
 
-      // Sky ADU curve (sky blue)
+      // Curba Sky ADU (albastru)
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -5821,7 +5935,7 @@
       });
       ctx.stroke();
 
-      // HFR curve (amber)
+      // Curba HFR (amber)
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
@@ -5832,7 +5946,7 @@
       });
       ctx.stroke();
 
-      // Selected frame highlight dots on both curves
+      // Punctele de evidentiere pentru cadrul selectat
       if (FITS_STATE.selectedIdx >= 0 && FITS_STATE.selectedIdx < frames.length) {
         const selF = frames[FITS_STATE.selectedIdx];
         const sx = padX + (FITS_STATE.selectedIdx / (frames.length - 1)) * plotW;
@@ -5850,7 +5964,7 @@
         ctx.fill();
       }
 
-      // Interactive click & hover scrubbing on telemetry chart
+      // Click & hover pe grafic pentru salt direct la cadru
       canvas.style.cursor = 'pointer';
       const getIndexFromMouse = (e) => {
         const rect = canvas.getBoundingClientRect();
@@ -5864,7 +5978,7 @@
         if (!FITS_STATE.frames.length) return;
         const idx = getIndexFromMouse(e);
         selectFitsFrame(idx);
-        const rowEl = document.querySelector(`#fits-frames-tbody tr:nth-child(${idx + 1})`);
+        const rowEl = document.querySelector(`#fits-frames-tbody tr[data-frame-idx="${idx}"]`);
         if (rowEl) rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
 
@@ -5874,17 +5988,185 @@
         const f = FITS_STATE.frames[idx];
         if (!f) return;
         const timeTag = f.date_obs ? ` • ${f.date_obs.replace('T', ' ').slice(0, 19)}` : '';
-        canvas.title = `#${idx + 1}: ${f.filename}${timeTag}\nHFR: ${f.hfr || '-'} px • Sky: ${f.sky_adu} ADU (Click to jump)`;
+        canvas.title = `#${idx + 1}: ${f.filename}${timeTag}\nScore: ${f.quality_score ?? '--'}/100 • HFR: ${f.hfr || '-'} px • Stars: ${f.stars} • Sky: ${f.sky_adu} ADU (Click to jump)`;
       };
+    }
+
+    function toggleFitsFrameCheck(frameIdx, checked) {
+      const f = FITS_STATE.frames[frameIdx];
+      if (!f) return;
+      if (checked) FITS_STATE.checkedPaths.add(f.path);
+      else FITS_STATE.checkedPaths.delete(f.path);
+      updateFitsBatchBarUi();
+    }
+
+    function selectFilteredFitsFrames(mode) {
+      if (mode === 'none') {
+        FITS_STATE.checkedPaths.clear();
+      } else if (mode === 'all') {
+        (FITS_STATE.visibleIndices || []).forEach(idx => {
+          const f = FITS_STATE.frames[idx];
+          if (f) FITS_STATE.checkedPaths.add(f.path);
+        });
+      } else if (mode === 'rejects') {
+        FITS_STATE.checkedPaths.clear();
+        FITS_STATE.frames.forEach(f => {
+          if (!f.is_rejected && (f.quality_score ?? 0) < 55) {
+            FITS_STATE.checkedPaths.add(f.path);
+          }
+        });
+      }
+      renderFitsFramesTable();
+      updateFitsBatchBarUi();
+    }
+
+    function updateFitsBatchBarUi() {
+      const cnt = FITS_STATE.checkedPaths.size;
+      const bar = document.getElementById('fits-batch-bar');
+      const lbl = document.getElementById('fits-selected-count');
+      if (!bar || !lbl) return;
+      lbl.textContent = `${cnt} selected`;
+      bar.classList.toggle('hidden', cnt === 0);
+    }
+
+    async function batchSetFitsReject(rejectFlag) {
+      const paths = Array.from(FITS_STATE.checkedPaths);
+      if (!paths.length) return;
+      const res = await fetch('/api/fits/reject-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths, base_folder: FITS_STATE.folder, reject: rejectFlag })
+      });
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.updated)) {
+        const map = new Map(data.updated.map(u => [u.old_path, u]));
+        FITS_STATE.frames.forEach(f => {
+          const upd = map.get(f.path);
+          if (upd) {
+            FITS_STATE.checkedPaths.delete(f.path);
+            f.path = upd.new_path;
+            f.is_rejected = upd.is_rejected;
+            FITS_STATE.checkedPaths.add(f.path);
+          }
+        });
+        updateFitsStatsAndChart();
+        renderFitsFramesTable();
+        if (FITS_STATE.selectedIdx >= 0) selectFitsFrame(FITS_STATE.selectedIdx);
+      }
+    }
+
+    async function batchDeleteFitsFiles() {
+      const paths = Array.from(FITS_STATE.checkedPaths);
+      if (!paths.length) return;
+      if (!confirm(`⚠️ Permanently delete ${paths.length} selected FITS file(s) from disk?\n\nThis cannot be undone!`)) return;
+      const res = await fetch('/api/fits/delete-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        const delSet = new Set(data.deleted || paths);
+        FITS_STATE.frames = FITS_STATE.frames.filter(f => !delSet.has(f.path));
+        FITS_STATE.checkedPaths.clear();
+        updateFitsStatsAndChart();
+        if (FITS_STATE.frames.length === 0) {
+          FITS_STATE.selectedIdx = -1;
+          document.getElementById('fits-selected-card')?.classList.add('hidden');
+          renderFitsFramesTable();
+        } else {
+          FITS_STATE.selectedIdx = Math.min(Math.max(0, FITS_STATE.selectedIdx), FITS_STATE.frames.length - 1);
+          selectFitsFrame(FITS_STATE.selectedIdx);
+        }
+      }
+    }
+
+    function renderFitsSelectedDiagnosticCard(f, idx) {
+      const card = document.getElementById('fits-selected-card');
+      if (!card || !f) return;
+      card.classList.remove('hidden');
+
+      const pathEl = document.getElementById('fits-card-path');
+      pathEl.innerHTML = `<span class="text-slate-500 mr-1">#${idx + 1}</span><span>${f.path}</span>`;
+      pathEl.title = f.path;
+
+      const sc = f.quality_score ?? 0;
+      const badgesEl = document.getElementById('fits-card-badges');
+      const manualRefHtml = f.is_manual_ref
+        ? `<span class="px-1.5 py-0.2 rounded bg-amber-400/30 text-amber-100 border border-amber-300 font-mono text-[10px] font-extrabold">📌 !REF_ File</span>`
+        : '';
+      const refHtml = f.is_best_ref
+        ? `<span class="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 border border-amber-300/50 font-mono text-[10px] font-bold">★ Best Score</span>`
+        : '';
+      const rejHtml = f.is_rejected
+        ? `<span class="px-1.5 py-0.2 rounded bg-red-500/25 text-red-300 border border-red-400/40 font-mono text-[10px] font-bold">In _rejected</span>`
+        : '';
+      const scCls = sc >= 80
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+        : (sc >= 55 ? 'bg-amber-500/15 text-amber-300 border-amber-400/35' : 'bg-red-500/20 text-red-300 border-red-400/40');
+      badgesEl.innerHTML = `${manualRefHtml}${refHtml}${rejHtml}<span class="px-1.5 py-0.2 rounded border ${scCls} font-mono text-[10px] font-bold">Score ${sc}/100</span>`;
+
+      const bd = f.score_breakdown || {};
+      const gainTxt = (f.gain !== '' && f.gain !== null && f.gain !== undefined) ? `Gain ${f.gain}` : 'Gain -';
+      const binVal = f.binning || 1;
+      const tempTxt = (f.ccd_temp !== null && f.ccd_temp !== undefined) ? `${f.ccd_temp}°C` : 'Uncooled';
+      document.getElementById('fits-card-params').innerHTML = `
+        <span>Filter: <b class="text-sky-300">${f.filter}</b></span>
+        <span>• Exp: <b class="text-slate-200">${f.exptime}s</b></span>
+        <span>• <b class="text-slate-200">${gainTxt}</b></span>
+        <span>• Bin: <b class="text-slate-200">${binVal}×${binVal}</b></span>
+        <span>• Temp: <b class="text-slate-200">${tempTxt}</b></span>
+        <span>• Peer group: <b class="text-slate-300">n=${bd.group_size || '?'}</b></span>
+      `;
+
+      document.getElementById('fits-card-breakdown').innerHTML = `
+        <span>HFR: <b class="text-amber-300">${f.hfr || '-'}px</b> (med ${bd.med_hfr ?? '-'} → ${bd.hfr ?? '-'}pts)</span>
+        <span>• Ecc: <b class="text-slate-200">${f.eccentricity || '-'}</b> (→ ${bd.ecc ?? '-'}pts)</span>
+        <span>• Stars: <b class="text-indigo-300">${f.stars}</b> (med ${bd.med_stars ?? '-'} → ${bd.stars ?? '-'}pts)</span>
+        <span>• Sky: <b class="text-sky-300">${f.sky_adu}</b> (med ${bd.med_sky ?? '-'} → ${bd.sky ?? '-'}pts)</span>
+      `;
+
+      const reasonsEl = document.getElementById('fits-card-reasons');
+      if (f.quality_reasons && f.quality_reasons.length) {
+        reasonsEl.innerHTML = `<span class="text-amber-300 font-semibold">⚠ Notes:</span> ${f.quality_reasons.join(' • ')}`;
+      } else {
+        reasonsEl.innerHTML = `<span class="text-emerald-300 font-semibold">✓ Optimal:</span> All subframe metrics within peer-group reference range`;
+      }
+      reasonsEl.title = reasonsEl.textContent;
     }
 
     function renderFitsFramesTable() {
       const tbody = document.getElementById('fits-frames-tbody');
       tbody.innerHTML = '';
 
-      FITS_STATE.frames.forEach((f, idx) => {
+      const flt = document.getElementById('fits-quality-filter')?.value || 'all';
+      const sortMode = document.getElementById('fits-sort-mode')?.value || 'chrono';
+
+      const indexed = FITS_STATE.frames.map((f, idx) => ({ f, idx }));
+      const filtered = indexed.filter(({ f }) => {
+        const sc = f.quality_score ?? 0;
+        if (flt === 'keep') return !f.is_rejected && sc >= 80;
+        if (flt === 'warn') return !f.is_rejected && sc >= 55 && sc < 80;
+        if (flt === 'reject') return !f.is_rejected && sc < 55;
+        if (flt === 'moved_rej') return Boolean(f.is_rejected);
+        return true;
+      });
+
+      if (sortMode === 'score_desc') {
+        filtered.sort((a, b) => (b.f.quality_score ?? 0) - (a.f.quality_score ?? 0));
+      } else if (sortMode === 'score_asc') {
+        filtered.sort((a, b) => (a.f.quality_score ?? 0) - (b.f.quality_score ?? 0));
+      } else if (sortMode === 'hfr_asc') {
+        filtered.sort((a, b) => (a.f.hfr || 999) - (b.f.hfr || 999));
+      }
+
+      FITS_STATE.visibleIndices = filtered.map(x => x.idx);
+
+      filtered.forEach(({ f, idx }) => {
         const isSel = idx === FITS_STATE.selectedIdx;
+        const isChecked = FITS_STATE.checkedPaths.has(f.path);
         const tr = document.createElement('tr');
+        tr.dataset.frameIdx = String(idx);
         tr.className = `cursor-pointer transition ${isSel ? 'bg-sky-500/20' : 'hover:bg-slate-800/45'} ${f.is_rejected ? 'opacity-50' : ''}`;
         tr.onclick = () => selectFitsFrame(idx);
         tr.ondblclick = () => { selectFitsFrame(idx); openFitsFullscreenModal(); };
@@ -5892,26 +6174,42 @@
           selectFitsFrame(idx);
           showContextMenu(e, [
             {
-              label: 'Open Containing Folder',
-              action: () => openSessionFolder(f.path, '', true)
+              label: f.is_manual_ref ? 'Remove Reference Prefix (!REF_)' : '★ Make Reference Frame (!REF_)',
+              action: () => toggleFitsManualRef(idx)
             },
             { separator: true },
-            {
-              label: 'Delete File Permanently...',
-              danger: true,
-              action: () => deleteFitsFile(idx)
-            }
-          ]);
-        };
+            { label: 'Open Containing Folder', action: () => openSessionFolder(f.path, '', true) },
+            { label: f.is_rejected ? 'Restore Frame from _rejected' : 'Move Frame to _rejected', action: () => toggleRejectSelectedFits() },
+            { separator: true },
+            { label: 'Delete File Permanently...', danger: true, action: () => deleteFitsFile(idx) }
+          ]);        };
 
         const eccCls = f.eccentricity > 0.65 ? 'text-red-400 font-bold' : (f.eccentricity > 0.52 ? 'text-amber-300' : 'text-slate-300');
-        const statusBadge = f.is_rejected
-          ? `<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 text-[10px] font-bold">REJECTED</span>`
-          : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">OK</span>`;
+        const sc = f.quality_score ?? 0;
+
+        let qualityCellHtml = '';
+        if (f.is_rejected) {
+          qualityCellHtml = `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 font-mono text-[10px] font-bold" title="Moved to _rejected folder (Score ${sc})">REJ</span>`;
+        } else if (f.is_manual_ref) {
+          qualityCellHtml = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400/30 text-amber-100 border border-amber-300 font-mono text-[10px] font-extrabold shadow-sm" title="📌 Active Reference File (!REF_ prefix on disk) • Score ${sc}/100">📌 ${sc}</span>`;
+        } else if (f.is_best_ref) {
+          qualityCellHtml = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/50 font-mono text-[10px] font-extrabold" title="★ Suggested Best Frame — Highest score (${sc}/100) in group">★ ${sc}</span>`;
+        } else {
+          const dotCls = sc >= 80 ? 'bg-emerald-400' : (sc >= 55 ? 'bg-amber-400' : 'bg-red-400');
+          const pillCls = sc >= 80
+            ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/30'
+            : (sc >= 55 ? 'bg-amber-500/10 text-amber-300 border-amber-400/30' : 'bg-red-500/15 text-red-300 border-red-400/35');
+          qualityCellHtml = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${pillCls} font-mono text-[10px] font-bold" title="Quality Score: ${sc}/100"><span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>${sc}</span>`;
+        }
+
+        const shortPath = formatAbstractFitsPath(f.path, f.filename);
 
         tr.innerHTML = `
-          <td class="py-1.5 px-2 font-mono text-slate-500">${idx + 1}</td>
-          <td class="py-1.5 px-2 font-mono text-[11px] text-slate-200 truncate max-w-[190px]" title="${f.filename}">${f.filename}</td>
+          <td class="py-1.5 px-2 text-center" onclick="event.stopPropagation()">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleFitsFrameCheck(${idx}, this.checked)" class="accent-sky-400 cursor-pointer" />
+          </td>
+          <td class="py-1.5 px-1.5 font-mono text-slate-500">${idx + 1}</td>
+          <td class="py-1.5 px-2 font-mono text-[11px] text-slate-200 truncate max-w-[190px]" title="${escAttr(f.path)}">${shortPath}</td>
           <td class="py-1.5 px-1.5 text-center text-sky-300">${f.filter}</td>
           <td class="py-1.5 px-1.5 text-center">${f.exptime}s</td>
           <td class="py-1.5 px-1.5 text-center font-mono">${f.ccd_temp !== null ? f.ccd_temp + '°' : '-'}</td>
@@ -5919,10 +6217,51 @@
           <td class="py-1.5 px-1.5 text-center ${eccCls}">${f.eccentricity || '-'}</td>
           <td class="py-1.5 px-1.5 text-center text-slate-300">${f.stars}</td>
           <td class="py-1.5 px-1.5 text-center font-mono text-sky-400">${f.sky_adu}</td>
-          <td class="py-1.5 px-2 text-right">${statusBadge}</td>
+          <td class="py-1.5 px-2 text-right">${qualityCellHtml}</td>
         `;
         tbody.appendChild(tr);
       });
+    }
+
+async function toggleFitsManualRef(idx) {
+      const f = FITS_STATE.frames[idx];
+      if (!f) return;
+      if (f.is_rejected) {
+        alert('Restore the frame from _rejected before setting it as the reference frame.');
+        return;
+      }
+
+      const res = await fetch('/api/fits/set-ref', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: f.path })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        alert(data.error || 'Failed to toggle reference frame');
+        return;
+      }
+
+      if (Array.isArray(data.renames)) {
+        const map = new Map(data.renames.map(r => [r.old_path, r]));
+        FITS_STATE.frames.forEach(item => {
+          const upd = map.get(item.path);
+          if (upd) {
+            if (FITS_STATE.checkedPaths.has(item.path)) {
+              FITS_STATE.checkedPaths.delete(item.path);
+              FITS_STATE.checkedPaths.add(upd.new_path);
+            }
+            item.path = upd.new_path;
+            item.filename = upd.new_filename;
+            item.is_manual_ref = upd.is_manual_ref;
+          }
+        });
+      }
+
+      renderFitsFramesTable();
+      if (FITS_STATE.selectedIdx >= 0) {
+        selectFitsFrame(FITS_STATE.selectedIdx);
+      }
     }
 
     async function selectFitsFrame(idx) {
@@ -5932,6 +6271,7 @@
 
       renderFitsFramesTable();
       drawFitsTelemetryChart();
+      renderFitsSelectedDiagnosticCard(f, idx);
 
       document.getElementById('fits-preview-title').textContent = `${f.filename} (${f.width}×${f.height})`;
       const rejBtn = document.getElementById('btn-fits-reject');
@@ -5956,6 +6296,8 @@
       const hdrData = await hdrRes.json();
       FITS_STATE.headerCards = hdrData.cards || [];
       renderFitsHeaderTable();
+      const activeRow = document.querySelector(`#fits-frames-tbody tr[data-frame-idx="${idx}"]`);
+      if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
     }
 
     function toggleFitsZoom() {
@@ -5974,6 +6316,7 @@
       });
       const data = await res.json();
       if (data.ok) {
+        FITS_STATE.checkedPaths.delete(f.path);
         f.path = data.new_path;
         f.is_rejected = data.is_rejected;
         updateFitsStatsAndChart();
@@ -6000,11 +6343,13 @@
         return;
       }
 
+      FITS_STATE.checkedPaths.delete(f.path);
       FITS_STATE.frames.splice(idx, 1);
       updateFitsStatsAndChart();
 
       if (FITS_STATE.frames.length === 0) {
         FITS_STATE.selectedIdx = -1;
+        document.getElementById('fits-selected-card')?.classList.add('hidden');
         renderFitsFramesTable();
         document.getElementById('fits-preview-title').textContent = 'Select a subframe to inspect';
         document.getElementById('fits-preview-img').classList.add('hidden');
@@ -6019,7 +6364,7 @@
         selectFitsFrame(nextIdx);
       }
     }
-    
+
     function renderFitsHeaderTable() {
       const q = document.getElementById('fits-header-filter').value.toLowerCase();
       const tbody = document.getElementById('fits-header-tbody');
@@ -6049,7 +6394,7 @@
       }
     });
 
-let FITS_FS_NATIVE = false;
+    let FITS_FS_NATIVE = false;
 
     function openFitsFullscreenModal() {
       if (FITS_STATE.selectedIdx < 0 || !FITS_STATE.frames.length) return;
@@ -6126,7 +6471,7 @@ let FITS_FS_NATIVE = false;
       }
     });
 
-// =========================================================================
+    // =========================================================================
     // SENSOR TILT & BACKFOCUS 3x3 ANALYZER
     // =========================================================================
     function closeFitsTiltModal() {

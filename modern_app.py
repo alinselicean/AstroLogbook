@@ -49,7 +49,7 @@ from planner_engine import (
 
 from PIL import Image
 
-img = Image.open("app_icon.ico")
+img = Image.open("astrologbook.ico")
 img.save("app_icon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 if getattr(sys, "frozen", False):
@@ -59,21 +59,45 @@ else:
     APP_DIR = Path(__file__).resolve().parent
     BUNDLE_DIR = APP_DIR
 
+import time
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from logger import get_logger, setup_logging
+
 DB_PATH = APP_DIR / "astro_logbook.db"
 CONFIG_PATH = APP_DIR / "config.json"
 THUMB_CACHE_DIR = APP_DIR / "thumbnails_cache"
 THUMB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+LOGS_DIR = APP_DIR / "logs"
+setup_logging(APP_DIR)
+log = get_logger("app")
+
 CATALOG_PATH = APP_DIR / "openngc.csv"
 UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
 ICON_PATH = BUNDLE_DIR / "app_icon.ico"
 
 app = FastAPI(title="AstroLogbook 1:1 Modern Engine")
-config_mgr = ConfigManager(CONFIG_PATH)
+@app.middleware("http")
+async def log_requests_middleware(request: Request, call_next):
+    t0 = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    path = request.url.path
+    if response.status_code >= 400:
+        log.warning("%s %s -> %d (%.1f ms)", request.method, path, response.status_code, elapsed_ms)
+    elif elapsed_ms > 750.0 and not path.startswith("/api/fits/preview"):
+        log.info("SLOW %s %s -> %d (%.1f ms)", request.method, path, response.status_code, elapsed_ms)
+    return response
 
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    log.exception("Unhandled server error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": str(exc)})
+config_mgr = ConfigManager(CONFIG_PATH)
 
 def get_db() -> LogbookDatabase:
     return LogbookDatabase(DB_PATH)
-
 
 def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
     base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0)
@@ -266,6 +290,14 @@ def serve_index():
         raise HTTPException(status_code=404, detail="modern_ui/index.html not found")
     return FileResponse(UI_INDEX_PATH)
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    for base in (BUNDLE_DIR, APP_DIR):
+        for name in ("icon.ico", "favicon.ico", "astrologbook.ico"):
+            ico_path = base / name
+            if ico_path.is_file():
+                return FileResponse(str(ico_path), media_type="image/x-icon")
+    return Response(status_code=204)
 
 @app.get("/api/bootstrap")
 def api_bootstrap():
@@ -445,9 +477,9 @@ def api_sky_thumbnail(ra: float, dec: float, fov: float = 0.85, size: int = 160)
                 media_type="image/jpeg",
                 headers={"Cache-Control": "public, max-age=2592000"},
             )
-        print(f"[sky-thumbnail] Unexpected response ({ctype}, {len(img_bytes)}B) for {hips_url}")
+        log.warning("DSS2 thumbnail unexpected response (%s, %dB) for RA=%.4f DEC=%.4f", ctype, len(img_bytes), ra, dec)
     except Exception as exc:
-        print(f"[sky-thumbnail] Fetch error for RA={ra}, DEC={dec}: {exc}")
+        log.warning("DSS2 thumbnail fetch failed for RA=%.4f DEC=%.4f: %s", ra, dec, exc)
 
     raise HTTPException(status_code=404, detail="Sky thumbnail unavailable")
 
@@ -472,6 +504,12 @@ def api_cache_clear():
         except Exception:
             pass
     return {"status": "ok", "deleted": deleted}
+
+@app.post("/api/open-logs")
+def api_open_logs():
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    _launch_explorer(str(LOGS_DIR))
+    return {"status": "ok", "path": str(LOGS_DIR)}
 
 # =============================================================================
 # LOGBOOK & TARGETS CRUD
@@ -1170,12 +1208,18 @@ def api_scan_fits():
             db.mark_files_scanned([(p, sz, mt, sid) for (p, sz, mt) in d.files])
             imported += 1
 
-        return {
-            "status": "ok",
-            "imported_sessions": imported,
-            "skipped_files": len(auto_skipped),
-            "scanned_folder": folder,
-        }
+            log.info(
+                "FITS scan finished on '%s': imported=%d sessions, skipped=%d files",
+                folder,
+                imported,
+                len(auto_skipped),
+)
+            return {
+                "status": "ok",
+                "imported_sessions": imported,
+                "skipped_files": len(auto_skipped),
+                "scanned_folder": folder,
+            }
     finally:
         db.close()
 
@@ -1268,7 +1312,15 @@ def api_evaluate_night(req: PlanRequest):
 
         lookup_serialized = {
             f"{rid}:{t_key}": serialize_rec(rec) for (rid, t_key), rec in lookup.items()
-        }
+            }
+
+        log.info(
+                "Planner evaluated night=%s source=%s rigs=%d -> %d visible targets",
+                req.night_date,
+                req.source,
+                len(selected_rigs),
+                len(unified),
+            )
 
         return {
             "night_summary": {
@@ -1502,6 +1554,13 @@ if __name__ == "__main__":
     port = find_free_port()
     t = threading.Thread(target=start_api_server, args=(port,), daemon=True)
     t.start()
+
+    log.info(
+        "Starting AstroLogbook (frozen=%s, db=%s, port=%d)",
+        getattr(sys, "frozen", False),
+        DB_PATH,
+        port,
+    )
 
     if os.name == "nt":
         import ctypes

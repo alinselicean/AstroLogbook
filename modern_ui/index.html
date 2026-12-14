@@ -1452,6 +1452,16 @@
           Clear Cache
         </button>
       </div>
+      <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+        <div>
+          <div class="text-slate-300 font-semibold">Application Diagnostics Log</div>
+          <div class="text-[11px] font-mono text-slate-400">logs/astrologbook.log (rotating 2 MB × 5)</div>
+        </div>
+        <button type="button" onclick="openLogsFolder()"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold transition cursor-pointer">
+          Open Logs
+        </button>
+      </div>
 
       <div class="flex justify-end gap-2 mt-2">
         <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
@@ -4105,8 +4115,8 @@
           </div>
           <div class="min-w-0 flex-1 flex flex-col justify-center">
             <div class="flex items-center gap-1.5 min-w-0">
-              ${typeBadgeHtml(m.acronym, m.targetType)}
               <div class="font-bold text-xs text-slate-100 truncate">${m.title}${friendlyHtml}</div>
+              ${typeBadgeHtml(m.acronym, m.targetType)}
               ${m.headerRightBadgeHtml || ''}
               ${magHtml}
             </div>
@@ -5342,6 +5352,10 @@
       }
     }
 
+    async function openLogsFolder() {
+      await fetch('/api/open-logs', { method: 'POST' });
+    }
+    
     async function clearSkyThumbnailCache() {
       const btnEl = document.getElementById('btn-clear-thumb-cache');
       if (btnEl) {

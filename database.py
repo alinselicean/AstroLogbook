@@ -196,6 +196,8 @@ class LogbookDatabase:
                 target_type TEXT DEFAULT 'Unknown',
                 ra_deg REAL,
                 dec_deg REAL,
+                mag REAL,
+                major_arcmin REAL,
                 status TEXT DEFAULT 'In Progress',
                 notes TEXT DEFAULT ''
             );
@@ -241,6 +243,16 @@ class LogbookDatabase:
             );            
             """
         )
+
+        tgt_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(targets)").fetchall()
+        }
+        if "mag" not in tgt_cols:
+            self.conn.execute("ALTER TABLE targets ADD COLUMN mag REAL")
+
+        if "major_arcmin" not in tgt_cols:
+                self.conn.execute("ALTER TABLE targets ADD COLUMN major_arcmin REAL")
 
         sess_cols = {
             row["name"]
@@ -597,7 +609,7 @@ class LogbookDatabase:
     def enrich_targets_from_catalog(self, catalog_entries: list[dict]) -> int:
         """
         Matches portfolio targets against OpenNGC/SIMBAD entries and well-known DSO/Exoplanet aliases
-        to populate missing friendly common names, object types, and coordinates.
+        to populate friendly names, object types, magnitude, major axis size, and canonical J2000 coordinates.
         """
         cat_lookup: dict[str, dict] = {}
         for item in catalog_entries:
@@ -620,11 +632,15 @@ class LogbookDatabase:
             cur_type = (r["target_type"] or "Unknown").strip()
             cur_ra = r["ra_deg"]
             cur_dec = r["dec_deg"]
+            cur_mag = r["mag"]
+            cur_major = r["major_arcmin"]
 
             new_common = cur_common
             new_type = cur_type
             new_ra = cur_ra
             new_dec = cur_dec
+            new_mag = cur_mag
+            new_major = cur_major
 
             # 1. Check built-in friendly names first
             known = WELL_KNOWN_FRIENDLY_TARGETS.get(norm_key) or WELL_KNOWN_FRIENDLY_TARGETS.get(raw_key)
@@ -634,17 +650,29 @@ class LogbookDatabase:
                 if not new_type or new_type == "Unknown":
                     new_type = known[1]
 
-            # 2. Check OpenNGC / external catalog entries
+            # 2. Check OpenNGC / external catalog entries (also centers RA/DEC on catalog object center)
             cat_match = cat_lookup.get(norm_key) or cat_lookup.get(raw_key)
             if cat_match:
+                if new_mag is None and cat_match.get("mag") is not None:
+                    try:
+                        new_mag = float(cat_match["mag"])
+                    except (TypeError, ValueError):
+                        pass
+                if cat_match.get("major_arcmin") is not None:
+                    try:
+                        maj_val = float(cat_match["major_arcmin"])
+                        if maj_val > 0 and (new_major is None or abs(new_major - maj_val) > 0.01):
+                            new_major = maj_val
+                    except (TypeError, ValueError):
+                        pass
                 if not new_common and cat_match.get("common_name"):
                     new_common = cat_match["common_name"]
                 if (not new_type or new_type == "Unknown") and cat_match.get("target_type") not in (None, "", "Unknown"):
                     new_type = cat_match["target_type"]
-                if new_ra is None and cat_match.get("ra_deg") is not None:
-                    new_ra = cat_match["ra_deg"]
-                if new_dec is None and cat_match.get("dec_deg") is not None:
-                    new_dec = cat_match["dec_deg"]
+                if cat_match.get("ra_deg") is not None:
+                    new_ra = float(cat_match["ra_deg"])
+                if cat_match.get("dec_deg") is not None:
+                    new_dec = float(cat_match["dec_deg"])
 
             # 3. Infer Exoplanet type for standard host-star / transit designations
             if (not new_type or new_type == "Unknown") and EXOPLANET_RE.match(canon.strip()):
@@ -654,16 +682,29 @@ class LogbookDatabase:
             if (not new_type or new_type == "Unknown") and re.match(r"^(HIP|HD|HR|SAO|TYC)\s*\d+", norm_key):
                 new_type = "Star"
 
+            ra_changed = (new_ra != cur_ra) and (
+                new_ra is None or cur_ra is None or abs(float(new_ra) - float(cur_ra)) > 1e-4
+            )
+            dec_changed = (new_dec != cur_dec) and (
+                new_dec is None or cur_dec is None or abs(float(new_dec) - float(cur_dec)) > 1e-4
+            )
+
             if (
                 new_common != cur_common
                 or new_type != cur_type
-                or new_ra != cur_ra
-                or new_dec != cur_dec
+                or ra_changed
+                or dec_changed
+                or new_mag != cur_mag
+                or new_major != cur_major
             ):
                 new_type = self.ensure_target_type(new_type, auto_commit=False)
                 self.conn.execute(
-                    "UPDATE targets SET common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ? WHERE id = ?",
-                    (new_common, new_type, new_ra, new_dec, r["id"]),
+                    """
+                    UPDATE targets
+                       SET common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?, mag = ?, major_arcmin = ?
+                     WHERE id = ?
+                    """,
+                    (new_common, new_type, new_ra, new_dec, new_mag, new_major, r["id"]),
                 )
                 updated_count += 1
 
@@ -676,6 +717,8 @@ class LogbookDatabase:
         canonical_name: str,
         ra_deg: float | None = None,
         dec_deg: float | None = None,
+        mag: float | None = None,
+        major_arcmin: float | None = None,
         default_status: str = "In Progress",
     ) -> Target:
         clean = canonical_name.strip()
@@ -694,6 +737,8 @@ class LogbookDatabase:
                 target_type=row["target_type"],
                 ra_deg=row["ra_deg"],
                 dec_deg=row["dec_deg"],
+                mag=row["mag"],
+                major_arcmin=row["major_arcmin"],
                 status=row["status"],
                 notes=row["notes"],
             )
@@ -710,10 +755,10 @@ class LogbookDatabase:
 
         cur = self.conn.execute(
             """
-            INSERT INTO targets (canonical_name, common_name, target_type, ra_deg, dec_deg, status)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO targets (canonical_name, common_name, target_type, ra_deg, dec_deg, mag, major_arcmin, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (clean, init_common, init_type, ra_deg, dec_deg, default_status),
+            (clean, init_common, init_type, ra_deg, dec_deg, mag, major_arcmin, default_status),
         )
         self.conn.commit()
         return Target(
@@ -731,10 +776,22 @@ class LogbookDatabase:
         self.conn.execute(
             """
             UPDATE targets
-            SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?, status = ?, notes = ?
+            SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?,
+                mag = ?, major_arcmin = ?, status = ?, notes = ?
             WHERE id = ?
             """,
-            (t.canonical_name, t.common_name, t.target_type, t.ra_deg, t.dec_deg, t.status, t.notes, t.id),
+            (
+                t.canonical_name,
+                t.common_name,
+                t.target_type,
+                t.ra_deg,
+                t.dec_deg,
+                t.mag,
+                t.major_arcmin,
+                t.status,
+                t.notes,
+                t.id,
+            ),
         )
         self.conn.commit()
 
@@ -927,6 +984,8 @@ class LogbookDatabase:
                 "type_acronym": acronym,
                 "ra_deg": t["ra_deg"],
                 "dec_deg": t["dec_deg"],
+                "mag": t["mag"],
+                "major_arcmin": t["major_arcmin"],
                 "status": t["status"],
                 "notes": t["notes"],
                 "session_count": int(sess_rows["session_count"] or 0),

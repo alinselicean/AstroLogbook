@@ -61,6 +61,8 @@ else:
 
 DB_PATH = APP_DIR / "astro_logbook.db"
 CONFIG_PATH = APP_DIR / "config.json"
+THUMB_CACHE_DIR = APP_DIR / "thumbnails_cache"
+THUMB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 CATALOG_PATH = APP_DIR / "openngc.csv"
 UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
 ICON_PATH = BUNDLE_DIR / "app_icon.ico"
@@ -119,6 +121,9 @@ class TargetUpdateReq(BaseModel):
     canonical_name: str
     common_name: str = ""
     target_type: str = "Unknown"
+    ra_deg: float | None = None
+    dec_deg: float | None = None
+    mag: float | None = None
     status: str = "In Progress"
     notes: str = ""
     force_merge: bool = False
@@ -373,6 +378,100 @@ def api_open_folder(req: OpenFolderReq):
     label_hint = f" (expected disk [{expected}], current drive is [{current_label or 'offline'}])" if expected else ""
     raise HTTPException(status_code=404, detail=f"Path not found: {target_path}{label_hint}")
 
+@app.get("/api/sky-thumbnail")
+def api_sky_thumbnail(ra: float, dec: float, fov: float = 0.85, size: int = 160):
+    """
+    Returns a DSS2 sky survey JPEG thumbnail for the given J2000 coordinates,
+    caching it locally on disk so subsequent loads work instantaneously and offline.
+    """
+    safe_size = max(64, min(512, int(size or 160)))
+    safe_fov = max(0.08, min(5.0, float(fov or 0.85)))
+    cache_key = f"dss2_ra{ra:.4f}_dec{dec:.4f}_fov{safe_fov:.2f}_s{safe_size}.jpg"
+    cache_file = THUMB_CACHE_DIR / cache_key
+
+    if cache_file.is_file() and cache_file.stat().st_size > 256:
+        return FileResponse(
+            cache_file,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=2592000"},
+        )
+
+    hips_url = (
+        "https://alasky.cds.unistra.fr/hips-image-services/hips2fits?"
+        + urllib.parse.urlencode({
+            "hips": "CDS/P/DSS2/color",
+            "width": safe_size,
+            "height": safe_size,
+            "fov": round(safe_fov, 3),
+            "projection": "TAN",
+            "coordsys": "icrs",
+            "ra": round(float(ra), 5),
+            "dec": round(float(dec), 5),
+            "rotation_angle": 0,
+            "format": "jpg",
+        })
+    )
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "image/jpeg,image/*,*/*;q=0.8",
+    }
+
+    def _download(ssl_ctx):
+        req = urllib.request.Request(hips_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15.0, context=ssl_ctx) as resp:
+            return (resp.headers.get("Content-Type") or "").lower(), resp.read()
+
+    try:
+        try:
+            import certifi
+            verified_ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            verified_ctx = ssl.create_default_context()
+
+        try:
+            ctype, img_bytes = _download(verified_ctx)
+        except urllib.error.URLError as url_err:
+            if isinstance(getattr(url_err, "reason", None), ssl.SSLCertVerificationError):
+                unverified_ctx = ssl._create_unverified_context()
+                ctype, img_bytes = _download(unverified_ctx)
+            else:
+                raise
+
+        if "image" in ctype and len(img_bytes) > 256:
+            cache_file.write_bytes(img_bytes)
+            return Response(
+                content=img_bytes,
+                media_type="image/jpeg",
+                headers={"Cache-Control": "public, max-age=2592000"},
+            )
+        print(f"[sky-thumbnail] Unexpected response ({ctype}, {len(img_bytes)}B) for {hips_url}")
+    except Exception as exc:
+        print(f"[sky-thumbnail] Fetch error for RA={ra}, DEC={dec}: {exc}")
+
+    raise HTTPException(status_code=404, detail="Sky thumbnail unavailable")
+
+@app.get("/api/cache-stats")
+def api_cache_stats():
+    files = list(THUMB_CACHE_DIR.glob("*.jpg"))
+    total_bytes = sum(f.stat().st_size for f in files if f.is_file())
+    return {
+        "file_count": len(files),
+        "total_bytes": total_bytes,
+        "total_mb": round(total_bytes / (1024 * 1024), 2),
+    }
+
+
+@app.post("/api/cache-clear")
+def api_cache_clear():
+    deleted = 0
+    for f in THUMB_CACHE_DIR.glob("*.jpg"):
+        try:
+            f.unlink()
+            deleted += 1
+        except Exception:
+            pass
+    return {"status": "ok", "deleted": deleted}
 
 # =============================================================================
 # LOGBOOK & TARGETS CRUD
@@ -388,8 +487,9 @@ def api_bulk_update_targets(req: BulkTargetUpdateReq):
     db = get_db()
     try:
         if req.target_type is not None:
+            canonical_type = db.ensure_target_type(req.target_type)
             updates.append("target_type = ?")
-            params.append(req.target_type.strip())
+            params.append(canonical_type)
         if req.status is not None:
             updates.append("status = ?")
             params.append(req.status.strip())
@@ -562,7 +662,7 @@ def api_target_tonight_preview(target_id: int, rig_id: int | None = None, filter
                 "target_type": t_dict.get("target_type") or "Unknown",
                 "ra_deg": float(t_dict["ra_deg"]),
                 "dec_deg": float(t_dict["dec_deg"]),
-                "major_arcmin": 15.0,
+                "major_arcmin": float(t_dict.get("major_arcmin") or 15.0),
                 "minor_arcmin": 10.0,
                 "preferred_band": "Broadband",
                 "portfolio_status": t_dict.get("status"),
@@ -709,16 +809,22 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
             return {"status": "merged", "merged_into_id": existing_id}
 
         canonical_type = db.ensure_target_type(req.target_type)
+        mag_val = round(float(req.mag), 2) if req.mag is not None else None
+        ra_val = round(float(req.ra_deg), 6) if req.ra_deg is not None else None
+        dec_val = round(float(req.dec_deg), 6) if req.dec_deg is not None else None
         db.conn.execute(
             """
             UPDATE targets
-            SET canonical_name = ?, common_name = ?, target_type = ?, status = ?, notes = ?
+            SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?, mag = ?, status = ?, notes = ?
             WHERE id = ?
             """,
             (
                 new_name,
                 req.common_name.strip(),
-                req.canonical_name,
+                canonical_type,
+                ra_val,
+                dec_val,
+                mag_val,
                 req.status.strip(),
                 req.notes.strip(),
                 target_id,
@@ -1236,6 +1342,8 @@ def api_save_plan_logbook(req: ExportPlanRequest):
                 t_obj.common_name = item.common_name
             if t_obj.target_type == "Unknown" and item.target_type:
                 t_obj.target_type = item.target_type
+            if not t_obj.major_arcmin and item.major_arcmin: 
+                t_obj.major_arcmin = item.major_arcmin
             db.save_target(t_obj)
 
             rig_row = rigs_map.get(item.rig_id)

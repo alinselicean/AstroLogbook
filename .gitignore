@@ -17,6 +17,7 @@ __pycache__/
 .venv/
 venv/
 env/
+thumbnails_cache/
 
 # IDE & OS metadata
 .vscode/

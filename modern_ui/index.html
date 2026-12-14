@@ -579,13 +579,16 @@
           <div class="split-resizer" data-split="logbook" title="Drag to resize panels (double-click to reset)"></div>
           <div class="flex-1 min-w-[320px] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div class="p-3.5 border-b border-slate-800/80 flex flex-col gap-2.5">
-              <div class="flex items-center justify-between">
-                <div class="min-w-0 pr-2">
-                  <div class="flex items-center gap-2">
-                    <span id="detail-type-badge" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-400/30">DSO</span>
-                    <h2 id="detail-title" class="text-sm font-bold text-slate-100 truncate">Select a target</h2>
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0 pr-2">
+                  <div id="detail-thumb-slot" class="hidden w-[64px] h-[64px] rounded-xl overflow-hidden border border-amber-300/35 bg-[#03060c] shrink-0 shadow-md"></div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h2 id="detail-title" class="text-sm font-bold text-slate-100 truncate">Select a target</h2>
+                      <span id="detail-type-badge" class="hidden px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-400/30 shrink-0">DSO</span>
+                    </div>
+                    <p id="detail-sub" class="text-xs text-slate-400 mt-0.5">Right-click any target or session row for quick actions</p>
                   </div>
-                  <p id="detail-sub" class="text-xs text-slate-400 mt-0.5">Right-click any target or session row for quick actions</p>
                 </div>
                 <div data-help="logbook_sessions" class="flex items-center gap-2 shrink-0">
                   <button id="btn-bulk-sessions-header" onclick="openBulkSessionsForCurrentTarget()" title="Bulk Edit All Sessions for this Target"
@@ -618,8 +621,10 @@
                     <span id="filter-channels-count">0 channels</span>
                   </div>
                 </div>
-                <div id="filter-stacked-bar" class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden flex gap-0.5"></div>
-                <div id="filter-badges-row" class="flex flex-wrap gap-1.5"></div>
+                <div class="flex items-center gap-3">
+                  <div id="filter-chart-slot" class="shrink-0"></div>
+                  <div id="filter-badges-row" class="flex flex-wrap gap-1.5 flex-1"></div>
+                </div>
               </div>
             </div>
 
@@ -812,10 +817,31 @@
             <!-- Row 2: Elevation / Top N + Space reserved for Advanced Target Filters -->
             <div id="planner-filters-row" class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-800/60">
               <span class="text-slate-400">Min Alt (°):</span>
-              <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center" />
+              <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center font-mono" />
 
-              <span class="text-slate-400 ml-1">Top N / Rig:</span>
-              <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center text-slate-100" />
+              <span class="text-slate-400 ml-1">Top N:</span>
+              <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center font-mono text-slate-100" />
+
+              <select id="plan-flt-type" onchange="renderCandidates(true)" title="Filter by Object Type"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                <option value="All">All Types</option>
+              </select>
+
+              <select id="plan-flt-mag" onchange="renderCandidates(true)" title="Maximum Magnitude"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+                <option value="99">Any Mag</option>
+                <option value="8">Mag ≤ 8.0</option>
+                <option value="10">Mag ≤ 10.0</option>
+                <option value="12">Mag ≤ 12.0</option>
+                <option value="14">Mag ≤ 14.0</option>
+              </select>
+
+              <select id="plan-flt-moon" onchange="renderCandidates(true)" title="Moon Separation Safety"
+                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                <option value="all">Moon: Any</option>
+                <option value="safe">Moon: Safe Only</option>
+                <option value="nowarn">Moon: No High Risk</option>
+              </select>
             </div>
 
             <!-- Row 3: Source Catalog (Left) & Load Targets CTA (Right) -->
@@ -878,27 +904,8 @@
               </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-950/80 text-slate-400 sticky top-0 z-10">
-                  <tr>
-                    <th class="py-1.5 px-2">Pick</th>
-                    <th class="py-1.5 px-2">Target (Friendly Name)</th>
-                    <th class="py-1.5 px-2">Source</th>
-                    <th class="py-1.5 px-1.5 text-center">Type</th>
-                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Visual / Blue Magnitude">Mag</th>
-                    <th class="py-1.5 px-2">Best Rig</th>
-                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Useful visibility hours inside astronomical darkness and above Min Alt">Vis</th>
-                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Current altitude right now (Now) / Peak altitude at transit (Max)">Alt</th>
-                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Angular separation from the Moon (degrees)">Moon</th>
-                    <th class="py-1.5 px-1.5 text-center cursor-help" title="Nocturnal altitude curve (18:00–06:00 UTC) with Now marker">Tonight</th>
-                    <th class="py-1.5 px-2 text-center cursor-help" title="Composite suitability score">Score</th>
-                  </tr>
-                </thead>
-              <tbody id="candidates-tbody" class="divide-y divide-slate-800/40"></tbody>
-           </table>
-         </div>
-         <div id="planner-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
+          <div id="candidates-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/60"></div>
+          <div id="planner-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
        </div>
 
           <div class="split-resizer" data-split="planner" title="Drag to resize panels (double-click to reset)"></div>
@@ -1143,12 +1150,26 @@
       <input id="edit-t-name" placeholder="Canonical Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
       <input id="edit-t-common" placeholder="Friendly / Common Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
       <div class="grid grid-cols-2 gap-2">
-        <select id="edit-t-type" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></select>
-        <select id="edit-t-status" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5">
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">RA J2000 (°)</span>
+          <input id="edit-t-ra" type="number" step="0.0001" min="0" max="360" placeholder="e.g. 83.6331"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-slate-400">DEC J2000 (°)</span>
+          <input id="edit-t-dec" type="number" step="0.0001" min="-90" max="90" placeholder="e.g. 22.0145"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
+        </label>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <select id="edit-t-type" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"></select>
+        <select id="edit-t-status" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5">
           <option value="In Progress">In Progress</option>
           <option value="Completed">Completed</option>
           <option value="Planned">Planned</option>
         </select>
+        <input id="edit-t-mag" type="number" step="0.1" placeholder="Mag (e.g. 6.8)" title="Visual Magnitude (V)"
+          class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
       </div>
       <textarea id="edit-t-notes" rows="3" placeholder="Notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
       <div class="flex justify-end gap-2 mt-1">
@@ -1414,6 +1435,17 @@
         <span class="text-slate-400">Exclude Folder Keywords (comma-separated)</span>
         <input id="set-excl" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
       </label>
+      <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+        <div>
+          <div class="text-slate-300 font-semibold">DSS2 Sky Thumbnail Cache</div>
+          <div id="settings-cache-info" class="text-[11px] font-mono text-slate-400">Checking local cache...</div>
+        </div>
+        <button type="button" id="btn-clear-thumb-cache" onclick="clearSkyThumbnailCache()"
+          class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 font-semibold transition cursor-pointer">
+          Clear Cache
+        </button>
+      </div>
+
       <div class="flex justify-end gap-2 mt-2">
         <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
         <button onclick="saveSettingsModal()" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Settings</button>
@@ -1631,6 +1663,102 @@
 
     let EDIT_SESSION_ID = null;
 
+    function buildFilterBreakdownChartSvg(breakdown, options = {}) {
+      const items = (breakdown || []).filter(b => (b.hours || 0) > 0 || (b.pct || 0) > 0);
+      if (!items.length) return '';
+
+      const size = options.size ?? 56;
+      const activeFlt = options.activeFlt ?? 'All';
+      const explodePx = items.length > 1 ? (options.explodePx ?? 1.8) : 0;
+      const innerRatio = Math.max(0, Math.min(0.85, options.innerRadiusRatio ?? 0));
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const outerR = (size / 2) - explodePx - 1;
+      const innerR = outerR * innerRatio;
+
+      // Single channel -> solid full circle (or full ring if innerRatio > 0)
+      if (items.length === 1) {
+        const b = items[0];
+        const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
+        if (innerR <= 0.5) {
+          return `
+            <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="shrink-0 overflow-visible">
+              <circle cx="${cx}" cy="${cy}" r="${outerR.toFixed(2)}" fill="${b.color}"
+                stroke="rgba(2, 6, 23, 0.7)" stroke-width="1"
+                opacity="${isMatch ? '0.92' : '0.3'}">
+                <title>${b.filter_name}: ${b.hours.toFixed(2)}h (100%)</title>
+              </circle>
+            </svg>
+          `;
+        }
+        const midR = (outerR + innerR) / 2;
+        const strokeW = outerR - innerR;
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="shrink-0 overflow-visible">
+            <circle cx="${cx}" cy="${cy}" r="${midR.toFixed(2)}" fill="none" stroke="${b.color}"
+              stroke-width="${strokeW.toFixed(2)}" opacity="${isMatch ? '0.92' : '0.3'}">
+              <title>${b.filter_name}: ${b.hours.toFixed(2)}h (100%)</title>
+            </circle>
+          </svg>
+        `;
+      }
+
+      // Multi-channel -> subtly exploded pie (or ring) sectors
+      let startAngle = -Math.PI / 2; // Start at 12 o'clock
+      const slices = items.map(b => {
+        const frac = Math.max(0, Math.min(1, (b.pct || 0) / 100));
+        const sweep = frac * Math.PI * 2;
+        const endAngle = startAngle + sweep;
+        const midAngle = startAngle + sweep / 2;
+
+        const ox = cx + Math.cos(midAngle) * explodePx;
+        const oy = cy + Math.sin(midAngle) * explodePx;
+
+        const x1 = ox + Math.cos(startAngle) * outerR;
+        const y1 = oy + Math.sin(startAngle) * outerR;
+        const x2 = ox + Math.cos(endAngle) * outerR;
+        const y2 = oy + Math.sin(endAngle) * outerR;
+        const largeArc = sweep > Math.PI ? 1 : 0;
+
+        let d;
+        if (innerR <= 0.5) {
+          d = [
+            `M ${ox.toFixed(2)} ${oy.toFixed(2)}`,
+            `L ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+            `A ${outerR.toFixed(2)} ${outerR.toFixed(2)} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+            'Z'
+          ].join(' ');
+        } else {
+          const ix1 = ox + Math.cos(endAngle) * innerR;
+          const iy1 = oy + Math.sin(endAngle) * innerR;
+          const ix2 = ox + Math.cos(startAngle) * innerR;
+          const iy2 = oy + Math.sin(startAngle) * innerR;
+          d = [
+            `M ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+            `A ${outerR.toFixed(2)} ${outerR.toFixed(2)} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+            `L ${ix1.toFixed(2)} ${iy1.toFixed(2)}`,
+            `A ${innerR.toFixed(2)} ${innerR.toFixed(2)} 0 ${largeArc} 0 ${ix2.toFixed(2)} ${iy2.toFixed(2)}`,
+            'Z'
+          ].join(' ');
+        }
+
+        startAngle = endAngle;
+        const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
+
+        return `<path d="${d}" fill="${b.color}" stroke="rgba(2, 6, 23, 0.75)" stroke-width="0.9"
+          opacity="${isMatch ? '0.94' : '0.28'}">
+          <title>${b.filter_name}: ${b.hours.toFixed(2)}h (${b.pct}%)</title>
+        </path>`;
+      }).join('');
+
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="shrink-0 overflow-visible">
+          ${slices}
+        </svg>
+      `;
+    }
+    
     function parseCalibMaskInt(raw) {
       if (typeof raw === 'number') return raw;
       const str = String(raw || '').trim();
@@ -2776,6 +2904,22 @@
           '<option value="">— Keep Unchanged —</option>' +
           types.map(t => `<option value="${escAttr(t.name)}">${t.name} (${t.acronym})</option>`).join('');
       }
+
+      // 4. Planner Object Type filter dropdown (#plan-flt-type)
+      const planTypeSel = document.getElementById('plan-flt-type');
+      if (planTypeSel) {
+        const prevPlan = planTypeSel.value || 'All';
+        const seenPlan = new Set();
+        const planOpts = ['<option value="All">All Types</option>'];
+        types.forEach(t => {
+          if (!seenPlan.has(t.acronym)) {
+            seenPlan.add(t.acronym);
+            planOpts.push(`<option value="${escAttr(t.acronym)}">${t.filter_group_label}</option>`);
+          }
+        });
+        planTypeSel.innerHTML = planOpts.join('');
+        planTypeSel.value = seenPlan.has(prevPlan) ? prevPlan : 'All';
+      }
     }
 
     function populatePortfolioFilterDropdown() {
@@ -2877,130 +3021,6 @@
       return true;
     }
 
-    function renderPortfolio(resetPage = false) {
-      if (resetPage) STATE.pagination.portfolio.page = 1;
-      const q = document.getElementById('log-search').value.toLowerCase();
-      const pf = STATE.portfolioFilters;
-      const sortMode = document.getElementById('log-sort')?.value || 'newest';
-      const box = document.getElementById('portfolio-list');
-      box.innerHTML = '';
-
-      const isTargetPlanned = (t) => Boolean(t.has_planned_sessions) || t.status === 'Planned';
-
-      const filteredSorted = STATE.portfolio
-        .filter(t => {
-          if (pf.status !== 'All') {
-            if (pf.status === 'Planned') {
-              if (!isTargetPlanned(t)) return false;
-            } else if (t.status !== pf.status) {
-              return false;
-            }
-          }
-          if (pf.type !== 'All' && (t.type_acronym || 'DSO') !== pf.type) return false;
-          if (pf.bin !== 'All' && !(t.binnings || []).includes(parseInt(pf.bin, 10))) return false;
-          if (pf.data === 'has_data' && (t.total_hours || 0) <= 0) return false;
-          if (pf.data === 'no_data' && (t.total_hours || 0) > 0) return false;
-          if (pf.filter !== 'All') {
-            const hasMatchingChannel = (t.filter_breakdown || []).some(b =>
-              matchesFilterCriterion(b.filter_name, pf.filter)
-            );
-            if (!hasMatchingChannel) return false;
-          }
-          return `${t.canonical_name} ${t.common_name} ${t.type_acronym}`.toLowerCase().includes(q);
-        })
-      STATE.lastFilteredTargets = filteredSorted;
-      updateTargetSelectionUi();
-
-      const pag = STATE.pagination.portfolio;
-      renderPaginationBar('portfolio-pagination', filteredSorted.length, pag, [10, 15, 25, 50, 100], () => {
-        box.scrollTop = 0;
-        renderPortfolio(false);
-      });
-
-      filteredSorted
-        .slice((pag.page - 1) * pag.pageSize, pag.page * pag.pageSize)
-        .forEach(t => {
-          const isSel = t.id === STATE.selectedTargetId;
-          const hasPlan = isTargetPlanned(t);
-          const isChecked = STATE.selectedTargetIds.has(t.id);
-          const el = document.createElement('div');
-          if (t.notes && t.notes.trim()) {
-            el.title = `Notes: ${t.notes.trim()}`;
-          }
-          if (isSel && hasPlan) {
-            el.className = 'px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24]';
-          } else if (isSel) {
-            el.className = 'px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8]';
-          } else if (hasPlan) {
-            el.className = 'px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)]';
-          } else {
-            el.className = 'px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition hover:bg-sky-500/10';
-          }
-
-          el.onclick = () => selectTarget(t.id);
-          el.ondblclick = openEditTargetModal;
-          el.oncontextmenu = (e) => {
-            selectTarget(t.id);
-            showContextMenu(e, [
-              { label: 'Edit Target Details...', action: openEditTargetModal },
-              { label: 'Edit All Sessions for this Target...', action: () => openBulkSessionsForTarget(t.id) },
-              { separator: true },
-              { label: 'Set Status: In Progress', action: () => quickSetTargetStatus(t, 'In Progress') },
-              { label: 'Set Status: Completed', action: () => quickSetTargetStatus(t, 'Completed') },
-              { label: 'Set Status: Planned', action: () => quickSetTargetStatus(t, 'Planned') },
-              { separator: true },
-              { label: 'Delete Target & Sessions', danger: true, action: () => deleteTarget(t) },
-            ]);
-          };
-
-          const miniPills = (t.filter_breakdown || []).map(b =>
-            `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-900/90 border border-slate-700/80">
-               <span class="w-1.5 h-1.5 rounded-full" style="background:${b.color}"></span>
-               <span class="text-slate-200">${b.filter_name}</span>
-               <span class="text-slate-400">${b.hours.toFixed(1)}h</span>
-             </span>`
-          ).join(' ');
-
-          const binPills = (t.binnings || []).map(b =>
-            `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">${b}×${b}</span>`
-          ).join(' ');
-
-          const pillsHtml = [miniPills, binPills].filter(Boolean).join(' ') || '<span class="text-[11px] text-slate-500">No sessions yet</span>';
-
-          const friendlyHtml = t.common_name
-            ? `<span class="text-amber-200/90 font-normal"> — ${t.common_name}</span>`
-            : '';
-
-          const hourglassSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-1px;"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`;
-
-          const statusSubHtml = hasPlan
-            ? (t.status !== 'Planned'
-                ? `${t.status} <span class="text-amber-300 font-semibold">• ${hourglassSvg} Planned</span>`
-                : `<span class="text-amber-300 font-semibold">${hourglassSvg} Planned</span>`)
-            : t.status;
-
-          el.innerHTML = `
-            <div class="flex items-center gap-2.5 min-w-0 pr-2">
-              <input type="checkbox" ${isChecked ? 'checked' : ''}
-                onclick="event.stopPropagation(); toggleTargetSelection(${t.id}, this.checked)"
-                class="accent-sky-400 shrink-0 cursor-pointer" />
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  ${typeBadgeHtml(t.type_acronym, t.target_type)}
-                  <div class="font-semibold text-xs text-slate-100 truncate">${t.canonical_name}${friendlyHtml}</div>
-                </div>
-                <div class="flex flex-wrap gap-1 mt-1">${pillsHtml}</div>
-              </div>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="text-xs font-bold text-sky-300">${t.total_hours.toFixed(2)}h</div>
-              <div class="text-[10px] text-slate-400">${statusSubHtml}</div>
-            </div>
-          `;
-          box.appendChild(el);
-        });
-    }
-
     function toggleTargetSelection(targetId, checked) {
       if (checked) STATE.selectedTargetIds.add(targetId);
       else STATE.selectedTargetIds.delete(targetId);
@@ -3040,7 +3060,7 @@
 
     async function selectTarget(targetId) {
       STATE.selectedTargetId = targetId;
-      renderPortfolio();
+      updatePortfolioSelectionHighlight();
       hideLogbookPlannedInspector();
       const t = STATE.portfolio.find(x => x.id === targetId);
       if (!t) return;
@@ -3053,6 +3073,29 @@
       typeBadge.title = t.target_type || 'Deep-Sky Object';
       typeBadge.classList.remove('hidden');
 
+      const thumbSlot = document.getElementById('detail-thumb-slot');
+      if (thumbSlot) {
+        const hasCoords = (t.ra_deg !== null && t.ra_deg !== undefined && t.dec_deg !== null && t.dec_deg !== undefined);
+        const adaptiveFov = computeAdaptiveFovDeg(t.major_arcmin).toFixed(2);
+        const thumbUrl = hasCoords
+          ? `/api/sky-thumbnail?ra=${Number(t.ra_deg).toFixed(4)}&dec=${Number(t.dec_deg).toFixed(4)}&fov=${adaptiveFov}&size=160`
+          : '';
+        const fallbackHtml = `
+          <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#081224] to-slate-950 text-slate-500 select-none">
+            <span class="font-mono text-[11px] font-bold text-indigo-300/80">${t.type_acronym || 'DSO'}</span>
+            <span class="text-[8px] uppercase tracking-wider text-slate-600 mt-0.5">${hasCoords ? 'DSS2' : 'No Coords'}</span>
+          </div>
+        `;
+        const imgHtml = hasCoords
+          ? `<img src="${thumbUrl}" alt="${escAttr(t.canonical_name)}"
+               onload="this.classList.remove('opacity-0'); this.nextElementSibling?.classList.add('hidden');"
+               onerror="this.remove();"
+               class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`
+          : '';
+        thumbSlot.innerHTML = `${imgHtml}${fallbackHtml}`;
+        thumbSlot.classList.remove('hidden');
+      }
+      
       document.getElementById('detail-title').textContent = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
       document.getElementById('detail-sub').textContent = `${t.target_type} • ${t.total_frames} frames • ${t.total_hours.toFixed(2)}h total`;
       document.getElementById('detail-badge').textContent = t.status;
@@ -3086,10 +3129,10 @@
       if (breakdown.length > 0) {
         bdPanel.classList.remove('hidden');
         document.getElementById('filter-channels-count').textContent = `${breakdown.length} channel(s)`;
-        document.getElementById('filter-stacked-bar').innerHTML = breakdown.map(b => {
-          const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
-          return `<div style="width:${Math.max(4, b.pct)}%; background:${b.color}; opacity:${isMatch ? '1' : '0.28'}" title="${b.filter_name}: ${b.hours}h (${b.pct}%)"></div>`;
-        }).join('');
+        const chartSlot = document.getElementById('filter-chart-slot');
+        if (chartSlot) {
+          chartSlot.innerHTML = buildFilterBreakdownChartSvg(breakdown, { size: 64, activeFlt, explodePx: 1.8 });
+        }
         document.getElementById('filter-badges-row').innerHTML = breakdown.map(b => {
           const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
           const badgeCls = (activeFlt !== 'All' && isMatch)
@@ -3823,118 +3866,397 @@
       if (STATE.candidates.length > 0) setFovTarget(STATE.candidates[0]);
     }
 
+    let SKY_THUMB_OBSERVER = null;
+
+    function computeAdaptiveFovDeg(majorArcmin) {
+      const maj = Number(majorArcmin);
+      if (!maj || Number.isNaN(maj) || maj <= 0) return 0.75;
+      // 1.75x object major diameter, limited between ~12' (0.20°) and 2.6°
+      return Math.max(0.20, Math.min(2.6, (maj / 60.0) * 1.75));
+    }
+
+    function observeSkyThumbnails(rootEl) {
+      if (!rootEl) return;
+      if (!SKY_THUMB_OBSERVER && 'IntersectionObserver' in window) {
+        SKY_THUMB_OBSERVER = new IntersectionObserver((entries, obs) => {
+          entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const img = entry.target;
+            const src = img.getAttribute('data-sky-src');
+            if (src && !img.src) {
+              img.src = src;
+            }
+            obs.unobserve(img);
+          });
+        }, { rootMargin: '140px' });
+      }
+
+      rootEl.querySelectorAll('img[data-sky-src]').forEach(img => {
+        if (SKY_THUMB_OBSERVER) {
+          SKY_THUMB_OBSERVER.observe(img);
+        } else if (!img.src) {
+          img.src = img.getAttribute('data-sky-src');
+        }
+      });
+    }
+
+    /**
+     * Unified card renderer shared by Portfolio targets and Planner candidates.
+     * Supports 3 horizontal regions:
+     *  1. Optional Multi-Select Checkbox + 68x68 DSS2 Thumbnail (with overlay badge)
+     *  2. Center Identity Row + Telemetry Pills + Optional Channel Breakdown Bar
+     *  3. Optional Right Slot (used in Planner for Alt/Moon status & Visibility Sparkline)
+     */
+    function buildAstroCardElement(m) {
+      const el = document.createElement('div');
+      if (m.tooltip) el.title = m.tooltip;
+      el.className = m.rowClass || 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/10';
+      if (m.onClick) el.onclick = m.onClick;
+      if (m.onDblClick) el.ondblclick = m.onDblClick;
+      if (m.onContextMenu) el.oncontextmenu = m.onContextMenu;
+
+      const hasCoords = (m.ra !== null && m.ra !== undefined && m.dec !== null && m.dec !== undefined);
+      const fovDeg = m.fovDeg || 0.85;
+      const thumbUrl = hasCoords
+        ? `/api/sky-thumbnail?ra=${Number(m.ra).toFixed(4)}&dec=${Number(m.dec).toFixed(4)}&fov=${Number(fovDeg).toFixed(2)}&size=160`
+        : '';
+
+      const fallbackHtml = `
+        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#081224] to-slate-950 text-slate-500 select-none">
+          <span class="font-mono text-[11px] font-bold text-indigo-300/80">${m.acronym || 'DSO'}</span>
+          <span class="text-[8px] uppercase tracking-wider text-slate-600 mt-0.5">${hasCoords ? 'DSS2' : 'No Coords'}</span>
+        </div>
+      `;
+
+      const imgHtml = hasCoords
+        ? `<img data-sky-src="${thumbUrl}" alt="${escAttr(m.title)}"
+             onload="this.classList.remove('opacity-0'); this.nextElementSibling?.classList.add('hidden');"
+             onerror="this.remove();"
+             class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`
+        : '';
+
+      const overlayHtml = m.thumbOverlayHtml || '';
+      const checkboxHtml = m.showCheckbox
+        ? `<input type="checkbox" ${m.checked ? 'checked' : ''}
+             onclick="event.stopPropagation(); ${m.onCheckInline}"
+             class="accent-sky-400 shrink-0 cursor-pointer" />`
+        : '';
+
+      const friendlyHtml = m.subtitle
+        ? `<span class="text-amber-200/85 font-normal truncate"> — ${m.subtitle}</span>`
+        : '';
+
+      const magHtml = (m.mag !== null && m.mag !== undefined)
+        ? `<span class="px-1.5 py-0.2 rounded font-mono text-[10px] bg-slate-900/90 text-slate-300 border border-slate-700/80 shrink-0" title="Visual Magnitude">Mag ${Number(m.mag).toFixed(1)}</span>`
+        : '';
+
+      const rightSlotHtml = m.rightSlotHtml
+        ? `<div class="shrink-0 flex items-center gap-2">${m.rightSlotHtml}</div>`
+        : '';
+
+      el.innerHTML = `
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          ${checkboxHtml}
+          <div class="relative w-[68px] h-[68px] rounded-xl overflow-hidden border border-amber-300/35 bg-[#03060c] shrink-0 shadow-md">
+            ${imgHtml}
+            ${fallbackHtml}
+            ${overlayHtml}
+          </div>
+          <div class="min-w-0 flex-1 flex flex-col justify-center">
+            <div class="flex items-center gap-1.5 min-w-0">
+              ${typeBadgeHtml(m.acronym, m.targetType)}
+              <div class="font-bold text-xs text-slate-100 truncate">${m.title}${friendlyHtml}</div>
+              ${m.headerRightBadgeHtml || ''}
+              ${magHtml}
+            </div>
+            <div class="flex flex-wrap items-center gap-1 mt-1.5">
+              ${m.pillsHtml || ''}
+            </div>
+          </div>
+        </div>
+        ${rightSlotHtml}
+      `;
+      return el;
+    }
+
+    function renderPortfolio(resetPage = false) {
+      if (resetPage) STATE.pagination.portfolio.page = 1;
+      const q = document.getElementById('log-search').value.toLowerCase();
+      const pf = STATE.portfolioFilters;
+      const sortMode = document.getElementById('log-sort')?.value || 'newest';
+      const box = document.getElementById('portfolio-list');
+      box.innerHTML = '';
+
+      const isTargetPlanned = (t) => Boolean(t.has_planned_sessions) || t.status === 'Planned';
+
+      const filteredSorted = STATE.portfolio
+        .filter(t => {
+          if (pf.status !== 'All') {
+            if (pf.status === 'Planned') {
+              if (!isTargetPlanned(t)) return false;
+            } else if (t.status !== pf.status) {
+              return false;
+            }
+          }
+          if (pf.type !== 'All' && (t.type_acronym || 'DSO') !== pf.type) return false;
+          if (pf.bin !== 'All' && !(t.binnings || []).includes(parseInt(pf.bin, 10))) return false;
+          if (pf.data === 'has_data' && (t.total_hours || 0) <= 0) return false;
+          if (pf.data === 'no_data' && (t.total_hours || 0) > 0) return false;
+          if (pf.filter !== 'All') {
+            const hasMatchingChannel = (t.filter_breakdown || []).some(b =>
+              matchesFilterCriterion(b.filter_name, pf.filter)
+            );
+            if (!hasMatchingChannel) return false;
+          }
+          return `${t.canonical_name} ${t.common_name} ${t.type_acronym}`.toLowerCase().includes(q);
+        })
+        .sort((a, b) => {
+          if (sortMode === 'oldest') return (a.last_date || '').localeCompare(b.last_date || '') || a.id - b.id;
+          if (sortMode === 'hours_desc') return (b.total_hours || 0) - (a.total_hours || 0);
+          if (sortMode === 'hours_asc') return (a.total_hours || 0) - (b.total_hours || 0);
+          if (sortMode === 'name_asc') return a.canonical_name.localeCompare(b.canonical_name);
+          if (sortMode === 'name_desc') return b.canonical_name.localeCompare(a.canonical_name);
+          return (b.last_date || '').localeCompare(a.last_date || '') || b.id - a.id;
+        });
+
+      STATE.lastFilteredTargets = filteredSorted;
+      updateTargetSelectionUi();
+
+      const pag = STATE.pagination.portfolio;
+      renderPaginationBar('portfolio-pagination', filteredSorted.length, pag, [10, 15, 25, 50, 100], () => {
+        box.scrollTop = 0;
+        renderPortfolio(false);
+      });
+
+      const hourglassSvg = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-1px;"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`;
+
+      filteredSorted
+        .slice((pag.page - 1) * pag.pageSize, pag.page * pag.pageSize)
+        .forEach(t => {
+          const isSel = t.id === STATE.selectedTargetId;
+          const hasPlan = isTargetPlanned(t);
+          const isChecked = STATE.selectedTargetIds.has(t.id);
+
+          let rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/10';
+          if (isSel && hasPlan) {
+            rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24]';
+          } else if (isSel) {
+            rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8]';
+          } else if (hasPlan) {
+            rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)]';
+          }
+
+          const hoursPill = `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">${t.total_hours.toFixed(2)}h</span>`;
+          const filterPills = (t.filter_breakdown || []).map(b =>
+            `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-900/90 border border-slate-700/80">
+               <span class="w-1.5 h-1.5 rounded-full" style="background:${b.color}"></span>
+               <span class="text-slate-200">${b.filter_name}</span>
+               <span class="text-slate-400">${b.hours.toFixed(1)}h</span>
+             </span>`
+          ).join(' ');
+          const binPills = (t.binnings || []).map(b =>
+            `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">${b}×${b}</span>`
+          ).join(' ');
+
+          const statusCls = t.status === 'Completed'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+            : (t.status === 'Planned'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                : 'bg-slate-800/90 text-slate-300 border-slate-700');
+          const statusBadge = `<span class="px-1.5 py-0.2 rounded text-[10px] font-medium border ${statusCls} shrink-0">${t.status}</span>`;
+
+          const thumbOverlay = hasPlan
+            ? `<div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-950/85 text-amber-300 border border-amber-400/40 text-[9px] font-bold" title="Has planned session(s)">${hourglassSvg}</div>`
+            : '';
+
+          const cardEl = buildAstroCardElement({
+            title: t.canonical_name,
+            subtitle: t.common_name,
+            targetType: t.target_type,
+            acronym: t.type_acronym,
+            mag: t.mag,
+            ra: t.ra_deg,
+            dec: t.dec_deg,
+            fovDeg: computeAdaptiveFovDeg(t.major_arcmin),
+            showCheckbox: true,
+            checked: isChecked,
+            onCheckInline: `toggleTargetSelection(${t.id}, this.checked)`,
+            thumbOverlayHtml: thumbOverlay,
+            headerRightBadgeHtml: statusBadge,
+            pillsHtml: [hoursPill, binPills, filterPills].filter(Boolean).join(' '),
+            rightSlotHtml: null,
+            tooltip: (t.notes && t.notes.trim()) ? `Notes: ${t.notes.trim()}` : '',
+            rowClass,
+            onClick: () => selectTarget(t.id),
+            onDblClick: openEditTargetModal,
+            onContextMenu: (e) => {
+              selectTarget(t.id);
+              showContextMenu(e, [
+                { label: 'Edit Target Details...', action: openEditTargetModal },
+                { label: 'Edit All Sessions for this Target...', action: () => openBulkSessionsForTarget(t.id) },
+                { separator: true },
+                { label: 'Set Status: In Progress', action: () => quickSetTargetStatus(t, 'In Progress') },
+                { label: 'Set Status: Completed', action: () => quickSetTargetStatus(t, 'Completed') },
+                { label: 'Set Status: Planned', action: () => quickSetTargetStatus(t, 'Planned') },
+                { separator: true },
+                { label: 'Delete Target & Sessions', danger: true, action: () => deleteTarget(t) },
+              ]);
+            }
+          });
+          cardEl.dataset.targetId = String(t.id);
+          cardEl.dataset.hasPlan = hasPlan ? '1' : '0';
+          box.appendChild(cardEl);
+        });
+
+      observeSkyThumbnails(box);
+    }
+
     function renderCandidates(resetPage = false) {
       if (resetPage) STATE.pagination.planner.page = 1;
       const q = document.getElementById('plan-filter').value.toLowerCase();
       const onlyTop = document.getElementById('plan-only-top').checked;
       const onlyPortfolio = document.getElementById('plan-only-portfolio').checked;
-      const tbody = document.getElementById('candidates-tbody');
+      const fltType = document.getElementById('plan-flt-type')?.value || 'All';
+      const maxMag = parseFloat(document.getElementById('plan-flt-mag')?.value || '99');
+      const fltMoon = document.getElementById('plan-flt-moon')?.value || 'all';
       const minAltVal = parseFloat(document.getElementById('plan-min-alt').value || '25');
-      tbody.innerHTML = '';
+
+      const box = document.getElementById('candidates-list');
+      if (!box) return;
+      box.innerHTML = '';
 
       const filtered = STATE.candidates.filter(c => {
         if (onlyTop && !c.is_suggested) return false;
         if (onlyPortfolio && !c.portfolio_status) return false;
-        return (`${c.canonical_name} ${c.common_name} ${c.target_type} ${c.type_acronym} ${c.rig.rig_name}`.toLowerCase().includes(q));
+        if (fltType !== 'All' && (c.type_acronym || 'DSO') !== fltType) return false;
+        if (maxMag < 90 && c.magnitude !== null && c.magnitude !== undefined && Number(c.magnitude) > maxMag) return false;
+        if (fltMoon === 'safe' && c.moon_risk_level && c.moon_risk_level !== 'ok') return false;
+        if (fltMoon === 'nowarn' && c.moon_risk_level === 'high') return false;
+        return (`${c.canonical_name} ${c.common_name} ${c.target_type} ${c.type_acronym} ${c.rig.rig_name} ${c.constellation || ''}`.toLowerCase().includes(q));
       });
       document.getElementById('left-visible-count').textContent = `${filtered.length.toLocaleString()}`;
 
       const pag = STATE.pagination.planner;
       renderPaginationBar('planner-pagination', filtered.length, pag, [10, 20, 50, 100], () => {
-      tbody.parentElement.parentElement.scrollTop = 0;
+        box.scrollTop = 0;
         renderCandidates(false);
       });
 
       filtered
         .slice((pag.page - 1) * pag.pageSize, pag.page * pag.pageSize)
         .forEach(c => {
-        const tr = document.createElement('tr');
-        tr.className = 'hover:bg-sky-500/15 cursor-pointer transition';
-        tr.onclick = () => setFovTarget(c);
-        tr.ondblclick = () => addToPlan(c);
-        tr.oncontextmenu = (e) => {
-          setFovTarget(c);
-          const rigMenuItems = STATE.rigs.map(r => ({
-            label: `Add with ${r.rig_name} (${r.filter_name})`,
-            action: async () => {
-              let alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
-              if (!alt) {
-                STATE.activeRigIds.add(r.rig_id);
-                renderPlannerRigsStrip();
-                await runPlanner();
-                alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
-              }
-              if (!alt) {
-                alt = JSON.parse(JSON.stringify(c));
-                alt.rig = JSON.parse(JSON.stringify(r));
-              }
-              addToPlan(alt);
+          const sourceBadge = c.portfolio_status
+            ? `<span class="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] shrink-0">Portfolio • ${c.logged_hours.toFixed(1)}h</span>`
+            : `<span class="px-1.5 py-0.2 rounded bg-slate-800/80 text-slate-400 text-[10px] shrink-0">Catalog</span>`;
+
+          const recBin = c.recommended_binning || 1;
+          const pills = [
+            `<span class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/25">${c.rig.rig_name}</span>`,
+            `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-purple-500/15 text-purple-300 border border-purple-400/25">${abbreviateFilterName(c.rig.filter_name)}</span>`,
+            recBin > 1 ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold">${recBin}×${recBin}</span>` : '',
+            `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-900 text-slate-300 border border-slate-700/80">Vis ${c.useful_hours}h</span>`,
+            `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">Score ${c.score}</span>`
+          ].filter(Boolean).join(' ');
+
+          // Shared status color block for Alt Now / Max + Moon Separation
+          const curAlt = Math.round(c.current_alt_deg ?? c.max_alt_deg);
+          const maxAlt = Math.round(c.max_alt_deg);
+          const isAlert = curAlt < 10 || c.moon_risk_level === 'high';
+          const isWarn = !isAlert && (curAlt < minAltVal || c.moon_risk_level === 'watch');
+
+          const statusBoxCls = isAlert
+            ? 'bg-red-500/15 border-red-400/40 text-red-300'
+            : (isWarn ? 'bg-amber-500/15 border-amber-400/40 text-amber-300' : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300');
+
+          const altMoonBlock = `
+            <div class="px-2 py-1.5 rounded-xl border ${statusBoxCls} font-mono text-[10px] leading-tight text-right min-w-[82px]"
+                 title="Now: ${curAlt}° ${c.current_dir || ''} | Max: ${maxAlt}° (${c.transit_utc_str}) | Moon Sep: ${c.moon_sep_deg}°${c.moon_warning ? ' — ' + c.moon_warning : ''}">
+              <div class="font-bold whitespace-nowrap">${curAlt}° <span class="opacity-70">/</span> ${maxAlt}°</div>
+              <div class="mt-0.5 whitespace-nowrap">☾ ${c.moon_sep_deg}°${c.moon_risk_level === 'high' ? ' ⚠' : ''}</div>
+            </div>
+          `;
+
+          const sparkSvg = buildTargetSparklineSvg(c, minAltVal, 88, 54);
+          const fovDeg = Math.max(0.55, Math.min(2.5, (Math.max(c.major_arcmin || 15, 10) / 60.0) * 1.8));
+          const thumbOverlay = c.is_suggested
+            ? `<div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-950/90 text-amber-300 border border-amber-400/45 text-[10px] font-bold shadow" title="Top Suggestion for tonight">★</div>`
+            : '';
+
+          const cardEl = buildAstroCardElement({
+            title: c.canonical_name,
+            subtitle: c.common_name,
+            targetType: c.target_type,
+            acronym: c.type_acronym,
+            mag: c.magnitude,
+            ra: c.ra_deg,
+            dec: c.dec_deg,
+            fovDeg,
+            showCheckbox: false,
+            thumbOverlayHtml: thumbOverlay,
+            headerRightBadgeHtml: sourceBadge,
+            pillsHtml: pills,
+            breakdown: null,
+            rightSlotHtml: `${altMoonBlock}<div class="w-[92px] h-[58px] rounded-xl bg-[#03060c] border border-slate-800/90 flex items-center justify-center px-1">${sparkSvg}</div>`,
+            rowClass: 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/15',
+            onClick: () => setFovTarget(c),
+            onDblClick: () => addToPlan(c),
+            onContextMenu: (e) => {
+              setFovTarget(c);
+              const rigMenuItems = STATE.rigs.map(r => ({
+                label: `Add with ${r.rig_name} (${r.filter_name})`,
+                action: async () => {
+                  let alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
+                  if (!alt) {
+                    STATE.activeRigIds.add(r.rig_id);
+                    renderPlannerRigsStrip();
+                    await runPlanner();
+                    alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
+                  }
+                  if (!alt) {
+                    alt = JSON.parse(JSON.stringify(c));
+                    alt.rig = JSON.parse(JSON.stringify(r));
+                  }
+                  addToPlan(alt);
+                }
+              }));
+              showContextMenu(e, [
+                { label: `Add "${c.canonical_name}" to Plan →`, hint: '2x Click', action: () => addToPlan(c) },
+                { separator: true },
+                ...rigMenuItems,
+                { separator: true },
+                { label: 'Add All ★ Top Suggestions to Plan', action: addAllTop }
+              ]);
             }
-          }));
-          showContextMenu(e, [
-            { label: `Add "${c.canonical_name}" to Plan →`, hint: '2x Click', action: () => addToPlan(c) },
-            { separator: true },
-            ...rigMenuItems,
-            { separator: true },
-            { label: 'Add All ★ Top Suggestions to Plan', action: addAllTop }
-          ]);
-        };
+          });
+          box.appendChild(cardEl);
+        });
 
-        const sourceBadge = c.portfolio_status
-          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">Portfolio • ${c.logged_hours.toFixed(1)}h</span>`
-          : `<span class="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[10px]">Catalog</span>`;
+      observeSkyThumbnails(box);
+    }
 
-        const friendlyHtml = c.common_name ? `<span class="text-amber-200/85 font-normal"> — ${c.common_name}</span>` : '';
+    function updatePortfolioSelectionHighlight() {
+      const box = document.getElementById('portfolio-list');
+      if (!box) return;
+      box.querySelectorAll('[data-target-id]').forEach(el => {
+        const isSel = Number(el.dataset.targetId) === STATE.selectedTargetId;
+        const hasPlan = el.dataset.hasPlan === '1';
 
-        const curAlt = Math.round(c.current_alt_deg ?? c.max_alt_deg);
-        const maxAlt = Math.round(c.max_alt_deg);
-        const curDir = c.current_dir || '';
-        const curAz = c.current_az_deg !== undefined ? ` (Az ${Math.round(c.current_az_deg)}°)` : '';
-        const curAltColor = curAlt >= minAltVal
-          ? 'text-emerald-300 font-bold'
-          : (curAlt > 0 ? 'text-slate-300' : 'text-slate-500');
-
-        const altCellHtml = `
-          <span class="font-mono whitespace-nowrap" title="Now: ${curAlt}° ${curDir}${curAz} | Max tonight: ${maxAlt}° (${c.transit_utc_str})">
-            <span class="${curAltColor}">${curAlt}°</span>${curDir ? ` <span class="text-[10px] text-sky-400 font-semibold">${curDir}</span>` : ''}<span class="text-slate-600"> / </span><span class="text-slate-300">${maxAlt}°</span>
-          </span>
-        `;
-
-        const moonCellHtml = c.moon_risk_level === 'high'
-          ? `<span class="inline-block whitespace-nowrap px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 font-bold" title="${c.moon_warning}">⚠ ${c.moon_sep_deg}°</span>`
-          : (c.moon_risk_level === 'watch'
-              ? `<span class="inline-block whitespace-nowrap px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold" title="${c.moon_warning}">${c.moon_sep_deg}°</span>`
-              : `<span class="inline-block whitespace-nowrap text-slate-300">${c.moon_sep_deg}°</span>`);
-
-        const recBin = c.recommended_binning || 1;
-        const binTag = recBin > 1
-          ? ` <span class="px-1 py-0.2 rounded font-mono text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold" title="Recommended 2x2 binning for optimal sampling">Bin ${recBin}×${recBin}</span>`
-          : '';
-        const magStr = (c.magnitude !== null && c.magnitude !== undefined) ? Number(c.magnitude).toFixed(1) : '--';
-        const sparkSvg = buildTargetSparklineSvg(c, minAltVal);
-
-        tr.innerHTML = `
-          <td class="py-1.5 px-2 whitespace-nowrap">${c.is_suggested ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">★</span>' : '<span class="text-slate-600">-</span>'}</td>
-          <td class="py-1.5 px-2 whitespace-nowrap font-semibold text-slate-100">${c.canonical_name}${friendlyHtml}</td>
-          <td class="py-1.5 px-2 whitespace-nowrap">${sourceBadge}</td>
-          <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${typeBadgeHtml(c.type_acronym, c.target_type)}</td>
-          <td class="py-1.5 px-1.5 whitespace-nowrap text-center font-mono text-[11px] text-slate-300">${magStr}</td>
-          <td class="py-1.5 px-2 whitespace-nowrap text-sky-300">${c.rig.rig_name}${binTag}</td>
-          <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${c.useful_hours}h</td>
-          <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${altCellHtml}</td>
-          <td class="py-1.5 px-1.5 text-center">${moonCellHtml}</td>
-          <td class="py-1.5 px-1.5 whitespace-nowrap text-center">${sparkSvg}</td>
-          <td class="py-1.5 px-2 whitespace-nowrap text-center font-bold text-amber-300">${c.score}</td>
-        `;
-        tbody.appendChild(tr);
+        let rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/10';
+        if (isSel && hasPlan) {
+          rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24]';
+        } else if (isSel) {
+          rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8]';
+        } else if (hasPlan) {
+          rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)]';
+        }
+        el.className = rowClass;
       });
     }
 
-    function buildTargetSparklineSvg(c, minAltVal) {
+    function buildTargetSparklineSvg(c, minAltVal, w = 88, h = 54) {
       const pts = c.alt_curve || [];
       if (pts.length < 2) return '<span class="text-slate-600 text-[10px]">--</span>';
-      const w = 68, h = 22;
-      const toY = (deg) => h - Math.max(1, Math.min(h - 1, (Math.max(0, Math.min(90, deg)) / 90) * h));
+      const toY = (deg) => h - Math.max(2, Math.min(h - 2, (Math.max(0, Math.min(90, deg)) / 90) * h));
       const minY = toY(minAltVal);
       const poly = pts.map((p, i) => {
         const x = ((i / (pts.length - 1)) * w).toFixed(1);
@@ -3946,12 +4268,26 @@
       const nowH = now.getHours() + now.getMinutes() / 60;
       const offsetH = nowH >= 18 ? (nowH - 18) : (nowH <= 6 ? (nowH + 6) : -1);
       const nowLine = (offsetH >= 0 && offsetH <= 12)
-        ? `<line x1="${((offsetH / 12) * w).toFixed(1)}" y1="0" x2="${((offsetH / 12) * w).toFixed(1)}" y2="${h}" stroke="#4ade80" stroke-width="1.2" opacity="0.9"/>`
+        ? `<line x1="${((offsetH / 12) * w).toFixed(1)}" y1="0" x2="${((offsetH / 12) * w).toFixed(1)}" y2="${h}" stroke="#4ade80" stroke-width="1.3" opacity="0.9"/>`
         : '';
 
-      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="inline-block overflow-visible" title="18:00–06:00 UTC • Green bar = Now">
-        <line x1="0" y1="${minY.toFixed(1)}" x2="${w}" y2="${minY.toFixed(1)}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="2,2" stroke-width="1"/>
-        <polyline fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>
+      let mfLine = '';
+      if (c.transit_utc_str) {
+        const mParts = c.transit_utc_str.split(':');
+        if (mParts.length >= 2) {
+          const tH = parseInt(mParts[0], 10) + parseInt(mParts[1], 10) / 60;
+          const tOff = tH >= 18 ? (tH - 18) : (tH <= 6 ? (tH + 6) : -1);
+          if (tOff >= 0 && tOff <= 12) {
+            const fx = ((tOff / 12) * w).toFixed(1);
+            mfLine = `<line x1="${fx}" y1="0" x2="${fx}" y2="${h}" stroke="#c084fc" stroke-dasharray="2,2" stroke-width="1.2" opacity="0.85"/>`;
+          }
+        }
+      }
+
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="inline-block overflow-visible" title="18:00–06:00 UTC • Green = Now • Purple = Meridian">
+        <line x1="0" y1="${minY.toFixed(1)}" x2="${w}" y2="${minY.toFixed(1)}" stroke="rgba(248,113,113,0.4)" stroke-dasharray="2,2" stroke-width="1"/>
+        <polyline fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>
+        ${mfLine}
         ${nowLine}
       </svg>`;
     }
@@ -4777,6 +5113,9 @@
       document.getElementById('edit-t-common').value = t.common_name || '';
       editTypeSel.value = curType;
       document.getElementById('edit-t-status').value = t.status || 'In Progress';
+      document.getElementById('edit-t-mag').value = (t.mag !== null && t.mag !== undefined) ? t.mag : '';
+      document.getElementById('edit-t-ra').value = (t.ra_deg !== null && t.ra_deg !== undefined) ? t.ra_deg : '';
+      document.getElementById('edit-t-dec').value = (t.dec_deg !== null && t.dec_deg !== undefined) ? t.dec_deg : '';
       document.getElementById('edit-t-notes').value = t.notes || '';
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-edit-target').classList.remove('hidden');
@@ -4784,15 +5123,21 @@
 
     async function saveTargetEdit(forceMerge = false) {
       if (!STATE.selectedTargetId) return;
+      const magRaw = document.getElementById('edit-t-mag').value.trim();
+      const raRaw = document.getElementById('edit-t-ra').value.trim();
+      const decRaw = document.getElementById('edit-t-dec').value.trim();
       const payload = {
         canonical_name: document.getElementById('edit-t-name').value,
         common_name: document.getElementById('edit-t-common').value,
         target_type: document.getElementById('edit-t-type').value,
+        ra_deg: raRaw !== '' ? parseFloat(raRaw) : null,
+        dec_deg: decRaw !== '' ? parseFloat(decRaw) : null,
+        mag: magRaw !== '' ? parseFloat(magRaw) : null,
         status: document.getElementById('edit-t-status').value,
         notes: document.getElementById('edit-t-notes').value,
         force_merge: forceMerge
       };
-
+      
       const res = await fetch(`/api/targets/${STATE.selectedTargetId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -4837,6 +5182,42 @@
       document.getElementById('set-excl').value = (STATE.config.exclude_keywords || []).join(', ');
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-settings').classList.remove('hidden');
+      refreshCacheStatsUi();
+    }
+
+    async function refreshCacheStatsUi() {
+      const infoEl = document.getElementById('settings-cache-info');
+      const btnEl = document.getElementById('btn-clear-thumb-cache');
+      if (!infoEl) return;
+
+      infoEl.textContent = 'Checking local cache...';
+      try {
+        const res = await fetch('/api/cache-stats');
+        const data = await res.json();
+        infoEl.textContent = `${data.file_count} image(s) cached (${data.total_mb} MB on disk)`;
+        if (btnEl) btnEl.disabled = data.file_count === 0;
+      } catch (_) {
+        infoEl.textContent = 'Cache stats unavailable';
+      }
+    }
+
+    async function clearSkyThumbnailCache() {
+      const btnEl = document.getElementById('btn-clear-thumb-cache');
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'Clearing...';
+      }
+      try {
+        const res = await fetch('/api/cache-clear', { method: 'POST' });
+        if (res.ok) {
+          STATE.skyImageCache = {};
+          await refreshCacheStatsUi();
+        }
+      } finally {
+        if (btnEl) {
+          btnEl.textContent = 'Clear Cache';
+        }
+      }
     }
 
     async function saveSettingsModal() {

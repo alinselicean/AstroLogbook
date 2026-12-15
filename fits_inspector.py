@@ -31,15 +31,28 @@ _ensure_astro_packages()
 
 from astropy.io import fits
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 import sep
 
 FITS_EXTENSIONS = {".fits", ".fit", ".fts"}
 
+def _get_first_image_hdu(hdul):
+    for h in hdul:
+        if h.data is not None and getattr(getattr(h.data, "dtype", None), "names", None) is None and getattr(h.data, "ndim", 0) >= 2:
+            return h
+    return hdul[0]
 
-def _to_2d_luminance(data: np.ndarray) -> np.ndarray:
+
+def _to_2d_luminance(data: np.ndarray) -> np.ndarray | None:
     """Converts 2D mono/CFA or 3D RGB FITS arrays into a clean 2D float64 luminance plane."""
-    arr = np.asarray(data, dtype=np.float64)
+    if data is None or getattr(getattr(data, "dtype", None), "names", None) is not None:
+        return None
+    try:
+        arr = np.asarray(data, dtype=np.float64)
+    except (TypeError, ValueError):
+        return None
+    if arr.ndim < 2 or arr.size == 0:
+        return None
     while arr.ndim > 3:
         arr = arr[0]
     if arr.ndim == 3:
@@ -132,9 +145,11 @@ def _measure_stars_sep(img2d: np.ndarray) -> tuple[int, float, float]:
 
 def inspect_single_fits_file(file_path: Path, is_rejected: bool = False) -> dict:
     with fits.open(file_path, memmap=False) as hdul:
-        hdu = next((h for h in hdul if h.data is not None), hdul[0])
+        hdu = _get_first_image_hdu(hdul)
         hdr = hdu.header
         img2d = _to_2d_luminance(hdu.data)
+    if img2d is None:
+        raise ValueError("No 2D image data in FITS")
 
     star_count, hfr_px, ecc = _measure_stars_sep(img2d)
     sample = img2d[::4, ::4] if min(img2d.shape) > 600 else img2d
@@ -382,8 +397,16 @@ def render_stretched_fits_jpeg(
 ) -> bytes:
     p = Path(file_path)
     with fits.open(p, memmap=False) as hdul:
-        hdu = next((h for h in hdul if h.data is not None), hdul[0])
+        hdu = _get_first_image_hdu(hdul)
         img2d = _to_2d_luminance(hdu.data)
+
+    if img2d is None or img2d.size == 0:
+        placeholder = Image.new("RGB", (480, 260), (6, 10, 20))
+        draw = ImageDraw.Draw(placeholder)
+        draw.text((130, 122), "No 2D image data in this FITS file", fill=(148, 163, 184))
+        buf = io.BytesIO()
+        placeholder.save(buf, format="JPEG", quality=85)
+        return buf.getvalue()
 
     safe_bg = float(np.clip(target_bg, 0.04, 0.60))
     h, w = img2d.shape
@@ -509,8 +532,10 @@ def analyze_sensor_tilt(file_path: str) -> dict:
         return {"error": "FITS file not found"}
 
     with fits.open(p, memmap=False) as hdul:
-        hdu = next((h for h in hdul if h.data is not None), hdul[0])
+        hdu = _get_first_image_hdu(hdul)
         img2d = _to_2d_luminance(hdu.data)
+    if img2d is None:
+        return {"error": "No 2D image data in this FITS file"}
 
     orig_h, orig_w = img2d.shape
     scale = 2 if min(orig_h, orig_w) > 2200 else 1

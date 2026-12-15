@@ -27,6 +27,7 @@ from fits_inspector import (
     toggle_reject_fits_file,
     toggle_reference_fits_file,
 )
+from fits_dedupe import FitsDedupeEngine
 
 from config import ConfigManager, detect_system_coordinates
 from database import LogbookDatabase
@@ -97,6 +98,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     log.exception("Unhandled server error on %s %s", request.method, request.url.path)
     return JSONResponse(status_code=500, content={"detail": str(exc)})
 config_mgr = ConfigManager(CONFIG_PATH)
+dedupe_engine = FitsDedupeEngine(APP_DIR, DB_PATH)
 
 def get_db() -> LogbookDatabase:
     return LogbookDatabase(DB_PATH)
@@ -1600,6 +1602,144 @@ def api_fits_set_ref(body: dict):
 def api_fits_tilt(path: str):
     return analyze_sensor_tilt(path)
 
+# =============================================================================
+# FITS DEDUPE & ORGANIZER ENDPOINTS (UNIFIED DB)
+# =============================================================================
+@app.get("/api/dedupe/status")
+def api_dedupe_status():
+    return {
+        "config": dedupe_engine.config,
+        "scan": dedupe_engine.scan_state,
+        "quarantine": dedupe_engine.get_quarantine_summary(),
+    }
+
+
+@app.post("/api/dedupe/config")
+def api_dedupe_save_config(body: dict):
+    cfg = dedupe_engine.save_config(body or {})
+    return {"ok": True, "config": cfg}
+
+
+@app.post("/api/dedupe/scan/start")
+def api_dedupe_scan_start(body: dict):
+    body = body or {}
+    mode = str(body.get("mode") or "folder").strip()
+    folder = str(body.get("folder") or "").strip()
+    return dedupe_engine.start_scan(folder_str=folder, mode=mode)
+
+
+@app.post("/api/dedupe/scan/stop")
+def api_dedupe_scan_stop():
+    return dedupe_engine.stop_scan()
+
+
+@app.post("/api/dedupe/query")
+def api_dedupe_query(body: dict):
+    return dedupe_engine.query_items(body or {})
+
+
+@app.post("/api/dedupe/make-original")
+def api_dedupe_make_original(body: dict):
+    return dedupe_engine.make_original(
+        str(body.get("group_key") or ""),
+        int(body.get("frame_id") or 0),
+    )
+
+
+@app.post("/api/dedupe/revert-group")
+def api_dedupe_revert_group(body: dict):
+    return dedupe_engine.revert_group(str(body.get("group_key") or ""))
+
+
+@app.post("/api/dedupe/revert-all")
+def api_dedupe_revert_all():
+    return dedupe_engine.revert_all()
+
+
+@app.post("/api/dedupe/quarantine")
+def api_dedupe_quarantine(body: dict):
+    return dedupe_engine.move_to_quarantine(
+        paths=body.get("paths"),
+        all_duplicates_filters=body.get("all_duplicates_filters"),
+    )
+
+
+@app.post("/api/dedupe/delete")
+def api_dedupe_delete(body: dict):
+    return dedupe_engine.delete_permanent(
+        paths=body.get("paths"),
+        all_duplicates_filters=body.get("all_duplicates_filters"),
+    )
+
+
+@app.get("/api/dedupe/log")
+def api_dedupe_get_log():
+    return {"content": dedupe_engine.read_log(), "path": str(dedupe_engine.log_path)}
+
+@app.post("/api/dedupe/export-csv")
+def api_dedupe_export_csv(body: dict):
+    body = body or {}
+    only_mm = bool(body.get("only_multi_master", False))
+    csv_text = dedupe_engine.export_duplicates_csv(body, only_multi_master=only_mm)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    default_name = f"{'FITS_MultiMaster' if only_mm else 'FITS_Duplicates'}_{ts}.csv"
+
+    if not webview.windows:
+        return {"ok": False, "error": "Desktop window not initialized."}
+
+    save_dialog = (
+        webview.FileDialog.SAVE
+        if hasattr(webview, "FileDialog")
+        else webview.SAVE_DIALOG
+    )
+    selected = webview.windows[0].create_file_dialog(
+        save_dialog,
+        save_filename=default_name,
+        file_types=("CSV Files (*.csv)", "All Files (*.*)"),
+    )
+    if not selected:
+        return {"ok": False, "cancelled": True}
+
+    out_path = Path(selected if isinstance(selected, str) else selected[0])
+    if out_path.suffix.lower() != ".csv":
+        out_path = out_path.with_suffix(".csv")
+
+    out_path.write_bytes(("\ufeff" + csv_text).encode("utf-8"))
+    dedupe_engine.log_event("EXPORT", f"Exported duplicates CSV to \"{out_path}\" (only_multi_master={only_mm})")
+    return {"ok": True, "path": str(out_path)}
+
+@app.get("/api/dedupe/status")
+def api_dedupe_status():
+    return {
+        "config": dedupe_engine.config,
+        "scan": dedupe_engine.scan_state,
+        "quarantine": dedupe_engine.get_quarantine_summary(),
+    }
+
+
+@app.get("/api/dedupe/quarantine/list")
+def api_dedupe_quarantine_list(sync: bool = True):
+    return dedupe_engine.list_quarantine_items(sync_disk=sync)
+
+
+@app.get("/api/dedupe/quarantine/folder-files")
+def api_dedupe_quarantine_folder_files(item_id: int):
+    return dedupe_engine.get_quarantine_folder_files(item_id)
+
+
+@app.post("/api/dedupe/quarantine/restore")
+def api_dedupe_quarantine_restore(body: dict):
+    body = body or {}
+    return dedupe_engine.restore_quarantine_items(body.get("item_ids") or [])
+
+
+@app.post("/api/dedupe/quarantine/delete")
+def api_dedupe_quarantine_delete(body: dict):
+    body = body or {}
+    return dedupe_engine.delete_quarantine_items(body.get("item_ids") or [])
+
+
+
 if __name__ == "__main__":
     port = find_free_port()
     t = threading.Thread(target=start_api_server, args=(port,), daemon=True)
@@ -1616,11 +1756,20 @@ if __name__ == "__main__":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("astrologbook.desktop.app.1")
 
-    webview.create_window(
-        title="AstroLogbook — Deep-Sky Session & Multi-Rig Planner",
-        url=f"http://127.0.0.1:{port}/",
-        width=1460,
-        height=880,
-        background_color="#070b14",
-    )
-    webview.start(icon=str(ICON_PATH) if ICON_PATH.exists() else None)
+def _on_window_closed():
+        try:
+            dedupe_engine.stop_scan()
+        except Exception:
+            pass
+        log.info("AstroLogbook window closed.")
+
+win = webview.create_window(
+    title="AstroLogbook — Deep-Sky Session & Multi-Rig Planner",
+    url=f"http://127.0.0.1:{port}/",
+    width=1460,
+    height=880,
+    background_color="#070b14",
+)
+win.events.closed += _on_window_closed
+webview.start(icon=str(ICON_PATH) if ICON_PATH.exists() else None)
+os._exit(0)

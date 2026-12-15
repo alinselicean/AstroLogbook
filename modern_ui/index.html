@@ -220,6 +220,9 @@
       <button id="tab-btn-fits" onclick="switchTab('fits')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
         FITS Inspector
       </button>
+      <button id="tab-btn-dedupe" onclick="switchTab('dedupe')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+        FITS Dedupe
+      </button>
     </nav>
 
     <div class="flex items-center gap-2">
@@ -1216,6 +1219,440 @@
           </div>
         </div>
       </main>
+
+      <!-- =================================================================== -->
+      <!-- TAB 5: FITS DEDUPE & ORGANIZER (DUAL-PANE + DUAL STF PREVIEW)       -->
+      <!-- =================================================================== -->
+      <main id="view-dedupe" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+        <!-- SUB-TABS NAVIGATION BAR (FOLDER-STYLE TABS) -->
+        <div class="flex items-end justify-between gap-3 border-b border-amber-200/45 px-1 shrink-0">
+          <div class="flex items-end gap-1 -mb-px">
+            <button id="dd-subtab-btn-dedupe" type="button" onclick="switchDedupeSubTab('dedupe')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+              <span>Dedupe</span>
+            </button>
+            <button id="dd-subtab-btn-quarantine" type="button" onclick="switchDedupeSubTab('quarantine')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+              <span>Quarantine Content</span>
+              <span id="dd-quarantine-tab-badge"
+                class="px-1.5 py-0.2 rounded-full font-mono text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/35">
+                0 • 0.00 GB
+              </span>
+            </button>
+          </div>
+          <span id="dd-quarantine-dir-hint" class="text-[11px] font-mono text-slate-500 truncate pb-1.5"></span>
+        </div>
+        <!-- SUB-TAB 1 WRAPPER: DEDUPE WORKSPACE -->
+        <div id="dedupe-subview-main" class="flex-1 flex flex-col gap-3 overflow-hidden">
+
+        <!-- Top Scan & Action Bar -->
+        <div class="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
+          <div class="flex items-center gap-2 flex-1 min-w-[340px]">
+            <span class="text-slate-400 shrink-0">Scan Folder:</span>
+            <input id="dedupe-folder-input" type="text" placeholder="Select root archive folder (D:\Astrophoto\Sessions)..."
+              class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-xs text-slate-200" />
+            <button type="button" onclick="browseDedupeFolder('scan')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 shrink-0 cursor-pointer">
+              Browse...
+            </button>
+            <button id="btn-dedupe-scan" type="button" onclick="startDedupeScan()" class="px-3.5 py-1 rounded-lg bg-sky-500 text-slate-950 font-bold hover:bg-sky-400 transition shrink-0 cursor-pointer">
+              Scan Folder
+            </button>
+            <button id="btn-dedupe-scan-lb" type="button" onclick="startDedupeLogbookScan()"
+              title="Scan all FITS files already imported in the Session Logbook"
+              class="px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-400/35 font-semibold hover:bg-emerald-500/25 transition shrink-0 cursor-pointer">
+              Scan Logbook
+            </button>
+            <button id="btn-dedupe-stop" type="button" onclick="stopDedupeScan()" disabled class="px-3 py-1 rounded-lg bg-red-500/20 text-red-300 border border-red-400/40 font-semibold hover:bg-red-500/30 disabled:opacity-35 disabled:cursor-not-allowed shrink-0 cursor-pointer">
+              Stop
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 cursor-pointer select-none" title="Hide Dark, Flat, Bias & Dark-Flat frames">
+              <input id="dedupe-hide-calib" type="checkbox" onchange="queryDedupe(true)" class="accent-sky-400 cursor-pointer" />
+              <span>Hide Calib</span>
+            </label>
+            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 cursor-pointer select-none">
+              <input id="dedupe-only-dups" type="checkbox" checked onchange="queryDedupe(true)" class="accent-amber-400 cursor-pointer" />
+              <span>Only Duplicates</span>
+            </label>
+            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 cursor-pointer select-none">
+              <input id="dedupe-is-folder" type="checkbox" onchange="onToggleDedupeIsFolder()" class="accent-sky-400 cursor-pointer" />
+              <span>Is Folder</span>
+            </label>
+            <button id="btn-dedupe-filters" type="button" onclick="toggleDedupeFiltersPanel()"
+              class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
+              <span>Filters</span>
+              <span id="dedupe-filters-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-sky-500 text-slate-950">0</span>
+            </button>
+            <button type="button" onclick="openDedupeSettingsModal()" title="Library Folders & Quarantine Settings"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+              ⚙ Settings
+            </button>
+            <button type="button" onclick="openDedupeLogModal()" title="View Audit Log"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+              Log
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Filter Criteria Panel (with Gain & Temp) -->
+        <div id="dedupe-filters-panel" class="hidden glass-card rounded-2xl px-4 py-3 flex flex-col gap-2.5 shrink-0 text-xs">
+          <div class="grid grid-cols-6 gap-2.5">
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Frame Type</span>
+              <select id="dd-flt-type" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                <option value="">All Types</option>
+                <option value="Light">Light</option>
+                <option value="Dark">Dark</option>
+                <option value="Flat">Flat</option>
+                <option value="Bias">Bias</option>
+                <option value="Dark-Flat">Dark-Flat</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Object (Target)</span>
+              <input id="dd-flt-object" type="text" placeholder="e.g. M 31, NGC..." class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Filter</span>
+              <input id="dd-flt-filter" type="text" placeholder="e.g. Ha, L-Ext..." class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Exposure (s)</span>
+              <input id="dd-flt-exp" type="number" step="0.1" placeholder="e.g. 300" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Focal (±5 mm)</span>
+              <input id="dd-flt-focal" type="number" step="1" placeholder="e.g. 360" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Gain</span>
+              <input id="dd-flt-gain" type="number" step="1" placeholder="e.g. 100" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-6 gap-2.5 items-end">
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Temp (±1°C)</span>
+              <input id="dd-flt-temp" type="number" step="1" placeholder="e.g. -10" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Year (YYYY)</span>
+              <input id="dd-flt-year" type="text" maxlength="4" placeholder="2026" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Date Start</span>
+              <input id="dd-flt-dstart" type="date" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Date End</span>
+              <input id="dd-flt-dend" type="date" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] uppercase tracking-wider text-slate-400">Name Pattern (* / ?)</span>
+              <input id="dd-flt-pattern" type="text" placeholder="*Light* or M31*" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
+            </label>
+            <div class="flex items-center justify-end gap-2">
+              <button type="button" onclick="resetDedupeFilters()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+                Reset
+              </button>
+              <button type="button" onclick="applyDedupeFilters()" class="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">
+                Apply Filters
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Summary & Bulk Duplicates Bar -->
+        <div class="glass-card rounded-xl px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 text-[11px]">
+          <div class="flex items-center gap-3 font-mono">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg id="dedupe-scan-spinner" class="hidden w-4 h-4 text-sky-400 animate-spin shrink-0" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" class="opacity-25"></circle>
+                <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path>
+              </svg>
+              <span id="dedupe-status-text" class="text-slate-300 truncate">Ready.</span>
+              <div id="dedupe-progress-wrap" class="hidden w-32 h-2 rounded-full bg-slate-900 border border-slate-700/80 overflow-hidden shrink-0">
+                <div id="dedupe-progress-bar" class="h-full bg-sky-400 transition-all duration-200" style="width: 0%"></div>
+              </div>
+              <span id="dedupe-progress-pct" class="hidden text-[10px] font-bold text-sky-300 shrink-0">0%</span>
+            </div>
+            <span id="dedupe-groups-pill" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/30 font-bold">
+              0 duplicate groups (0 extra copies)
+            </span>
+            <span id="dedupe-cached-banner"
+              class="hidden px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30 text-[10px]">
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-dedupe-revert-all" type="button" onclick="revertAllDedupeOriginals()" disabled
+              class="px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-slate-700 font-semibold cursor-pointer">
+              ↺ Revert All Originals
+            </button>
+            <button id="btn-dedupe-quarantine-all" type="button" onclick="quarantineAllDedupeDuplicates()"
+              class="px-2.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 font-semibold cursor-pointer">
+              Quarantine All Duplicates (All Groups)
+            </button>
+            <button type="button" onclick="exportDedupeDuplicatesCsv()"
+              title="Export duplicate groups to CSV (Original, Copy 1, Copy 2...)"
+              class="px-2.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/35 font-semibold cursor-pointer">
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- FOLDER SEARCH SINGLE-PANE VIEW -->
+        <div id="dedupe-folder-pane" class="hidden flex-1 glass-card rounded-2xl flex flex-col overflow-hidden">
+          <div class="px-3.5 py-2 border-b border-slate-800/80 bg-slate-950/70 flex items-center justify-between text-xs shrink-0">
+            <span class="font-bold uppercase tracking-wider text-sky-300">Folder Search Results</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="quarantineSelectedDedupeFolders()" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 text-[11px] font-semibold cursor-pointer">
+                Move Selected to Quarantine
+              </button>
+              <button type="button" onclick="deleteSelectedDedupeFolders()" class="px-2.5 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/35 text-[11px] font-semibold cursor-pointer">
+                Delete Selected
+              </button>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-950/80 text-slate-400 sticky top-0 z-10">
+                <tr>
+                  <th class="py-2 px-2.5 w-8 text-center"></th>
+                  <th class="py-2 px-3">Folder Name</th>
+                  <th class="py-2 px-3 text-center">Files</th>
+                  <th class="py-2 px-3 text-center">Modified</th>
+                  <th class="py-2 px-3">Full Path</th>
+                </tr>
+              </thead>
+              <tbody id="dedupe-folders-tbody" class="divide-y divide-slate-800/40"></tbody>
+            </table>
+          </div>
+          <div id="dedupe-folders-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between text-[11px] font-mono text-slate-400 shrink-0"></div>
+        </div>
+
+        <!-- DUAL-PANE WORKSPACE: LEFT (ALL ORIGINALS) | RIGHT (DUPLICATES OF SELECTED ORIGINAL) -->
+        <div id="split-dedupe" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
+          <!-- LEFT PANE: ORIGINALS -->
+          <div id="split-dedupe-left" style="width: 50%" class="min-w-[340px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
+            <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-1.5 shrink-0">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 font-mono text-[10px] font-bold shrink-0">ORIGINAL</span>
+                  <span id="dd-orig-title" class="font-bold text-slate-100 truncate">Select an original frame</span>
+                </div>
+                <span id="dd-orig-badge" class="font-mono text-[10px] text-slate-400 shrink-0"></span>
+              </div>
+              <div ondblclick="openDedupeCompareModal()" title="Double-click for Side-by-Side Fullscreen Compare"
+                class="relative w-full h-[210px] rounded-xl overflow-hidden border border-slate-800 bg-[#020409] flex items-center justify-center cursor-zoom-in">
+                <img id="dd-orig-img" class="hidden max-w-full max-h-full object-contain" alt="Original STF Preview" />
+                <span id="dd-orig-ph" class="text-[11px] text-slate-500">Original frame STF preview</span>
+                <span id="dd-orig-zoom-badge" class="hidden absolute top-1.5 left-1.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-950/85 text-emerald-300 border border-emerald-500/25 font-mono">100% Center</span>
+              </div>
+              <div id="dd-orig-meta" class="font-mono text-[10px] text-slate-400 truncate" title="">--</div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-950/85 text-slate-400 sticky top-0 z-10">
+                  <tr>
+                    <th class="py-1.5 px-2.5">Group</th>
+                    <th class="py-1.5 px-2">Object / File</th>
+                    <th class="py-1.5 px-1.5 text-center">Filter</th>
+                    <th class="py-1.5 px-1.5 text-center">Exp</th>
+                    <th class="py-1.5 px-1.5 text-center">Gain</th>
+                    <th class="py-1.5 px-1.5 text-center">Temp</th>
+                    <th class="py-1.5 px-2 text-right">MB</th>
+                  </tr>
+                </thead>
+                <tbody id="dedupe-orig-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+            <div id="dedupe-orig-pagination" class="px-3 py-1.5 border-t border-slate-800/80 bg-slate-950/85 flex items-center justify-between text-[11px] font-mono text-slate-400 shrink-0"></div>
+          </div>
+
+          <div class="split-resizer" data-split="dedupe" title="Drag to resize panels (double-click to reset)"></div>
+
+          <!-- RIGHT PANE: DUPLICATES OF SELECTED ORIGINAL -->
+          <div class="flex-1 min-w-[320px] glass-card rounded-2xl flex flex-col overflow-hidden">
+            <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-1.5 shrink-0">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/35 font-mono text-[10px] font-bold shrink-0">DUPLICATE</span>
+                  <span id="dd-dup-title" class="font-bold text-slate-100 truncate">No duplicate selected</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button id="btn-dd-zoom" type="button" onclick="toggleDedupeZoom()"
+                    title="Toggle 100% Center Crop on both Original & Duplicate previews"
+                    class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[10px] font-semibold cursor-pointer">
+                    100% Center
+                  </button>
+                  <button id="btn-dd-swap" type="button" onclick="swapSelectedDuplicateToOriginal()" disabled
+                    class="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 text-sky-300 border border-sky-400/35 text-[10px] font-bold cursor-pointer">
+                    ⇄ Make Original
+                  </button>
+                  <button id="btn-dd-quar" type="button" onclick="quarantineSelectedDuplicates()" disabled
+                    class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-35 text-amber-300 border border-amber-400/35 text-[10px] font-bold cursor-pointer">
+                    Quarantine
+                  </button>
+                  <button id="btn-dd-del" type="button" onclick="deleteSelectedDuplicates()" disabled
+                    class="px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 disabled:opacity-35 text-red-300 border border-red-400/35 text-[10px] font-bold cursor-pointer">
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div ondblclick="openDedupeCompareModal()" title="Double-click for Side-by-Side Fullscreen Compare" class="relative w-full h-[210px] rounded-xl overflow-hidden border border-slate-800 bg-[#020409] flex items-center justify-center cursor-zoom-in">
+                <img id="dd-dup-img" class="hidden max-w-full max-h-full object-contain" alt="Duplicate STF Preview" />
+                <span id="dd-dup-ph" class="text-[11px] text-slate-500">Duplicate frame STF preview</span>
+                <span id="dd-dup-zoom-badge" class="hidden absolute top-1.5 left-1.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-950/85 text-emerald-300 border border-emerald-500/25 font-mono">100% Center</span>
+              </div>
+              <div id="dd-dup-meta" class="font-mono text-[10px] text-slate-400 truncate" title="">--</div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-950/85 text-slate-400 sticky top-0 z-10">
+                  <tr>
+                    <th class="py-1.5 px-2 w-7 text-center">
+                      <input id="chk-dd-dups-all" type="checkbox" onchange="toggleAllCurrentDupsCheck(this.checked)" class="accent-amber-400 cursor-pointer" />
+                    </th>
+                    <th class="py-1.5 px-2">Copy</th>
+                    <th class="py-1.5 px-2">Duplicate Path</th>
+                    <th class="py-1.5 px-1.5 text-center">Temp</th>
+                    <th class="py-1.5 px-2 text-right">MB</th>
+                  </tr>
+                </thead>
+                <tbody id="dedupe-dup-tbody" class="divide-y divide-slate-800/40"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <!-- SUB-TAB 2 WRAPPER: QUARANTINE CONTENT WORKSPACE (SPLIT-PANE) -->
+        <div id="dedupe-subview-quarantine" class="hidden flex-1 flex-col gap-3 overflow-hidden">
+          <!-- Top Actions & Summary Bar -->
+          <div class="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
+            <div class="flex items-center gap-2.5 font-mono">
+              <span class="font-bold text-amber-300 uppercase tracking-wider text-[11px]">Quarantined Items</span>
+              <span id="dd-q-summary-pill" class="px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700/80 text-[11px]">
+                0 item(s) • 0.00 GB
+              </span>
+              <span id="dd-q-sync-status" class="text-[11px] text-slate-400"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="refreshQuarantineView(true)"
+                title="Reconcile database records against Quarantine folder on disk"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold cursor-pointer">
+                ↻ Sync Disk
+              </button>
+              <button id="btn-dd-q-restore" type="button" onclick="restoreSelectedQuarantineItems()" disabled
+                class="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-emerald-300 border border-emerald-400/35 font-semibold cursor-pointer">
+                ↩ Restore Selected
+              </button>
+              <button id="btn-dd-q-delete" type="button" onclick="deleteSelectedQuarantineItems()" disabled
+                class="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-red-300 border border-red-400/35 font-semibold cursor-pointer">
+                Delete Permanently
+              </button>
+            </div>
+          </div>
+
+          <!-- Split Workspace: Left (Quarantine List) | Right (STF Auto-Stretch Preview & Details) -->
+          <div id="split-quarantine" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
+            <!-- LEFT PANE: QUARANTINE ITEMS TABLE -->
+            <div id="split-quarantine-left" style="width: 58%" class="min-w-[360px] max-w-[78%] glass-card rounded-2xl flex flex-col overflow-hidden">
+              <div class="flex-1 overflow-y-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-slate-950/85 text-slate-400 sticky top-0 z-10">
+                    <tr>
+                      <th class="py-2 px-2.5 w-8 text-center">
+                        <input id="chk-dd-q-all" type="checkbox" onchange="toggleAllQuarantineChecks(this.checked)" class="accent-amber-400 cursor-pointer" />
+                      </th>
+                      <th class="py-2 px-2 w-20">Type</th>
+                      <th class="py-2 px-2.5">Source Path (Restore Target)</th>
+                      <th class="py-2 px-2 text-center">Files</th>
+                      <th class="py-2 px-2 text-right">Size</th>
+                      <th class="py-2 px-2.5 text-right">Quarantined</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dedupe-quarantine-tbody" class="divide-y divide-slate-800/40">
+                    <tr>
+                      <td colspan="6" class="py-10 text-center text-slate-500">
+                        Quarantine is empty.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="split-resizer" data-split="quarantine" title="Drag to resize panels (double-click to reset)"></div>
+
+            <!-- RIGHT PANE: STF AUTO-STRETCH PREVIEW & METADATA -->
+            <div class="flex-1 min-w-[320px] glass-card rounded-2xl flex flex-col overflow-hidden">
+              <!-- STF Toolbar & Preview -->
+              <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-2 shrink-0">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35 font-mono text-[10px] font-bold shrink-0">QUARANTINE</span>
+                    <span id="dd-q-prev-title" class="font-bold text-slate-100 truncate">Select a quarantined item</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[11px]" title="STF Auto-Stretch Intensity (click label to reset)">
+                      <span onclick="onQuarantineStretchCommit(22)" class="text-slate-400 cursor-pointer hover:text-emerald-300">STF:</span>
+                      <input id="dd-q-stretch-slider" type="range" min="6" max="50" value="22"
+                        oninput="onQuarantineStretchInput(this.value)" onchange="onQuarantineStretchCommit(this.value)"
+                        class="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
+                      <span id="dd-q-stretch-lbl" class="font-mono text-emerald-300 w-7 text-right">22%</span>
+                    </div>
+                    <button id="btn-dd-q-zoom" type="button" onclick="toggleQuarantineZoom()"
+                      class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-300 border border-slate-700 font-semibold cursor-pointer">
+                      100% Center
+                    </button>
+                  </div>
+                </div>
+
+                <!-- STF Image Viewport (Double-click opens Fullscreen Lightbox) -->
+                <div ondblclick="openQuarantineFullscreenModal()" title="Double-click for Fullscreen STF Lightbox"
+                  class="relative w-full h-[300px] rounded-xl overflow-hidden border border-slate-800 bg-[#020409] flex items-center justify-center cursor-zoom-in">
+                  <img id="dd-q-prev-img" class="hidden max-w-full max-h-full object-contain" alt="Quarantine STF Preview" />
+                  <span id="dd-q-prev-ph" class="text-[11px] text-slate-500">Select a quarantined FITS file or folder to inspect</span>
+                  <span id="dd-q-prev-badge" class="hidden absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded bg-slate-950/85 text-emerald-300 border border-emerald-500/25 font-mono">
+                    STF • Full Frame
+                  </span>
+                </div>
+
+                <!-- Selected Item Path & Quick Single-Item Actions -->
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <div id="dd-q-prev-meta" class="font-mono text-[10px] text-slate-400 truncate min-w-0" title="">--</div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="btn-dd-q-single-restore" type="button" onclick="restoreActiveQuarantineItem()" disabled
+                      class="px-2.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-35 text-emerald-300 border border-emerald-400/35 text-[10px] font-bold cursor-pointer">
+                      ↩ Restore
+                    </button>
+                    <button id="btn-dd-q-single-delete" type="button" onclick="deleteActiveQuarantineItem()" disabled
+                      class="px-2.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 disabled:opacity-35 text-red-300 border border-red-400/35 text-[10px] font-bold cursor-pointer">
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Folder Contents / Details Box (Shown when a quarantined folder is selected, or displays Quarantine path) -->
+              <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-2 text-xs">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Item Location & Folder Contents</div>
+                <div id="dd-q-detail-paths" class="rounded-xl bg-slate-950/70 border border-slate-800/90 p-2.5 font-mono text-[11px] text-slate-300 flex flex-col gap-1">
+                  <span class="text-slate-500">No item selected.</span>
+                </div>
+                <div id="dd-q-folder-files-list" class="hidden flex-col divide-y divide-slate-800/50 rounded-xl border border-slate-800/90 bg-slate-950/50 overflow-hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
   </div>
 
@@ -1223,6 +1660,19 @@
   <!-- MODALS (EDIT TARGET, EDIT EQUIPMENT & SETTINGS)                         -->
   <!-- ======================================================================= -->
   <div id="modal-backdrop" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center">
+    <!-- DEDUPE NOTICE / ALERT MODAL (ALWAYS ON TOP OF VIEWPORT) -->
+    <div id="modal-dd-notice" class="hidden glass-card rounded-2xl p-5 w-[410px] max-w-full flex flex-col gap-3 text-xs border border-amber-400/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 id="dd-notice-title" class="text-sm font-bold text-amber-300">Scan Notice</h3>
+        <button type="button" onclick="closeDedupeNoticeModal()"
+          class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+      <p id="dd-notice-msg" class="text-slate-200 leading-relaxed"></p>
+      <div class="flex justify-end pt-1">
+        <button type="button" onclick="closeDedupeNoticeModal()"
+          class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">OK</button>
+      </div>
+    </div>
     <div id="modal-edit-target" class="hidden glass-card rounded-2xl p-5 w-[420px] flex flex-col gap-3 text-xs">
       <h3 class="text-sm font-bold text-sky-300">Edit Portfolio Target</h3>
       <input id="edit-t-name" placeholder="Canonical Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
@@ -1489,6 +1939,7 @@
       </div>
     </div>
 
+
     <div id="modal-settings" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
       <h3 data-help="settings" class="text-sm font-bold text-sky-300">Application & Observatory Settings</h3>
       <div class="grid grid-cols-2 gap-2">
@@ -1540,6 +1991,65 @@
       </div>
     </div>
   </div>
+
+  <!-- ======================================================================= -->
+  <!-- FITS DEDUPE SIDE-BY-SIDE FULLSCREEN COMPARE MODAL (DBL-CLICK STF)        -->
+  <!-- ======================================================================= -->
+  <div id="dedupe-compare-modal" onclick="closeDedupeCompareModal()"
+    class="hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col p-4">
+    <div onclick="event.stopPropagation()"
+      class="flex items-center justify-between gap-3 px-4 py-2 rounded-xl bg-slate-900/90 border border-sky-400/30 text-xs shrink-0 mb-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-bold text-sky-300">Side-by-Side STF Visual Compare</span>
+        <span id="dd-cmp-sub" class="font-mono text-[11px] text-slate-400 truncate">Double-click either image to toggle 1:1 Native Zoom (synchronized pan)</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-[11px]" title="STF Auto-Stretch Intensity">
+          <span class="text-slate-400">STF:</span>
+          <input id="dd-cmp-stretch-slider" type="range" min="6" max="50" value="22"
+            oninput="onDedupeCmpStretchInput(this.value)" onchange="onDedupeCmpStretchCommit(this.value)"
+            class="w-24 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
+          <span id="dd-cmp-stretch-lbl" class="font-mono text-emerald-300 w-7 text-right">22%</span>
+        </div>
+        <button id="btn-dd-cmp-zoom" type="button" onclick="toggleDedupeCompareNativeZoom()"
+          class="px-3 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 font-semibold cursor-pointer">
+          1:1 Native Zoom
+        </button>
+        <button type="button" onclick="closeDedupeCompareModal()"
+          class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold cursor-pointer">
+          ✕ Close
+        </button>
+      </div>
+    </div>
+
+    <div onclick="event.stopPropagation()" class="flex-1 grid grid-cols-2 gap-3 min-h-0">
+      <!-- Left: Original -->
+      <div class="flex flex-col rounded-2xl border border-emerald-400/30 bg-[#020409] overflow-hidden min-h-0">
+        <div class="px-3 py-1.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between text-xs shrink-0">
+          <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 font-mono text-[10px] font-bold">ORIGINAL</span>
+          <span id="dd-cmp-orig-name" class="font-mono text-[11px] text-slate-200 truncate ml-2">--</span>
+        </div>
+        <div id="dd-cmp-vp-orig" ondblclick="toggleDedupeCompareNativeZoom()"
+          class="flex-1 overflow-auto flex items-center justify-center relative cursor-zoom-in">
+          <img id="dd-cmp-img-orig" class="max-w-full max-h-full object-contain" alt="Original Compare" />
+        </div>
+      </div>
+
+      <!-- Right: Duplicate -->
+      <div class="flex flex-col rounded-2xl border border-red-400/30 bg-[#020409] overflow-hidden min-h-0">
+        <div class="px-3 py-1.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between text-xs shrink-0">
+          <span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/35 font-mono text-[10px] font-bold">DUPLICATE</span>
+          <span id="dd-cmp-dup-name" class="font-mono text-[11px] text-slate-200 truncate ml-2">--</span>
+        </div>
+        <div id="dd-cmp-vp-dup" ondblclick="toggleDedupeCompareNativeZoom()"
+          class="flex-1 overflow-auto flex items-center justify-center relative cursor-zoom-in">
+          <img id="dd-cmp-img-dup" class="hidden max-w-full max-h-full object-contain" alt="Duplicate Compare" />
+          <span id="dd-cmp-dup-ph" class="text-xs text-slate-500">No duplicate selected</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================================================================= -->
   <!-- FULLSCREEN FITS LIGHTBOX MODAL (DBL-CLICK TO ZOOM)                      -->
   <!-- ======================================================================= -->
@@ -1831,6 +2341,7 @@
     // =========================================================================
     const ICON_PENCIL = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
     const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>`;
+    const ICON_LOCK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-1px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
 
     let EDIT_SESSION_ID = null;
 
@@ -2084,7 +2595,7 @@
     }
 
     function initResizablePanels() {
-      const defaults = { logbook: 42, planner: 52, fits: 50 };
+      const defaults = { logbook: 42, planner: 52, fits: 50, dedupe: 50, quarantine: 58 };
 
       Object.keys(defaults).forEach(key => {
         const leftPane = document.getElementById(`split-${key}-left`);
@@ -2826,7 +3337,7 @@
 
 
     function switchTab(tab) {
-      ['logbook', 'rigs', 'planner', 'fits'].forEach(t => {
+      ['logbook', 'rigs', 'planner', 'fits', 'dedupe'].forEach(t => {
         const el = document.getElementById(`view-${t}`);
         el.classList.toggle('hidden', t !== tab);
         el.classList.toggle('flex', t === tab);
@@ -2834,7 +3345,8 @@
         btn.className = t === tab
           ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
           : 'px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
-      });
+        if (tab === 'dedupe' && !DEDUPE_STATE.initialized) initDedupeTab();
+     });
     }
 
     function setTheme(themeName, persist = true) {
@@ -2842,7 +3354,6 @@
       const validThemes = ['default', 'night', 'crt'];
       const theme = validThemes.includes(themeName) ? themeName : 'default';
 
-      // Scoate ambele clase de temă înainte să o aplice pe cea aleasă
       root.classList.remove('red-mode', 'crt-green');
 
       if (theme === 'night') {
@@ -5476,6 +5987,7 @@
       document.getElementById('modal-bulk-targets')?.classList.add('hidden');
       document.getElementById('modal-bulk-sessions')?.classList.add('hidden');
       document.getElementById('modal-move-sessions')?.classList.add('hidden');
+      document.getElementById('modal-dd-notice')?.classList.add('hidden');
     }
 
     let BULK_TARGET_IDS = [];
@@ -6686,7 +7198,1357 @@ async function toggleFitsManualRef(idx) {
       ctx.fillText(`${cHfr}`, xC - 12, yC + 4);
     }
     
-    init();
+// =========================================================================
+    // TAB 5: FITS DEDUPE & ORGANIZER (DUAL-PANE + DUAL STF PREVIEW)
+    // =========================================================================
+    let DEDUPE_STATE = {
+      initialized: false,
+      pollTimer: null,
+      items: [],
+      selectedOrigIdx: 0,
+      selectedDupIdx: 0,
+      checkedDupPaths: new Set(),
+      checkedFolderPaths: new Set(),
+      page: 1,
+      pageSize: 15,
+      totalItems: 0,
+      totalDupGroups: 0,
+      totalDupFiles: 0,
+      hasSwaps: false,
+      zoomMode: 'fit',
+      stretch: 0.22,
+      config: {}
+    };
+
+    function showDedupeNoticeModal(message, title = 'Scan Notice') {
+      const titleEl = document.getElementById('dd-notice-title');
+      const msgEl = document.getElementById('dd-notice-msg');
+      if (titleEl) titleEl.textContent = title;
+      if (msgEl) msgEl.textContent = message || '';
+      document.getElementById('modal-backdrop')?.classList.remove('hidden');
+      document.getElementById('modal-dd-notice')?.classList.remove('hidden');
+    }
+
+    function closeDedupeNoticeModal() {
+      document.getElementById('modal-dd-notice')?.classList.add('hidden');
+      const anyOtherOpen = Array.from(document.querySelectorAll('#modal-backdrop > div'))
+        .some(el => !el.classList.contains('hidden'));
+      if (!anyOtherOpen) {
+        document.getElementById('modal-backdrop')?.classList.add('hidden');
+      }
+    }
+
+    function setDedupeScanButtonsBusy(isBusy) {
+      const btnFolder = document.getElementById('btn-dedupe-scan');
+      const btnLogbook = document.getElementById('btn-dedupe-scan-lb');
+      const btnStop = document.getElementById('btn-dedupe-stop');
+
+      if (btnFolder) {
+        btnFolder.disabled = Boolean(isBusy);
+        btnFolder.classList.toggle('opacity-40', Boolean(isBusy));
+        btnFolder.classList.toggle('cursor-not-allowed', Boolean(isBusy));
+      }
+      if (btnLogbook) {
+        btnLogbook.disabled = Boolean(isBusy);
+        btnLogbook.classList.toggle('opacity-40', Boolean(isBusy));
+        btnLogbook.classList.toggle('cursor-not-allowed', Boolean(isBusy));
+      }
+      if (btnStop) {
+        btnStop.disabled = !isBusy;
+      }
+    }
+
+    function switchDedupeSubTab(subTab) {
+      const isQuarantine = subTab === 'quarantine';
+      const mainView = document.getElementById('dedupe-subview-main');
+      const quarView = document.getElementById('dedupe-subview-quarantine');
+      const btnMain = document.getElementById('dd-subtab-btn-dedupe');
+      const btnQuar = document.getElementById('dd-subtab-btn-quarantine');
+
+      if (mainView) {
+        mainView.classList.toggle('hidden', isQuarantine);
+        mainView.classList.toggle('flex', !isQuarantine);
+      }
+      if (quarView) {
+        quarView.classList.toggle('hidden', !isQuarantine);
+        quarView.classList.toggle('flex', isQuarantine);
+      }
+
+      const activeCls = 'px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer';
+      const inactiveCls = 'px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer';
+
+      if (btnMain) btnMain.className = isQuarantine ? inactiveCls : activeCls;
+      if (btnQuar) btnQuar.className = isQuarantine ? activeCls : inactiveCls;
+
+      if (isQuarantine) {
+        refreshQuarantineView(true);
+      }
+    }
+
+    function updateQuarantineTabBadge(count, totalBytes) {
+      const cnt = Number(count || 0);
+      const gb = (Number(totalBytes || 0) / (1024 ** 3)).toFixed(2);
+      const label = `${cnt} • ${gb} GB`;
+      const tabBadge = document.getElementById('dd-quarantine-tab-badge');
+      const pillEl = document.getElementById('dd-q-summary-pill');
+      if (tabBadge) tabBadge.textContent = label;
+      if (pillEl) pillEl.textContent = `${cnt} item(s) • ${gb} GB`;
+    }
+
+    async function initDedupeTab() {
+      const res = await fetch('/api/dedupe/status');
+      const data = await res.json();
+      DEDUPE_STATE.config = data.config || {};
+
+      if (data.quarantine) {
+        updateQuarantineTabBadge(data.quarantine.count, data.quarantine.total_bytes);
+      }
+      const qHint = document.getElementById('dd-quarantine-dir-hint');
+      if (qHint && DEDUPE_STATE.config.quarantine_dir) {
+        qHint.textContent = `Quarantine folder: ${DEDUPE_STATE.config.quarantine_dir}`;
+      }
+
+      const scan = data.scan || {};
+      const inp = document.getElementById('dedupe-folder-input');
+      if (inp && !inp.value) {
+        inp.value = scan.last_scan_root || DEDUPE_STATE.config.last_scan_dir || '';
+      }
+      document.getElementById('dedupe-status-text').textContent = scan.message || 'Ready.';
+
+      const bannerEl = document.getElementById('dedupe-cached-banner');
+      if (bannerEl) {
+        if (scan.last_scan_time && Number(scan.fits_count || 0) > 0 && !scan.is_scanning) {
+          bannerEl.textContent = `Showing dedupe scan results from ${scan.last_scan_time}. Initiate a new scan for fresh data.`;
+          bannerEl.classList.remove('hidden');
+        } else {
+          bannerEl.classList.add('hidden');
+        }
+      }
+
+      DEDUPE_STATE.initialized = true;
+
+      if (scan.is_scanning) {
+        setDedupeScanButtonsBusy(true);
+        document.getElementById('dedupe-scan-spinner')?.classList.remove('hidden');
+        if (!DEDUPE_STATE.pollTimer) {
+          DEDUPE_STATE.pollTimer = setInterval(pollDedupeScanStatus, 350);
+        }
+        return;
+      }
+
+      setDedupeScanButtonsBusy(false);
+      await queryDedupe(true);
+    }
+
+    async function browseDedupeFolder(target = 'scan') {
+      const inp = target === 'quarantine'
+        ? document.getElementById('dd-set-quarantine')
+        : document.getElementById('dedupe-folder-input');
+      const cur = inp ? inp.value.trim() : '';
+      const qs = cur ? `?initial_dir=${encodeURIComponent(cur)}` : '';
+      const res = await fetch(`/api/fits/browse${qs}`);
+      const data = await res.json();
+      if (data.folder && inp) {
+        inp.value = data.folder;
+      }
+    }
+
+    async function startDedupeScan() {
+      const folder = document.getElementById('dedupe-folder-input').value.trim();
+      if (!folder) return;
+      const res = await fetch('/api/dedupe/scan/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'folder', folder })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showDedupeNoticeModal(data.error || 'A scan is already running.', 'Scan Already Active');
+        return;
+      }
+      _beginDedupeScanUi();
+    }
+
+    async function startDedupeLogbookScan() {
+      const res = await fetch('/api/dedupe/scan/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'logbook' })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showDedupeNoticeModal(data.error || 'A scan is already running.', 'Scan Already Active');
+        return;
+      }
+      _beginDedupeScanUi();
+    }
+
+    function _resetDedupePreviewPanes(origPlaceholder = 'Original frame STF preview', dupPlaceholder = 'Duplicate frame STF preview') {
+      const imgO = document.getElementById('dd-orig-img');
+      const phO = document.getElementById('dd-orig-ph');
+      if (imgO) {
+        imgO.onload = null;
+        imgO.onerror = null;
+        imgO.removeAttribute('src');
+        imgO.classList.add('hidden');
+      }
+      if (phO) {
+        phO.textContent = origPlaceholder;
+        phO.classList.remove('hidden');
+      }
+      document.getElementById('dd-orig-zoom-badge')?.classList.add('hidden');
+      const badgeO = document.getElementById('dd-orig-badge');
+      if (badgeO) badgeO.textContent = '';
+      const metaO = document.getElementById('dd-orig-meta');
+      if (metaO) {
+        metaO.textContent = '--';
+        metaO.title = '';
+      }
+
+      const imgD = document.getElementById('dd-dup-img');
+      const phD = document.getElementById('dd-dup-ph');
+      if (imgD) {
+        imgD.onload = null;
+        imgD.onerror = null;
+        imgD.removeAttribute('src');
+        imgD.classList.add('hidden');
+      }
+      if (phD) {
+        phD.textContent = dupPlaceholder;
+        phD.classList.remove('hidden');
+      }
+      document.getElementById('dd-dup-zoom-badge')?.classList.add('hidden');
+      const metaD = document.getElementById('dd-dup-meta');
+      if (metaD) {
+        metaD.textContent = '--';
+        metaD.title = '';
+      }
+    }
+
+    function _beginDedupeScanUi() {
+      setDedupeScanButtonsBusy(true);
+      document.getElementById('dedupe-cached-banner')?.classList.add('hidden');
+      document.getElementById('dedupe-scan-spinner')?.classList.remove('hidden');
+      document.getElementById('dedupe-progress-wrap')?.classList.remove('hidden');
+      const bar = document.getElementById('dedupe-progress-bar');
+      if (bar) {
+        bar.style.width = '100%';
+        bar.classList.add('animate-pulse');
+      }
+      document.getElementById('dedupe-progress-pct')?.classList.add('hidden');
+
+      DEDUPE_STATE.items = [];
+      DEDUPE_STATE.totalItems = 0;
+      DEDUPE_STATE.totalDupGroups = 0;
+      DEDUPE_STATE.totalDupFiles = 0;
+      DEDUPE_STATE.checkedDupPaths.clear();
+      DEDUPE_STATE.checkedFolderPaths.clear();
+
+      const origTbody = document.getElementById('dedupe-orig-tbody');
+      if (origTbody) origTbody.innerHTML = '';
+      const dupTbody = document.getElementById('dedupe-dup-tbody');
+      if (dupTbody) dupTbody.innerHTML = '';
+      const fldTbody = document.getElementById('dedupe-folders-tbody');
+      if (fldTbody) fldTbody.innerHTML = '';
+
+      document.getElementById('dd-orig-title').textContent = 'Scanning in progress...';
+      document.getElementById('dd-dup-title').textContent = 'No duplicate selected';
+      document.getElementById('dedupe-groups-pill').textContent =
+        '0 duplicate group(s) • 0 extra copies • 0.00 GB excess';
+      _resetDedupePreviewPanes('Scanning FITS archive...', 'Waiting for scan results...');
+
+      if (DEDUPE_STATE.pollTimer) clearInterval(DEDUPE_STATE.pollTimer);
+      DEDUPE_STATE.pollTimer = setInterval(pollDedupeScanStatus, 350);
+    }
+
+    async function stopDedupeScan() {
+      await fetch('/api/dedupe/scan/stop', { method: 'POST' });
+    }
+
+    async function pollDedupeScanStatus() {
+      try {
+        const res = await fetch('/api/dedupe/status');
+        const data = await res.json();
+        const scan = data.scan || {};
+        document.getElementById('dedupe-status-text').textContent = scan.message || 'Scanning...';
+
+        const bar = document.getElementById('dedupe-progress-bar');
+        const pctEl = document.getElementById('dedupe-progress-pct');
+
+        if (scan.is_scanning) {
+          setDedupeScanButtonsBusy(true);
+          const total = Number(scan.total_count || 0);
+          const checked = Number(scan.checked_count || 0);
+          if (total > 0 && bar && pctEl) {
+            const pct = Math.min(100, Math.round((checked / total) * 100));
+            bar.classList.remove('animate-pulse');
+            bar.style.width = `${pct}%`;
+            pctEl.textContent = `${pct}%`;
+            pctEl.classList.remove('hidden');
+          }
+          return;
+        }
+
+        if (DEDUPE_STATE.pollTimer) {
+          clearInterval(DEDUPE_STATE.pollTimer);
+          DEDUPE_STATE.pollTimer = null;
+        }
+        setDedupeScanButtonsBusy(false);
+
+        document.getElementById('dedupe-progress-wrap')?.classList.add('hidden');
+        pctEl?.classList.add('hidden');
+        if (bar) bar.classList.remove('animate-pulse');
+
+        await queryDedupe(true);
+      } catch (err) {
+        if (DEDUPE_STATE.pollTimer) {
+          clearInterval(DEDUPE_STATE.pollTimer);
+          DEDUPE_STATE.pollTimer = null;
+        }
+        setDedupeScanButtonsBusy(false);
+        document.getElementById('dedupe-scan-spinner')?.classList.add('hidden');
+        document.getElementById('dedupe-status-text').textContent = `Query error: ${err.message || err}`;
+      }
+    }
+
+    function toggleDedupeFiltersPanel() {
+      document.getElementById('dedupe-filters-panel')?.classList.toggle('hidden');
+    }
+
+    function getDedupeFiltersPayload() {
+      const payload = {
+        hide_calibrations: Boolean(document.getElementById('dedupe-hide-calib')?.checked),
+        only_duplicates: Boolean(document.getElementById('dedupe-only-dups')?.checked),
+        is_folder: Boolean(document.getElementById('dedupe-is-folder')?.checked),
+        frame_type: document.getElementById('dd-flt-type')?.value || '',
+        object_name: document.getElementById('dd-flt-object')?.value || '',
+        filter_name: document.getElementById('dd-flt-filter')?.value || '',
+        exptime: document.getElementById('dd-flt-exp')?.value || '',
+        focal_len: document.getElementById('dd-flt-focal')?.value || '',
+        gain: document.getElementById('dd-flt-gain')?.value || '',
+        ccd_temp: document.getElementById('dd-flt-temp')?.value || '',
+        year: document.getElementById('dd-flt-year')?.value || '',
+        date_start: document.getElementById('dd-flt-dstart')?.value || '',
+        date_end: document.getElementById('dd-flt-dend')?.value || '',
+        pattern: document.getElementById('dd-flt-pattern')?.value || '',
+        page: DEDUPE_STATE.page,
+        page_size: DEDUPE_STATE.pageSize
+      };
+      const activeKeys = ['frame_type', 'object_name', 'filter_name', 'exptime', 'focal_len', 'gain', 'ccd_temp', 'year', 'date_start', 'date_end', 'pattern'];
+      const cnt = activeKeys.filter(k => String(payload[k] || '').trim() !== '').length;
+      const badge = document.getElementById('dedupe-filters-badge');
+      if (badge) {
+        badge.textContent = String(cnt);
+        badge.classList.toggle('hidden', cnt === 0);
+      }
+      return payload;
+    }
+
+    function applyDedupeFilters() {
+      document.getElementById('dedupe-filters-panel')?.classList.add('hidden');
+      queryDedupe(true);
+    }
+
+    function resetDedupeFilters() {
+      ['dd-flt-type', 'dd-flt-object', 'dd-flt-filter', 'dd-flt-exp', 'dd-flt-focal', 'dd-flt-gain', 'dd-flt-temp', 'dd-flt-year', 'dd-flt-dstart', 'dd-flt-dend', 'dd-flt-pattern']
+        .forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+      queryDedupe(true);
+    }
+
+    function onToggleDedupeIsFolder() {
+      const isFolder = Boolean(document.getElementById('dedupe-is-folder')?.checked);
+      document.getElementById('dedupe-folder-pane')?.classList.toggle('hidden', !isFolder);
+      document.getElementById('dedupe-folder-pane')?.classList.toggle('flex', isFolder);
+      document.getElementById('split-dedupe')?.classList.toggle('hidden', isFolder);
+      document.getElementById('split-dedupe')?.classList.toggle('flex', !isFolder);
+      queryDedupe(true);
+    }
+
+    async function queryDedupe(resetPage = false) {
+      if (resetPage) DEDUPE_STATE.page = 1;
+      const spinner = document.getElementById('dedupe-scan-spinner');
+      const origTitleEl = document.getElementById('dd-orig-title');
+
+      if (DEDUPE_STATE.pollTimer) {
+        spinner?.classList.remove('hidden');
+      } else {
+        spinner?.classList.add('hidden');
+        if (origTitleEl && origTitleEl.textContent === 'Scanning in progress...') {
+          origTitleEl.textContent = 'Select an original frame';
+        }
+      }
+
+      try {
+        const payload = getDedupeFiltersPayload();
+        const res = await fetch('/api/dedupe/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const rawText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch (_) {
+          throw new Error(`Invalid JSON from server (HTTP ${res.status}): ${rawText.slice(0, 140)}`);
+        }
+
+        if (!res.ok || !data.ok) {
+          const errMsg = data.error || data.detail || `HTTP ${res.status}`;
+          if (origTitleEl) origTitleEl.textContent = 'Query failed';
+          _resetDedupePreviewPanes(errMsg, 'No duplicate frame selected');
+          return;
+        }
+
+        DEDUPE_STATE.items = data.items || [];
+        DEDUPE_STATE.totalItems = data.total_items || 0;
+        DEDUPE_STATE.totalDupGroups = data.total_dup_groups || 0;
+        DEDUPE_STATE.totalDupFiles = data.total_dup_files || 0;
+        DEDUPE_STATE.hasSwaps = Boolean(data.has_swaps);
+        DEDUPE_STATE.checkedDupPaths.clear();
+        DEDUPE_STATE.checkedFolderPaths.clear();
+
+        const excessGb = Number(data.excess_gb || 0).toFixed(2);
+        const pillEl = document.getElementById('dedupe-groups-pill');
+        if (pillEl) {
+          pillEl.textContent =
+            `${DEDUPE_STATE.totalDupGroups.toLocaleString()} duplicate group(s) • ${DEDUPE_STATE.totalDupFiles.toLocaleString()} extra copies • ${excessGb} GB excess`;
+        }
+
+        const revAllBtn = document.getElementById('btn-dedupe-revert-all');
+        if (revAllBtn) revAllBtn.disabled = !DEDUPE_STATE.hasSwaps;
+
+        if (data.mode === 'folders') {
+          renderDedupeFoldersTable();
+          return;
+        }
+
+        DEDUPE_STATE.selectedOrigIdx = 0;
+        renderDedupeOriginalsTable();
+        selectDedupeOriginal(0);
+      } catch (err) {
+        console.error('Dedupe query failed:', err);
+        const statusEl = document.getElementById('dedupe-status-text');
+        if (statusEl) statusEl.textContent = `Query error: ${err.message || err}`;
+        if (origTitleEl && origTitleEl.textContent === 'Scanning in progress...') {
+          origTitleEl.textContent = 'Query error';
+        }
+        _resetDedupePreviewPanes(err.message || 'Failed to load query results', 'No duplicate frame selected');
+      } finally {
+        if (!DEDUPE_STATE.pollTimer) {
+          spinner?.classList.add('hidden');
+        }
+      }
+    }
+
+    function renderDedupeOriginalsTable() {
+      const tbody = document.getElementById('dedupe-orig-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      renderPaginationBar('dedupe-orig-pagination', DEDUPE_STATE.totalItems, DEDUPE_STATE, [10, 15, 20, 50], () => {
+        tbody.parentElement.scrollTop = 0;
+        queryDedupe(false);
+      });
+
+      if (!DEDUPE_STATE.items.length) {
+        const onlyDups = Boolean(document.getElementById('dedupe-only-dups')?.checked);
+        const msg = onlyDups
+          ? 'No duplicate groups found in this scan (uncheck "Only Duplicates" to browse all indexed frames).'
+          : 'No FITS frames match the current filter criteria.';
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-10 px-4 text-center text-slate-400">
+              ${msg}
+            </td>
+          </tr>`;
+        return;
+      }
+
+      DEDUPE_STATE.items.forEach((orig, idx) => {
+        const isSel = idx === DEDUPE_STATE.selectedOrigIdx;
+        const tr = document.createElement('tr');
+        tr.dataset.ddOrigIdx = String(idx);
+        tr.className = `cursor-pointer transition ${isSel ? 'bg-sky-500/20' : 'hover:bg-slate-800/45'}`;
+        tr.onclick = () => selectDedupeOriginal(idx);
+        tr.oncontextmenu = (e) => {
+          selectDedupeOriginal(idx);
+          const folderPath = orig.path.replace(/[\\/][^\\/]+$/, '');
+          const menuItems = [
+            { label: 'Analyze Folder in FITS Inspector', action: () => openFitsInspectorForFolder(folderPath) },
+            { label: 'Open Containing Folder', action: () => openSessionFolder(orig.path, '', true) }
+          ];
+          if (orig.is_swapped) {
+            menuItems.push({ label: '↺ Revert Original to Initial File', action: () => revertDedupeGroup(orig.group_key) });
+          }
+          if (!orig.is_master && !orig.is_ref) {
+            menuItems.push(
+              { separator: true },
+              { label: 'Move Original to Quarantine', action: () => runDedupeCleanup('quarantine', [orig.path]) },
+              { label: 'Delete Original Permanently...', danger: true, action: () => runDedupeCleanup('delete', [orig.path]) }
+            );
+          }
+          showContextMenu(e, menuItems);
+        };
+
+        const grpBadge = orig.group_size > 1
+          ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35 font-mono text-[10px] font-bold">1/${orig.group_size}</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono text-[10px]">1/1</span>`;
+
+        const lockBadge = orig.is_master
+          ? `<span class="ml-1 px-1 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-400/35 font-mono text-[9px] font-bold" title="Immutable Library MASTER">${ICON_LOCK} MASTER</span>`
+          : (orig.is_ref
+              ? `<span class="ml-1 px-1 py-0.2 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40 font-mono text-[9px] font-bold" title="Protected Reference Frame">📌 REF</span>`
+              : '');
+
+        const lbBadge = orig.in_logbook
+          ? `<span class="ml-1 px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 font-mono text-[9px]">LB</span>`
+          : '';
+
+        const shortPath = formatAbstractFitsPath(orig.path, orig.filename);
+        const tempTxt = (orig.ccd_temp !== null && orig.ccd_temp !== undefined) ? `${orig.ccd_temp}°` : '-';
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2.5 whitespace-nowrap">${grpBadge}${lockBadge}${lbBadge}</td>
+          <td class="py-1.5 px-2 max-w-[230px]" title="${escAttr(orig.path)}">
+            <div class="font-semibold text-slate-100 truncate">${orig.object_name}</div>
+            <div class="font-mono text-[10px] text-slate-400 truncate">${shortPath}</div>
+          </td>
+          <td class="py-1.5 px-1.5 text-center text-sky-300">${orig.filter_name}</td>
+          <td class="py-1.5 px-1.5 text-center font-mono">${orig.exptime ?? '-'}s</td>
+          <td class="py-1.5 px-1.5 text-center font-mono text-slate-400">${orig.gain ?? '-'}</td>
+          <td class="py-1.5 px-1.5 text-center font-mono text-slate-400">${tempTxt}</td>
+          <td class="py-1.5 px-2 text-right font-mono text-amber-300">${orig.size_mb ?? '-'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function selectDedupeOriginal(idx) {
+      if (idx < 0 || idx >= DEDUPE_STATE.items.length) {
+        document.getElementById('dd-orig-title').textContent = 'No items found';
+        document.getElementById('dd-dup-title').textContent = 'No duplicate selected';
+        document.getElementById('dedupe-dup-tbody').innerHTML = '';
+        _resetDedupePreviewPanes('No original frame selected', 'No duplicate frame selected');
+        return;
+      }
+
+      DEDUPE_STATE.selectedOrigIdx = idx;
+      const orig = DEDUPE_STATE.items[idx];
+
+      document.querySelectorAll('#dedupe-orig-tbody tr').forEach(tr => {
+        const rIdx = parseInt(tr.dataset.ddOrigIdx, 10);
+        tr.className = `cursor-pointer transition ${rIdx === idx ? 'bg-sky-500/20' : 'hover:bg-slate-800/45'}`;
+      });
+
+      document.getElementById('dd-orig-title').textContent = orig.filename;
+      document.getElementById('dd-orig-badge').textContent = orig.is_master
+        ? '🔒 Immutable Library MASTER'
+        : (orig.is_ref ? '📌 Protected Reference Frame' : `Copy 1 of ${orig.group_size}`);
+      const metaO = document.getElementById('dd-orig-meta');
+      metaO.textContent = `${orig.path} • ${orig.size_mb} MB • Gain ${orig.gain ?? '-'} • Temp ${orig.ccd_temp ?? '-'}°`;
+      metaO.title = orig.path;
+
+      _loadDedupeStfPreview('dd-orig-img', 'dd-orig-ph', orig.path);
+
+      const dups = orig.duplicates || [];
+      DEDUPE_STATE.selectedDupIdx = dups.length > 0 ? 0 : -1;
+      renderDedupeDuplicatesTable(orig);
+      selectDedupeDuplicate(DEDUPE_STATE.selectedDupIdx);
+    }
+
+    function renderDedupeDuplicatesTable(orig) {
+      const tbody = document.getElementById('dedupe-dup-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const dups = orig.duplicates || [];
+      if (!dups.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-10 text-center text-slate-500">
+              No duplicate copies in this group.
+            </td>
+          </tr>`;
+        updateDedupeDupActionButtons();
+        return;
+      }
+
+      dups.forEach((dup, dIdx) => {
+        const isSel = dIdx === DEDUPE_STATE.selectedDupIdx;
+        const isProtected = Boolean(dup.is_master || dup.is_ref);
+        const isChecked = !isProtected && DEDUPE_STATE.checkedDupPaths.has(dup.path);
+        const tr = document.createElement('tr');
+        tr.dataset.ddDupIdx = String(dIdx);
+        tr.className = `cursor-pointer transition ${isSel ? 'bg-red-500/15' : 'hover:bg-slate-800/45'}`;
+        tr.onclick = () => selectDedupeDuplicate(dIdx);
+        tr.oncontextmenu = (e) => {
+          selectDedupeDuplicate(dIdx);
+          const folderPath = dup.path.replace(/[\\/][^\\/]+$/, '');
+          const menuItems = [
+            { label: 'Analyze Folder in FITS Inspector', action: () => openFitsInspectorForFolder(folderPath) },
+            { label: 'Open Containing Folder', action: () => openSessionFolder(dup.path, '', true) }
+          ];
+          if (!orig.has_master_lock) {
+            menuItems.push({ label: '⇄ Make This File the Original', action: () => makeDedupeOriginal(orig.group_key, dup.id) });
+          }
+          if (!isProtected) {
+            menuItems.push(
+              { separator: true },
+              { label: 'Move to Quarantine', action: () => runDedupeCleanup('quarantine', [dup.path]) },
+              { label: 'Delete Permanently...', danger: true, action: () => runDedupeCleanup('delete', [dup.path]) }
+            );
+          }
+          showContextMenu(e, menuItems);
+        };
+
+        const protTag = dup.is_master
+          ? ` <span class="px-1 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-400/35 font-mono text-[9px] font-bold">MASTER</span>`
+          : (dup.is_ref ? ` <span class="px-1 py-0.2 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40 font-mono text-[9px] font-bold">📌 REF</span>` : '');
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2 text-center" onclick="event.stopPropagation()">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} ${isProtected ? 'disabled' : ''}
+              onchange="toggleDedupeDupCheck('${escAttr(dup.path).replace(/\\/g, '\\\\')}', this.checked)"
+              class="accent-amber-400 cursor-pointer disabled:opacity-30" />
+          </td>
+          <td class="py-1.5 px-2 font-mono text-[11px] text-red-300 whitespace-nowrap">Copy ${dup.copy_num}${protTag}</td>
+          <td class="py-1.5 px-2 font-mono text-[11px] text-slate-200 truncate max-w-[260px]" title="${escAttr(dup.path)}">${dup.path}</td>
+          <td class="py-1.5 px-1.5 text-center font-mono text-slate-400">${dup.ccd_temp ?? '-'}°</td>
+          <td class="py-1.5 px-2 text-right font-mono text-amber-300">${dup.size_mb ?? '-'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      updateDedupeDupActionButtons();
+    }
+
+    function selectDedupeDuplicate(dIdx) {
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      const dups = orig ? (orig.duplicates || []) : [];
+      if (dIdx < 0 || dIdx >= dups.length) {
+        DEDUPE_STATE.selectedDupIdx = -1;
+        document.getElementById('dd-dup-title').textContent = 'No duplicate selected';
+        const metaD = document.getElementById('dd-dup-meta');
+        metaD.textContent = '--';
+        metaD.title = '';
+        _loadDedupeStfPreview('dd-dup-img', 'dd-dup-ph', '');
+        updateDedupeDupActionButtons();
+        return;
+      }
+
+      DEDUPE_STATE.selectedDupIdx = dIdx;
+      const dup = dups[dIdx];
+
+      document.querySelectorAll('#dedupe-dup-tbody tr').forEach(tr => {
+        const rIdx = parseInt(tr.dataset.ddDupIdx, 10);
+        tr.className = `cursor-pointer transition ${rIdx === dIdx ? 'bg-red-500/15' : 'hover:bg-slate-800/45'}`;
+      });
+
+      document.getElementById('dd-dup-title').textContent = dup.filename;
+      const metaD = document.getElementById('dd-dup-meta');
+      metaD.textContent = `${dup.path} • ${dup.size_mb} MB • Gain ${dup.gain ?? '-'} • Temp ${dup.ccd_temp ?? '-'}°`;
+      metaD.title = dup.path;
+
+      _loadDedupeStfPreview('dd-dup-img', 'dd-dup-ph', dup.path);
+      updateDedupeDupActionButtons();
+    }
+
+    function toggleDedupeDupCheck(path, checked) {
+      if (checked) DEDUPE_STATE.checkedDupPaths.add(path);
+      else DEDUPE_STATE.checkedDupPaths.delete(path);
+      updateDedupeDupActionButtons();
+    }
+
+    function toggleAllCurrentDupsCheck(checked) {
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      const dups = orig ? (orig.duplicates || []) : [];
+      dups.forEach(d => {
+        if (d.is_master || d.is_ref) return;
+        if (checked) DEDUPE_STATE.checkedDupPaths.add(d.path);
+        else DEDUPE_STATE.checkedDupPaths.delete(d.path);
+      });
+      if (orig) renderDedupeDuplicatesTable(orig);
+    }
+
+    function updateDedupeDupActionButtons() {
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      const dups = orig ? (orig.duplicates || []) : [];
+      const activeDup = (DEDUPE_STATE.selectedDupIdx >= 0 && DEDUPE_STATE.selectedDupIdx < dups.length)
+        ? dups[DEDUPE_STATE.selectedDupIdx]
+        : null;
+
+      const swapBtn = document.getElementById('btn-dd-swap');
+      const quarBtn = document.getElementById('btn-dd-quar');
+      const delBtn = document.getElementById('btn-dd-del');
+
+      if (swapBtn) swapBtn.disabled = !activeDup || Boolean(orig && orig.has_master_lock);
+      const hasActionable = DEDUPE_STATE.checkedDupPaths.size > 0 || (activeDup && !activeDup.is_master && !activeDup.is_ref);
+      if (quarBtn) quarBtn.disabled = !hasActionable;
+      if (delBtn) delBtn.disabled = !hasActionable;
+    }
+
+    function _loadDedupeStfPreview(imgId, phId, filePath) {
+      const img = document.getElementById(imgId);
+      const ph = document.getElementById(phId);
+      const badgeId = imgId === 'dd-orig-img' ? 'dd-orig-zoom-badge' : 'dd-dup-zoom-badge';
+      const badge = document.getElementById(badgeId);
+
+      img.onload = null;
+      img.onerror = null;
+
+      if (!filePath) {
+        img.removeAttribute('src');
+        img.classList.add('hidden');
+        if (badge) badge.classList.add('hidden');
+        ph.textContent = imgId === 'dd-orig-img' ? 'No original frame selected' : 'No duplicate frame selected';
+        ph.classList.remove('hidden');
+        return;
+      }
+
+      ph.textContent = 'Loading STF preview...';
+      ph.classList.remove('hidden');
+      img.classList.add('hidden');
+      if (badge) badge.classList.add('hidden');
+
+      const reqUrl = `/api/fits/preview?path=${encodeURIComponent(filePath)}&zoom=${DEDUPE_STATE.zoomMode}&w=800&stretch=${DEDUPE_STATE.stretch}&t=${Date.now()}`;
+      img.dataset.activeReq = reqUrl;
+
+      img.onload = () => {
+        if (img.dataset.activeReq !== reqUrl) return;
+        ph.classList.add('hidden');
+        img.classList.remove('hidden');
+        if (badge) {
+          badge.classList.toggle('hidden', DEDUPE_STATE.zoomMode !== 'center100');
+        }
+      };
+      img.onerror = () => {
+        if (img.dataset.activeReq !== reqUrl) return;
+        img.classList.add('hidden');
+        ph.textContent = 'STF preview unavailable';
+        ph.classList.remove('hidden');
+      };
+      img.src = reqUrl;
+    }
+
+    function toggleDedupeZoom() {
+      DEDUPE_STATE.zoomMode = DEDUPE_STATE.zoomMode === 'fit' ? 'center100' : 'fit';
+      const btn = document.getElementById('btn-dd-zoom');
+      if (btn) btn.textContent = DEDUPE_STATE.zoomMode === 'center100' ? 'Fit Full Frame' : '100% Center';
+      selectDedupeOriginal(DEDUPE_STATE.selectedOrigIdx);
+    }
+
+    async function makeDedupeOriginal(groupKey, frameId) {
+      const res = await fetch('/api/dedupe/make-original', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ group_key: groupKey, frame_id: frameId })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        alert(data.error || 'Failed to swap original');
+        return;
+      }
+      await queryDedupe(false);
+    }
+
+    function swapSelectedDuplicateToOriginal() {
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      const dups = orig ? (orig.duplicates || []) : [];
+      const dup = dups[DEDUPE_STATE.selectedDupIdx];
+      if (orig && dup) {
+        makeDedupeOriginal(orig.group_key, dup.id);
+      }
+    }
+
+    async function revertDedupeGroup(groupKey) {
+      await fetch('/api/dedupe/revert-group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ group_key: groupKey })
+      });
+      await queryDedupe(false);
+    }
+
+    async function revertAllDedupeOriginals() {
+      await fetch('/api/dedupe/revert-all', { method: 'POST' });
+      await queryDedupe(false);
+    }
+
+    function _getTargetDuplicatePathsForAction() {
+      if (DEDUPE_STATE.checkedDupPaths.size > 0) {
+        return Array.from(DEDUPE_STATE.checkedDupPaths);
+      }
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      const dups = orig ? (orig.duplicates || []) : [];
+      const dup = dups[DEDUPE_STATE.selectedDupIdx];
+      return (dup && !dup.is_master && !dup.is_ref) ? [dup.path] : [];
+    }
+
+    function quarantineSelectedDuplicates() {
+      const paths = _getTargetDuplicatePathsForAction();
+      if (paths.length) runDedupeCleanup('quarantine', paths);
+    }
+
+    function deleteSelectedDuplicates() {
+      const paths = _getTargetDuplicatePathsForAction();
+      if (paths.length) runDedupeCleanup('delete', paths);
+    }
+
+    async function quarantineAllDedupeDuplicates() {
+      if (!confirm('Move ALL duplicate copies across all filtered groups to the Quarantine folder?')) return;
+      const filters = getDedupeFiltersPayload();
+      const res = await fetch('/api/dedupe/quarantine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all_duplicates_filters: filters })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) to Quarantine.`);
+        const stRes = await fetch('/api/dedupe/status');
+        const stData = await stRes.json();
+        if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+        await queryDedupe(false);
+      }
+    }
+
+    async function runDedupeCleanup(action, paths) {
+      const verb = action === 'quarantine' ? 'Move' : '⚠️ Permanently DELETE';
+      if (!confirm(`${verb} ${paths.length} selected item(s)?`)) return;
+      const endpoint = action === 'quarantine' ? '/api/dedupe/quarantine' : '/api/dedupe/delete';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        const stRes = await fetch('/api/dedupe/status');
+        const stData = await stRes.json();
+        if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+        await queryDedupe(false);
+      }
+    }
+
+    function renderDedupeFoldersTable() {
+      const tbody = document.getElementById('dedupe-folders-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      renderPaginationBar('dedupe-folders-pagination', DEDUPE_STATE.totalItems, DEDUPE_STATE, [10, 15, 20, 50], () => {
+        tbody.parentElement.scrollTop = 0;
+        queryDedupe(false);
+      });
+
+      DEDUPE_STATE.items.forEach(fld => {
+        const isChecked = DEDUPE_STATE.checkedFolderPaths.has(fld.path);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/45 transition';
+        tr.oncontextmenu = (e) => {
+          const menuItems = [
+            { label: 'Open Folder in Explorer', action: () => openSessionFolder(fld.path) }
+          ];
+          if (!fld.is_master) {
+            menuItems.push(
+              { separator: true },
+              { label: 'Move Folder to Quarantine', action: () => runDedupeCleanup('quarantine', [fld.path]) },
+              { label: 'Delete Folder Permanently...', danger: true, action: () => runDedupeCleanup('delete', [fld.path]) }
+            );
+          }
+          showContextMenu(e, menuItems);
+        };
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2.5 text-center">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} ${fld.is_master ? 'disabled' : ''}
+              onchange="if(this.checked) DEDUPE_STATE.checkedFolderPaths.add('${escAttr(fld.path).replace(/\\/g, '\\\\')}'); else DEDUPE_STATE.checkedFolderPaths.delete('${escAttr(fld.path).replace(/\\/g, '\\\\')}');"
+              class="accent-amber-400 cursor-pointer" />
+          </td>
+          <td class="py-1.5 px-3 font-semibold text-slate-100">${fld.folder_name}</td>
+          <td class="py-1.5 px-3 text-center font-mono text-sky-300">${fld.file_count}</td>
+          <td class="py-1.5 px-3 text-center font-mono text-slate-400">${fld.mod_date}</td>
+          <td class="py-1.5 px-3 font-mono text-[11px] text-slate-300">${fld.path}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function quarantineSelectedDedupeFolders() {
+      const paths = Array.from(DEDUPE_STATE.checkedFolderPaths);
+      if (paths.length) runDedupeCleanup('quarantine', paths);
+    }
+
+    function deleteSelectedDedupeFolders() {
+      const paths = Array.from(DEDUPE_STATE.checkedFolderPaths);
+      if (paths.length) runDedupeCleanup('delete', paths);
+    }
+
+    async function exportDedupeDuplicatesCsv() {
+      const filters = getDedupeFiltersPayload();
+      const res = await fetch('/api/dedupe/export-csv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(filters)
+      });
+      const data = await res.json();
+      if (data.ok && data.path) {
+        alert(`Exported duplicates CSV to:\n${data.path}`);
+      }
+    }
+
+    // Side-by-side Fullscreen STF Compare Modal
+    let DD_CMP_NATIVE = false;
+
+    function openDedupeCompareModal() {
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      if (!orig) return;
+      const dups = orig.duplicates || [];
+      const dup = (DEDUPE_STATE.selectedDupIdx >= 0 && DEDUPE_STATE.selectedDupIdx < dups.length)
+        ? dups[DEDUPE_STATE.selectedDupIdx]
+        : null;
+
+      DD_CMP_NATIVE = false;
+      document.getElementById('dd-cmp-orig-name').textContent = orig.filename;
+      document.getElementById('dd-cmp-img-orig').src =
+        `/api/fits/preview?path=${encodeURIComponent(orig.path)}&zoom=fit&w=1600&stretch=${DEDUPE_STATE.stretch}&t=${Date.now()}`;
+
+      const dupImg = document.getElementById('dd-cmp-img-dup');
+      const dupPh = document.getElementById('dd-cmp-dup-ph');
+      if (dup) {
+        document.getElementById('dd-cmp-dup-name').textContent = dup.filename;
+        dupPh.classList.add('hidden');
+        dupImg.classList.remove('hidden');
+        dupImg.src = `/api/fits/preview?path=${encodeURIComponent(dup.path)}&zoom=fit&w=1600&stretch=${DEDUPE_STATE.stretch}&t=${Date.now()}`;
+      } else {
+        document.getElementById('dd-cmp-dup-name').textContent = 'None';
+        dupImg.classList.add('hidden');
+        dupPh.classList.remove('hidden');
+      }
+
+      document.getElementById('dedupe-compare-modal')?.classList.remove('hidden');
+    }
+
+    function closeDedupeCompareModal() {
+      document.getElementById('dedupe-compare-modal')?.classList.add('hidden');
+    }
+
+    function toggleDedupeCompareNativeZoom() {
+      DD_CMP_NATIVE = !DD_CMP_NATIVE;
+      const btn = document.getElementById('btn-dd-cmp-zoom');
+      const imgO = document.getElementById('dd-cmp-img-orig');
+      const imgD = document.getElementById('dd-cmp-img-dup');
+      const cls = DD_CMP_NATIVE ? 'max-w-none max-h-none cursor-zoom-out' : 'max-w-full max-h-full object-contain cursor-zoom-in';
+      if (imgO) imgO.className = cls;
+      if (imgD && !imgD.classList.contains('hidden')) imgD.className = cls;
+      if (btn) btn.textContent = DD_CMP_NATIVE ? 'Fit to Screen' : '1:1 Native Zoom';
+    }
+
+    function onDedupeCmpStretchInput(val) {
+      const pct = Math.max(6, Math.min(50, parseInt(val, 10) || 22));
+      DEDUPE_STATE.stretch = +(pct / 100).toFixed(2);
+      const lbl = document.getElementById('dd-cmp-stretch-lbl');
+      if (lbl) lbl.textContent = `${pct}%`;
+    }
+
+    function onDedupeCmpStretchCommit(val) {
+      onDedupeCmpStretchInput(val);
+      openDedupeCompareModal();
+    }
+
+    async function openDedupeSettingsModal() {
+      const res = await fetch('/api/dedupe/status');
+      const data = await res.json();
+      const cfg = data.config || {};
+      const qDir = prompt('Quarantine Folder Path:', cfg.quarantine_dir || '');
+      if (qDir === null) return;
+      const libsStr = prompt(
+        'Immutable Library Folders (comma-separated paths; files inside are protected as MASTER):',
+        (cfg.library_dirs || []).join(', ')
+      );
+      if (libsStr === null) return;
+      await fetch('/api/dedupe/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quarantine_dir: qDir.trim(),
+          library_dirs: libsStr.split(',').map(s => s.trim()).filter(Boolean)
+        })
+      });
+      await initDedupeTab();
+    }
+
+    async function openDedupeLogModal() {
+      const res = await fetch('/api/dedupe/log');
+      const data = await res.json();
+      alert((data.content || 'No log entries.').slice(-3500));
+    }
+
+    // =========================================================================
+    // QUARANTINE CONTENT MANAGER (SPLIT-PANE + STF AUTO-STRETCH PREVIEW)
+    // =========================================================================
+    let QUARANTINE_STATE = {
+      items: [],
+      selectedIdx: -1,
+      checkedIds: new Set(),
+      zoomMode: 'fit',
+      stretch: 0.22,
+      activePreviewPath: '',
+      activePreviewTitle: '',
+      _folderFrames: []
+    };
+
+    async function refreshQuarantineView(syncDisk = true) {
+      const statusEl = document.getElementById('dd-q-sync-status');
+      if (statusEl) statusEl.textContent = syncDisk ? 'Syncing with disk...' : '';
+      try {
+        const res = await fetch(`/api/dedupe/quarantine/list?sync=${syncDisk ? 'true' : 'false'}`);
+        const data = await res.json();
+        if (!data.ok) return;
+
+        QUARANTINE_STATE.items = data.items || [];
+        QUARANTINE_STATE.checkedIds.clear();
+
+        if (data.summary) {
+          updateQuarantineTabBadge(data.summary.count, data.summary.total_bytes);
+          if (statusEl && syncDisk) {
+            const rem = data.summary.removed_stale || 0;
+            const add = data.summary.added_untracked || 0;
+            statusEl.textContent = (rem || add)
+              ? `Synced (cleaned ${rem} missing, found ${add} untracked)`
+              : 'In sync with disk';
+          }
+        }
+
+        renderQuarantineTable();
+        if (QUARANTINE_STATE.items.length > 0) {
+          const nextIdx = Math.min(Math.max(0, QUARANTINE_STATE.selectedIdx), QUARANTINE_STATE.items.length - 1);
+          selectQuarantineItem(nextIdx);
+        } else {
+          QUARANTINE_STATE.selectedIdx = -1;
+          _resetQuarantinePreviewPane();
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Sync failed';
+      }
+    }
+
+    function renderQuarantineTable() {
+      const tbody = document.getElementById('dedupe-quarantine-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (!QUARANTINE_STATE.items.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-10 text-center text-slate-500">
+              Quarantine is empty.
+            </td>
+          </tr>`;
+        updateQuarantineSelectionUi();
+        return;
+      }
+
+      QUARANTINE_STATE.items.forEach((item, idx) => {
+        const isSel = idx === QUARANTINE_STATE.selectedIdx;
+        const isChecked = QUARANTINE_STATE.checkedIds.has(item.id);
+        const tr = document.createElement('tr');
+        tr.dataset.qIdx = String(idx);
+        tr.className = `cursor-pointer transition ${isSel ? 'bg-amber-500/15' : 'hover:bg-slate-800/45'}`;
+        tr.onclick = () => selectQuarantineItem(idx);
+        tr.oncontextmenu = (e) => {
+          selectQuarantineItem(idx);
+          const menuItems = [
+            { label: 'Open in Explorer', action: () => openSessionFolder(item.quarantine_path, '', !item.is_folder) }
+          ];
+          if (item.source_path) {
+            menuItems.push({ label: '↩ Restore to Original Location', action: () => restoreQuarantineIds([item.id]) });
+          }
+          menuItems.push(
+            { separator: true },
+            { label: 'Delete Permanently...', danger: true, action: () => deleteQuarantineIds([item.id]) }
+          );
+          showContextMenu(e, menuItems);
+        };
+
+        const typeBadge = item.is_folder
+          ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/35 font-mono text-[10px] font-bold">FOLDER</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35 font-mono text-[10px] font-bold">FILE</span>`;
+
+        const srcDisplay = item.source_path
+          ? `<div class="font-semibold text-slate-100 truncate">${item.name}</div>
+             <div class="font-mono text-[10px] text-slate-400 truncate" title="${escAttr(item.source_path)}">${item.source_path}</div>`
+          : `<div class="font-semibold text-amber-200 truncate">${item.name}</div>
+             <div class="font-mono text-[10px] text-slate-500 italic">Untracked item (unknown original source)</div>`;
+
+        tr.innerHTML = `
+          <td class="py-1.5 px-2.5 text-center" onclick="event.stopPropagation()">
+            <input type="checkbox" ${isChecked ? 'checked' : ''}
+              onchange="toggleQuarantineRowCheck(${item.id}, this.checked)"
+              class="accent-amber-400 cursor-pointer" />
+          </td>
+          <td class="py-1.5 px-2 whitespace-nowrap">${typeBadge}</td>
+          <td class="py-1.5 px-2.5 max-w-[300px]">${srcDisplay}</td>
+          <td class="py-1.5 px-2 text-center font-mono text-slate-300">${item.file_count}</td>
+          <td class="py-1.5 px-2 text-right font-mono text-amber-300 whitespace-nowrap">${item.size_label}</td>
+          <td class="py-1.5 px-2.5 text-right font-mono text-[11px] text-slate-400 whitespace-nowrap">${item.quarantined_at}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      updateQuarantineSelectionUi();
+    }
+
+    function toggleQuarantineRowCheck(itemId, checked) {
+      if (checked) QUARANTINE_STATE.checkedIds.add(itemId);
+      else QUARANTINE_STATE.checkedIds.delete(itemId);
+      updateQuarantineSelectionUi();
+    }
+
+    function toggleAllQuarantineChecks(checked) {
+      QUARANTINE_STATE.checkedIds.clear();
+      if (checked) {
+        QUARANTINE_STATE.items.forEach(it => QUARANTINE_STATE.checkedIds.add(it.id));
+      }
+      renderQuarantineTable();
+    }
+
+    function updateQuarantineSelectionUi() {
+      const cnt = QUARANTINE_STATE.checkedIds.size;
+      const btnR = document.getElementById('btn-dd-q-restore');
+      const btnD = document.getElementById('btn-dd-q-delete');
+      const hdrChk = document.getElementById('chk-dd-q-all');
+
+      if (btnR) {
+        btnR.disabled = cnt === 0;
+        btnR.textContent = cnt > 0 ? `↩ Restore Selected (${cnt})` : '↩ Restore Selected';
+      }
+      if (btnD) {
+        btnD.disabled = cnt === 0;
+        btnD.textContent = cnt > 0 ? `Delete Permanently (${cnt})` : 'Delete Permanently';
+      }
+      if (hdrChk) {
+        const total = QUARANTINE_STATE.items.length;
+        hdrChk.checked = total > 0 && cnt === total;
+        hdrChk.indeterminate = cnt > 0 && cnt < total;
+      }
+    }
+
+    function _resetQuarantinePreviewPane() {
+      QUARANTINE_STATE.activePreviewPath = '';
+      QUARANTINE_STATE.activePreviewTitle = '';
+      document.getElementById('dd-q-prev-title').textContent = 'Select a quarantined item';
+      document.getElementById('dd-q-prev-img').classList.add('hidden');
+      document.getElementById('dd-q-prev-badge').classList.add('hidden');
+      const ph = document.getElementById('dd-q-prev-ph');
+      ph.textContent = 'Select a quarantined FITS file or folder to inspect';
+      ph.classList.remove('hidden');
+      document.getElementById('dd-q-prev-meta').textContent = '--';
+      document.getElementById('btn-dd-q-single-restore').disabled = true;
+      document.getElementById('btn-dd-q-single-delete').disabled = true;
+      document.getElementById('dd-q-detail-paths').innerHTML = '<span class="text-slate-500">No item selected.</span>';
+      document.getElementById('dd-q-folder-files-list').classList.add('hidden');
+    }
+
+    async function selectQuarantineItem(idx) {
+      if (idx < 0 || idx >= QUARANTINE_STATE.items.length) {
+        _resetQuarantinePreviewPane();
+        return;
+      }
+      QUARANTINE_STATE.selectedIdx = idx;
+      const item = QUARANTINE_STATE.items[idx];
+
+      document.querySelectorAll('#dedupe-quarantine-tbody tr').forEach(tr => {
+        const rIdx = parseInt(tr.dataset.qIdx, 10);
+        tr.className = `cursor-pointer transition ${rIdx === idx ? 'bg-amber-500/15' : 'hover:bg-slate-800/45'}`;
+      });
+
+      document.getElementById('dd-q-prev-title').textContent = item.name;
+      document.getElementById('dd-q-prev-meta').textContent =
+        `${item.is_folder ? `Folder (${item.file_count} files)` : 'File'} • ${item.size_label} • Quarantined ${item.quarantined_at}`;
+
+      const singleRestoreBtn = document.getElementById('btn-dd-q-single-restore');
+      const singleDeleteBtn = document.getElementById('btn-dd-q-single-delete');
+      if (singleRestoreBtn) singleRestoreBtn.disabled = !item.source_path;
+      if (singleDeleteBtn) singleDeleteBtn.disabled = false;
+
+      const pathsBox = document.getElementById('dd-q-detail-paths');
+      pathsBox.innerHTML = `
+        <div><span class="text-slate-400">Original Source:</span> <span class="text-emerald-300 break-all">${item.source_path || 'Unknown (Untracked)'}</span></div>
+        <div><span class="text-slate-400">Quarantine Path:</span> <span class="text-amber-200 break-all">${item.quarantine_path}</span></div>
+      `;
+
+      const folderListEl = document.getElementById('dd-q-folder-files-list');
+      if (item.is_folder) {
+        folderListEl.classList.remove('hidden');
+        folderListEl.classList.add('flex');
+        folderListEl.innerHTML = '<div class="p-2.5 text-slate-400 font-mono text-[11px]">Listing FITS files inside quarantined folder...</div>';
+
+        const res = await fetch(`/api/dedupe/quarantine/folder-files?item_id=${item.id}`);
+        const data = await res.json();
+        const files = data.files || [];
+        if (!files.length) {
+          folderListEl.innerHTML = '<div class="p-2.5 text-slate-500 text-[11px]">No FITS files found inside this folder.</div>';
+          _loadQuarantineStfImage('', item.name, 'Folder contains no FITS frames');
+        } else {
+          folderListEl.innerHTML = files.map((f, fIdx) => `
+            <div onclick="previewQuarantineFolderFrame(${fIdx})" data-qf-idx="${fIdx}"
+              class="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono cursor-pointer hover:bg-slate-800/60 ${fIdx === 0 ? 'bg-sky-500/15 text-sky-200' : 'text-slate-300'}">
+              <span class="truncate" title="${escAttr(f.rel_path)}">${f.rel_path}</span>
+              <span class="text-slate-400 shrink-0">${f.size_label}</span>
+            </div>
+          `).join('');
+          QUARANTINE_STATE._folderFrames = files;
+          _loadQuarantineStfImage(files[0].path, files[0].name);
+        }
+      } else {
+        folderListEl.classList.add('hidden');
+        folderListEl.classList.remove('flex');
+        QUARANTINE_STATE._folderFrames = [];
+        if (item.is_fits) {
+          _loadQuarantineStfImage(item.quarantine_path, item.name);
+        } else {
+          _loadQuarantineStfImage('', item.name, 'Non-FITS file (no STF preview available)');
+        }
+      }
+    }
+
+    function previewQuarantineFolderFrame(fIdx) {
+      const files = QUARANTINE_STATE._folderFrames || [];
+      const f = files[fIdx];
+      if (!f) return;
+      document.querySelectorAll('#dd-q-folder-files-list [data-qf-idx]').forEach(el => {
+        const i = parseInt(el.dataset.qfIdx, 10);
+        el.className = `px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono cursor-pointer hover:bg-slate-800/60 ${i === fIdx ? 'bg-sky-500/15 text-sky-200' : 'text-slate-300'}`;
+      });
+      _loadQuarantineStfImage(f.path, f.name);
+    }
+
+    function _loadQuarantineStfImage(filePath, title, emptyMsg = 'No STF preview available') {
+      const img = document.getElementById('dd-q-prev-img');
+      const ph = document.getElementById('dd-q-prev-ph');
+      const badge = document.getElementById('dd-q-prev-badge');
+
+      QUARANTINE_STATE.activePreviewPath = filePath || '';
+      QUARANTINE_STATE.activePreviewTitle = title || '';
+
+      if (!filePath) {
+        img.classList.add('hidden');
+        badge.classList.add('hidden');
+        ph.textContent = emptyMsg;
+        ph.classList.remove('hidden');
+        return;
+      }
+
+      ph.textContent = 'Stretching linear FITS data...';
+      ph.classList.remove('hidden');
+      img.classList.add('hidden');
+
+      img.onload = () => {
+        ph.classList.add('hidden');
+        img.classList.remove('hidden');
+        badge.textContent = QUARANTINE_STATE.zoomMode === 'center100' ? 'STF • 100% Center Crop' : 'STF • Full Frame';
+        badge.classList.remove('hidden');
+      };
+      img.src = `/api/fits/preview?path=${encodeURIComponent(filePath)}&zoom=${QUARANTINE_STATE.zoomMode}&w=1100&stretch=${QUARANTINE_STATE.stretch}&t=${Date.now()}`;
+    }
+
+    function onQuarantineStretchInput(val) {
+      const pct = Math.max(6, Math.min(50, parseInt(val, 10) || 22));
+      QUARANTINE_STATE.stretch = +(pct / 100).toFixed(2);
+      const sl = document.getElementById('dd-q-stretch-slider');
+      const lbl = document.getElementById('dd-q-stretch-lbl');
+      if (sl) sl.value = pct;
+      if (lbl) lbl.textContent = `${pct}%`;
+    }
+
+    function onQuarantineStretchCommit(val) {
+      onQuarantineStretchInput(val);
+      if (QUARANTINE_STATE.activePreviewPath) {
+        _loadQuarantineStfImage(QUARANTINE_STATE.activePreviewPath, QUARANTINE_STATE.activePreviewTitle);
+      }
+    }
+
+    function toggleQuarantineZoom() {
+      QUARANTINE_STATE.zoomMode = QUARANTINE_STATE.zoomMode === 'fit' ? 'center100' : 'fit';
+      const btn = document.getElementById('btn-dd-q-zoom');
+      if (btn) btn.textContent = QUARANTINE_STATE.zoomMode === 'center100' ? 'Fit Full Frame' : '100% Center';
+      if (QUARANTINE_STATE.activePreviewPath) {
+        _loadQuarantineStfImage(QUARANTINE_STATE.activePreviewPath, QUARANTINE_STATE.activePreviewTitle);
+      }
+    }
+
+    function openQuarantineFullscreenModal() {
+      if (!QUARANTINE_STATE.activePreviewPath) return;
+      const modal = document.getElementById('fits-fullscreen-modal');
+      if (!modal) return;
+      document.getElementById('fits-fs-title').textContent = `[Quarantine] ${QUARANTINE_STATE.activePreviewTitle}`;
+      document.getElementById('fits-fs-metrics').textContent = QUARANTINE_STATE.activePreviewPath;
+      const img = document.getElementById('fits-fs-img');
+      const loader = document.getElementById('fits-fs-loading');
+      loader.classList.remove('hidden');
+      img.onload = () => loader.classList.add('hidden');
+      img.src = `/api/fits/preview?path=${encodeURIComponent(QUARANTINE_STATE.activePreviewPath)}&zoom=fit&w=2400&stretch=${QUARANTINE_STATE.stretch}&t=${Date.now()}`;
+      modal.classList.remove('hidden');
+    }
+
+    function restoreSelectedQuarantineItems() {
+      const ids = Array.from(QUARANTINE_STATE.checkedIds);
+      if (ids.length) restoreQuarantineIds(ids);
+    }
+
+    function restoreActiveQuarantineItem() {
+      const item = QUARANTINE_STATE.items[QUARANTINE_STATE.selectedIdx];
+      if (item) restoreQuarantineIds([item.id]);
+    }
+
+    async function restoreQuarantineIds(ids) {
+      if (!confirm(`Restore ${ids.length} item(s) from Quarantine back to their original location(s)?`)) return;
+      const res = await fetch('/api/dedupe/quarantine/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_ids: ids })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        if (data.errors && data.errors.length) {
+          alert(`Restored ${data.restored_count} item(s), with warnings:\n\n${data.errors.join('\n')}`);
+        }
+        await refreshQuarantineView(false);
+        if (typeof DEDUPE_STATE !== 'undefined' && DEDUPE_STATE.initialized && typeof queryDedupe === 'function') {
+          await queryDedupe(false);
+        }
+      }
+    }
+
+    function deleteSelectedQuarantineItems() {
+      const ids = Array.from(QUARANTINE_STATE.checkedIds);
+      if (ids.length) deleteQuarantineIds(ids);
+    }
+
+    function deleteActiveQuarantineItem() {
+      const item = QUARANTINE_STATE.items[QUARANTINE_STATE.selectedIdx];
+      if (item) deleteQuarantineIds([item.id]);
+    }
+
+    async function deleteQuarantineIds(ids) {
+      if (!confirm(`⚠️ Permanently delete ${ids.length} quarantined item(s) from disk?\n\nThis cannot be undone!`)) return;
+      const res = await fetch('/api/dedupe/quarantine/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_ids: ids })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        await refreshQuarantineView(false);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
 </html>

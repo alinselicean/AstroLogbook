@@ -209,22 +209,25 @@
 
     <nav class="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
       <button id="tab-btn-logbook" onclick="switchTab('logbook')" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition">
-        Session Logbook
+        📓 Session Logbook
       </button>
       <button id="tab-btn-rigs" onclick="switchTab('rigs')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
-        Equipment & Rigs
+        🔭 Equipment & Rigs
       </button>
       <button id="tab-btn-planner" onclick="switchTab('planner')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
-        Target Planner
+        🎯 Target Planner
       </button>
       <button id="tab-btn-fits" onclick="switchTab('fits')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
-        FITS Inspector
+        🔬 FITS Inspector
       </button>
       <button id="tab-btn-dedupe" onclick="switchTab('dedupe')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
-        FITS Dedupe
+        🧬 FITS Dedupe
+      </button>
+      <button onclick="switchTab('goodies')" id="tab-btn-goodies"
+        class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+        ✨ Goodies
       </button>
     </nav>
-
     <div class="flex items-center gap-2">
       <button id="btn-top-scan-fits" onclick="scanFits()"
         title="Scan a FITS folder and import new sessions into the Session Logbook"
@@ -1694,6 +1697,821 @@
           </div>
         </div>
       </main>
+      <!-- ===================================================================== -->
+      <!-- TAB 6: GOODIES HUB (6 SUB-TABS)                                       -->
+      <!-- ===================================================================== -->
+      <main id="view-goodies" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+
+        <!-- SUB-TABS NAVIGATION BAR (FOLDER-STYLE TABS) -->
+        <div class="flex items-end justify-between gap-3 border-b border-amber-200/45 px-1 shrink-0">
+          <div class="flex items-end gap-1 -mb-px">
+            <button id="goodies-subbtn-moon" type="button" onclick="switchGoodiesSubTab('moon')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <span>Moon Calendar</span>
+            </button>
+            <button id="goodies-subbtn-db" type="button" onclick="switchGoodiesSubTab('db')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+              <span>DB Explorer & Maintenance</span>
+            </button>
+            <button id="goodies-subbtn-stats" type="button" onclick="switchGoodiesSubTab('stats')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <span>Portfolio Stats</span>
+            </button>
+            <button id="goodies-subbtn-calc" type="button" onclick="switchGoodiesSubTab('calc')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="8" y1="18" x2="12" y2="18"/><line x1="16" y1="18" x2="16" y2="18.01"/></svg>
+              <span>Calculators</span>
+            </button>
+            <button id="goodies-subbtn-events" type="button" onclick="switchGoodiesSubTab('events')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span>Events & Meteor Showers</span>
+            </button>
+            <button id="goodies-subbtn-mosaic" type="button" onclick="switchGoodiesSubTab('mosaic')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+              <span>Mosaic Framing</span>
+            </button>
+          </div>
+          <span id="goodies-observer-badge" class="text-[11px] font-mono text-slate-500 truncate pb-1.5"></span>
+        </div>
+        <!-- SUB-TAB 1: ANNUAL MOON PHASE POSTER -->
+        <section id="goodies-subview-moon" class="flex-1 flex flex-col gap-2.5 overflow-hidden">
+          <!-- Toolbar -->
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-semibold text-slate-200">Annual Moon Phase Calendar</span>
+              <div class="flex items-center gap-1 bg-slate-950/80 border border-slate-700/70 rounded-lg px-1.5 py-0.5">
+                <button onclick="changeMoonCalendarYear(-1)" class="px-2 py-0.5 text-xs text-slate-300 hover:text-sky-300 cursor-pointer">◀</button>
+                <select id="moon-cal-year" onchange="loadMoonCalendar(Number(this.value))"
+                  class="bg-transparent text-xs font-mono font-bold text-sky-300 focus:outline-none cursor-pointer px-1">
+                </select>
+                <button onclick="changeMoonCalendarYear(1)" class="px-2 py-0.5 text-xs text-slate-300 hover:text-sky-300 cursor-pointer">▶</button>
+              </div>
+              <span class="text-[11px] text-slate-400 hidden sm:inline">
+                Click any day for Dark-Sky window, Moonless hours & imaging recommendations
+              </span>
+            </div>
+
+            <div class="flex items-center gap-3 text-[11px]">
+              <span class="flex items-center gap-1.5 text-emerald-300">
+                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/25 border border-emerald-400/60 inline-block"></span>
+                Dark Sky (≤15%)
+              </span>
+              <span class="flex items-center gap-1.5 text-amber-300">
+                <span class="w-2.5 h-2.5 rounded-sm bg-amber-500/20 border border-amber-400/55 inline-block"></span>
+                Fri/Sat Night
+              </span>
+              <a id="moon-cal-tad-link" href="https://www.timeanddate.com/moon/phases/?year=2026" target="_blank" rel="noopener"
+                class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-600/60 font-medium transition">
+                TimeAndDate.com ↗
+              </a>
+              <button onclick="exportMoonPosterPng()"
+                class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-semibold transition cursor-pointer">
+                ⬇ Export High-Res PNG
+              </button>
+            </div>
+          </div>
+
+          <!-- 12 Months x 31 Days Grid -->
+          <div class="glass-card rounded-xl p-3 flex-1 overflow-auto">
+            <div id="moon-calendar-grid" class="min-w-[980px] flex flex-col gap-1"></div>
+          </div>
+        </section>
+
+        <!-- SUB-TAB 2: DB EXPLORER & MAINTENANCE -->
+        <section id="goodies-subview-db" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+          <!-- Top KPI & Maintenance Actions Bar -->
+          <div class="glass-card rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-4 text-xs flex-wrap">
+              <div>
+                <span class="text-slate-400">Database:</span>
+                <span id="db-stat-size" class="font-mono font-bold text-sky-300 ml-1">-- KB</span>
+                <span id="db-stat-wal" class="font-mono text-[11px] text-slate-400"></span>
+              </div>
+              <div class="h-3.5 w-px bg-slate-800"></div>
+              <div>
+                <span class="text-slate-400">Total Records:</span>
+                <span id="db-stat-rows" class="font-mono font-bold text-emerald-300 ml-1">--</span>
+              </div>
+              <div class="h-3.5 w-px bg-slate-800"></div>
+              <div>
+                <span class="text-slate-400">SQLite:</span>
+                <span id="db-stat-meta" class="font-mono text-slate-200 ml-1">--</span>
+              </div>
+              <div id="db-stat-orphans" class="hidden text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/35"></div>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs flex-wrap">
+              <button type="button" onclick="runDbMaintenance('integrity_check')"
+                class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-emerald-300 border border-emerald-400/30 font-medium transition cursor-pointer">
+                ✓ Integrity Check
+              </button>
+              <button type="button" onclick="runDbMaintenance('vacuum')"
+                class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-400/30 font-medium transition cursor-pointer">
+                ⚡ Optimize (VACUUM)
+              </button>
+              <button id="btn-db-clean-orphans" type="button" onclick="runDbMaintenance('cleanup_orphans')"
+                class="hidden px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 font-semibold transition cursor-pointer">
+                🧹 Clean Orphans
+              </button>
+              <button type="button" onclick="runDbMaintenance('backup')"
+                class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-semibold transition cursor-pointer">
+                💾 Backup Database (.db)
+              </button>
+            </div>
+          </div>
+
+          <!-- Status Banner (shown after actions) -->
+          <div id="db-maint-banner" class="hidden rounded-xl px-4 py-2 text-xs font-medium border flex items-center justify-between shrink-0">
+            <span id="db-maint-banner-text"></span>
+            <button type="button" onclick="document.getElementById('db-maint-banner').classList.add('hidden')" class="opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+          </div>
+
+          <!-- Main Split: Left Table List | Right Read-Only Data Grid -->
+          <div class="flex-1 flex gap-2.5 overflow-hidden">
+            <!-- Left Sidebar: Tables -->
+            <div class="w-60 shrink-0 glass-card rounded-xl p-2.5 flex flex-col gap-1.5 overflow-y-auto">
+              <div class="flex items-center justify-between px-1.5 pb-1 border-b border-slate-800">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tables</span>
+                <button type="button" onclick="loadDbSummary(true)" title="Refresh database stats"
+                  class="text-xs text-slate-400 hover:text-sky-300 cursor-pointer">↻</button>
+              </div>
+              <div id="db-tables-list" class="flex flex-col gap-1"></div>
+              <div class="mt-auto pt-2 border-t border-slate-800/80 px-1 text-[10px] font-mono text-slate-500 break-all" id="db-file-path"></div>
+            </div>
+
+            <!-- Right Panel: Read-Only Table Viewer -->
+            <div class="flex-1 glass-card rounded-xl flex flex-col overflow-hidden">
+              <!-- Table Toolbar -->
+              <div class="px-3.5 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+                <div class="flex items-center gap-2">
+                  <span id="db-active-table-title" class="text-xs font-mono font-bold text-sky-300">select_table</span>
+                  <span id="db-active-table-count" class="text-[11px] font-mono text-slate-400">0 rows</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">READ-ONLY</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <input id="db-table-search" type="text" placeholder="Filter rows in current table..."
+                    onkeydown="if(event.key==='Enter'){ DB_EXPLORER_STATE.offset=0; loadDbTableRows(); }"
+                    class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 w-56 focus:outline-none focus:border-sky-400" />
+                  <button type="button" onclick="DB_EXPLORER_STATE.offset=0; loadDbTableRows();"
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    Search
+                  </button>
+                  <div class="flex items-center gap-1 text-xs font-mono">
+                    <button id="db-page-prev" type="button" onclick="stepDbTablePage(-1)"
+                      class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer">◀</button>
+                    <span id="db-page-info" class="px-1.5 text-slate-400">0–0</span>
+                    <button id="db-page-next" type="button" onclick="stepDbTablePage(1)"
+                      class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer">▶</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Table Grid -->
+              <div class="flex-1 overflow-auto">
+                <table class="w-full text-left border-collapse text-xs font-mono">
+                  <thead id="db-explorer-thead" class="bg-slate-950/90 text-slate-300 sticky top-0 z-10 border-b border-slate-800"></thead>
+                  <tbody id="db-explorer-tbody" class="divide-y divide-slate-800/50 text-slate-300"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-TAB 3: PORTFOLIO ANALYTICS -->
+        <section id="goodies-subview-stats" class="hidden flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
+          <!-- Top Toolbar & Year Filter -->
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-semibold text-slate-200">Astro Portfolio Analytics</span>
+              <div class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-700/70 rounded-lg px-2 py-0.5">
+                <span class="text-[11px] text-slate-400">Period:</span>
+                <select id="pstats-year-select" onchange="loadPortfolioStats(this.value)"
+                  class="bg-transparent text-xs font-mono font-bold text-sky-300 focus:outline-none cursor-pointer">
+                  <option value="ALL">All-Time</option>
+                </select>
+              </div>
+              <span class="text-[11px] text-slate-400 hidden sm:inline">
+                Excludes PLANNED sessions • Click any target in Top 10 or Sky Map to open in Logbook
+              </span>
+            </div>
+
+            <button type="button" onclick="loadPortfolioStats(document.getElementById('pstats-year-select').value)"
+              class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-sky-300 border border-slate-700 cursor-pointer">
+              ↻ Refresh Stats
+            </button>
+          </div>
+
+          <!-- Row 1: 5 KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 shrink-0">
+            <div class="glass-card rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Integration</div>
+              <div id="pstats-kpi-hours" class="text-xl font-bold font-mono text-sky-300 mt-0.5">0.0h</div>
+              <div id="pstats-kpi-sessions" class="text-[11px] text-slate-400 mt-0.5">0 logged sessions</div>
+            </div>
+            <div class="glass-card rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Light Frames</div>
+              <div id="pstats-kpi-frames" class="text-xl font-bold font-mono text-emerald-300 mt-0.5">0</div>
+              <div id="pstats-kpi-avg" class="text-[11px] text-slate-400 mt-0.5">Avg 0.0h / night</div>
+            </div>
+            <div class="glass-card rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Imaged Targets</div>
+              <div id="pstats-kpi-targets" class="text-xl font-bold font-mono text-amber-300 mt-0.5">0</div>
+              <div id="pstats-kpi-nights" class="text-[11px] text-slate-400 mt-0.5">Across 0 nights</div>
+            </div>
+            <div class="glass-card rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Top Target</div>
+              <div id="pstats-kpi-top-name" class="text-sm font-bold text-slate-100 truncate mt-1">--</div>
+              <div id="pstats-kpi-top-hrs" class="text-[11px] font-mono text-sky-300 mt-0.5">0.0h</div>
+            </div>
+            <div class="glass-card rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Longest Single Night</div>
+              <div id="pstats-kpi-best-hrs" class="text-xl font-bold font-mono text-purple-300 mt-0.5">0.0h</div>
+              <div id="pstats-kpi-best-date" class="text-[11px] font-mono text-slate-400 mt-0.5">--</div>
+            </div>
+          </div>
+
+          <!-- Row 2: Top 10 Targets + Filter & Object Type Breakdown -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 shrink-0">
+            <!-- Top 10 Targets (7 cols) -->
+            <div class="lg:col-span-7 glass-card rounded-xl p-3.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Top 10 Targets by Integration</h4>
+                <span class="text-[10px] font-mono text-slate-400">Hours • Nights • Frames</span>
+              </div>
+              <div id="pstats-top-targets" class="flex flex-col gap-1.5"></div>
+            </div>
+
+            <!-- Filter Channels & Rig Breakdown (5 cols) -->
+            <div class="lg:col-span-5 flex flex-col gap-2.5">
+              <div class="glass-card rounded-xl p-3.5 flex flex-col gap-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Integration by Filter Channel</h4>
+                <div id="pstats-filters-list" class="flex flex-col gap-1.5"></div>
+              </div>
+
+              <div class="glass-card rounded-xl p-3.5 flex flex-col gap-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Integration by Object Type & Rig</h4>
+                <div id="pstats-types-list" class="flex flex-wrap gap-1.5"></div>
+                <div class="border-t border-slate-800/80 my-1"></div>
+                <div id="pstats-rigs-list" class="flex flex-col gap-1"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 3: Monthly Integration Chart + All-Sky RA/DEC Portfolio Map -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-h-[260px] shrink-0">
+            <!-- Monthly Trend (5 cols) -->
+            <div class="lg:col-span-5 glass-card rounded-xl p-3.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Monthly Integration Trend</h4>
+                <span id="pstats-monthly-span" class="text-[10px] font-mono text-slate-400">Hours / Month</span>
+              </div>
+              <div class="flex-1 min-h-[190px] relative">
+                <canvas id="pstats-monthly-canvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+
+            <!-- All-Sky RA/DEC Portfolio Map (7 cols) -->
+            <div class="lg:col-span-7 glass-card rounded-xl p-3.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">All-Sky Portfolio Map (RA / DEC J2000)</h4>
+                <div class="flex items-center gap-3 text-[10px]">
+                  <span class="flex items-center gap-1 text-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Completed</span>
+                  <span class="flex items-center gap-1 text-sky-300"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>In Progress</span>
+                  <span class="flex items-center gap-1 text-amber-300"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Planned</span>
+                </div>
+              </div>
+              <div class="flex-1 min-h-[195px] relative">
+                <canvas id="pstats-skymap-canvas" class="w-full h-full block cursor-pointer"></canvas>
+                <div id="pstats-skymap-tooltip"
+                  class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-sky-400/50 text-[11px] font-mono text-slate-100 shadow-xl">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-TAB 4: ASTRO CALCULATORS -->
+        <section id="goodies-subview-calc" class="hidden flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
+          <!-- Top Rig Preset Selector Bar -->
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="text-xs font-semibold text-slate-200">Astrophotography Optical & Exposure Calculators</span>
+              <div class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-700/70 rounded-lg px-2.5 py-1">
+                <span class="text-[11px] text-slate-400">Load from Rig:</span>
+                <select id="calc-rig-preset" onchange="applyCalcRigPreset(this.value)"
+                  class="bg-transparent text-xs font-mono font-bold text-sky-300 focus:outline-none cursor-pointer">
+                  <option value="">-- Custom Parameters --</option>
+                </select>
+              </div>
+            </div>
+            <span class="text-[11px] text-slate-400">
+              Live optical sampling, sky-limited sub-exposure & filter-compensated backfocus
+            </span>
+          </div>
+
+          <!-- 3-Column Calculators Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-2.5 flex-1">
+            <!-- CALCULATOR 1: OPTIMAL SUB-EXPOSURE (GLOVER / SKY-LIMITED) -->
+            <div class="glass-card rounded-xl p-4 flex flex-col justify-between gap-3">
+              <div class="space-y-3">
+                <div class="border-b border-slate-800 pb-2">
+                  <div class="text-xs font-bold uppercase tracking-wider text-sky-300">1. Optimal Sub-Exposure</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Read-noise swamping (10× RN² sky-noise rule)</div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Focal Ratio (f/)</span>
+                    <input id="calc-exp-fratio" type="number" step="0.1" min="1.4" max="30" value="4.8"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Pixel Size (µm)</span>
+                    <input id="calc-exp-pixel" type="number" step="0.01" min="1" max="20" value="3.76"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Sky Quality (Bortle)</span>
+                    <select id="calc-exp-bortle" onchange="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
+                      <option value="1">Bortle 1 (21.99 mag/arcsec²)</option>
+                      <option value="2">Bortle 2 (21.89 mag/arcsec²)</option>
+                      <option value="3">Bortle 3 (21.69 mag/arcsec²)</option>
+                      <option value="4" selected>Bortle 4 (20.95 mag/arcsec²)</option>
+                      <option value="5">Bortle 5 (20.02 mag/arcsec²)</option>
+                      <option value="6">Bortle 6 (19.25 mag/arcsec²)</option>
+                      <option value="7">Bortle 7 (18.65 mag/arcsec²)</option>
+                      <option value="8">Bortle 8 (18.10 mag/arcsec²)</option>
+                      <option value="9">Bortle 9 (17.50 mag/arcsec²)</option>
+                    </select>
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Filter Bandpass</span>
+                    <select id="calc-exp-filter" onchange="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100">
+                      <option value="300">Luminance / UV-IR (~300nm)</option>
+                      <option value="100" selected>OSC / RGB Channel (~100nm)</option>
+                      <option value="14">Dual-Band 7nm (Ha+OIII)</option>
+                      <option value="6">Dual-Band 3nm (Ha+OIII)</option>
+                      <option value="7">Mono Narrowband 7nm</option>
+                      <option value="3">Mono Narrowband 3nm</option>
+                    </select>
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Read Noise (e⁻)</span>
+                    <input id="calc-exp-rn" type="number" step="0.1" min="0.5" max="25" value="1.5"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Target Integration (h)</span>
+                    <input id="calc-exp-goal" type="number" step="0.5" min="0.5" max="100" value="6"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                </div>
+              </div>
+
+              <!-- Results Box -->
+              <div class="bg-slate-950/80 border border-sky-400/30 rounded-xl p-3 space-y-2">
+                <div class="flex items-baseline justify-between">
+                  <span class="text-[11px] text-slate-400">Recommended Sub Length:</span>
+                  <span id="calc-exp-res-sub" class="text-lg font-bold font-mono text-sky-300">120 s</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-[11px] font-mono pt-1 border-t border-slate-800/80">
+                  <div>
+                    <span class="text-slate-500 block">Min Swamp (5×):</span>
+                    <span id="calc-exp-res-min" class="text-slate-200">60 s</span>
+                  </div>
+                  <div>
+                    <span class="text-slate-500 block">Sky Flux:</span>
+                    <span id="calc-exp-res-flux" class="text-emerald-300">0.00 e⁻/px/s</span>
+                  </div>
+                  <div class="col-span-2">
+                    <span class="text-slate-500">Frames for Goal: </span>
+                    <span id="calc-exp-res-frames" class="text-amber-300 font-bold">180 subs</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CALCULATOR 2: SAMPLING, NYQUIST & RESOLUTION -->
+            <div class="glass-card rounded-xl p-4 flex flex-col justify-between gap-3">
+              <div class="space-y-3">
+                <div class="border-b border-slate-800 pb-2">
+                  <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">2. Sampling & Resolution</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Arcsec/pixel, FOV, Dawes limit & seeing match</div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Eff. Focal Length (mm)</span>
+                    <input id="calc-smp-fl" type="number" step="1" min="14" max="6000" value="400"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Aperture (mm)</span>
+                    <input id="calc-smp-ap" type="number" step="1" min="10" max="1000" value="80"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Sensor Width (px)</span>
+                    <input id="calc-smp-w" type="number" step="1" min="100" max="20000" value="6248"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Sensor Height (px)</span>
+                    <input id="calc-smp-h" type="number" step="1" min="100" max="20000" value="4176"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Binning Mode</span>
+                    <select id="calc-smp-bin" onchange="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100">
+                      <option value="1" selected>1×1 (Native)</option>
+                      <option value="2">2×2</option>
+                      <option value="3">3×3</option>
+                    </select>
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Local Seeing FWHM (")</span>
+                    <input id="calc-smp-seeing" type="number" step="0.1" min="0.5" max="8" value="2.2"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                </div>
+              </div>
+
+              <!-- Results Box -->
+              <div class="bg-slate-950/80 border border-emerald-400/30 rounded-xl p-3 space-y-2">
+                <div class="flex items-baseline justify-between">
+                  <span class="text-[11px] text-slate-400">Image Scale:</span>
+                  <span id="calc-smp-res-scale" class="text-lg font-bold font-mono text-emerald-300">1.94 "/px</span>
+                </div>
+                <div id="calc-smp-res-badge" class="text-[11px] font-semibold px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                  Well-Sampled (Ideal Nyquist Match)
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-[11px] font-mono pt-1 border-t border-slate-800/80">
+                  <div>
+                    <span class="text-slate-500 block">Field of View:</span>
+                    <span id="calc-smp-res-fov" class="text-slate-200">202' × 135'</span>
+                  </div>
+                  <div>
+                    <span class="text-slate-500 block">Dawes / Rayleigh:</span>
+                    <span id="calc-smp-res-dawes" class="text-sky-300">1.45" / 1.73"</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CALCULATOR 3: BACKFOCUS & FILTER OFFSET SPACER -->
+            <div class="glass-card rounded-xl p-4 flex flex-col justify-between gap-3">
+              <div class="space-y-3">
+                <div class="border-b border-slate-800 pb-2">
+                  <div class="text-xs font-bold uppercase tracking-wider text-amber-300">3. Backfocus & Spacer Helper</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Includes +1/3 filter glass optical path shift</div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Required Backfocus (mm)</span>
+                    <input id="calc-bf-req" type="number" step="0.1" min="0" max="250" value="55.0"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Filter Thickness (mm)</span>
+                    <select id="calc-bf-flt-thick" onchange="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100">
+                      <option value="0">No Filter (0 mm)</option>
+                      <option value="1.85">1.85 mm (+0.62 mm)</option>
+                      <option value="2.0" selected>2.0 mm (+0.67 mm)</option>
+                      <option value="3.0">3.0 mm (+1.00 mm)</option>
+                    </select>
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Camera Flange (mm)</span>
+                    <input id="calc-bf-cam" type="number" step="0.1" min="0" max="100" value="17.5"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Filter Wheel / Drawer</span>
+                    <input id="calc-bf-efw" type="number" step="0.1" min="0" max="60" value="20.0"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">OAG / Rotator (mm)</span>
+                    <input id="calc-bf-oag" type="number" step="0.1" min="0" max="60" value="0.0"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Installed Spacers (mm)</span>
+                    <input id="calc-bf-spacers" type="number" step="0.1" min="0" max="150" value="16.5"
+                      oninput="recalcAstroCalculators()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </label>
+                </div>
+              </div>
+
+              <!-- Results Box -->
+              <div class="bg-slate-950/80 border border-amber-400/30 rounded-xl p-3 space-y-2">
+                <div class="flex items-baseline justify-between">
+                  <span class="text-[11px] text-slate-400">Remaining Delta:</span>
+                  <span id="calc-bf-res-delta" class="text-lg font-bold font-mono text-amber-300">+1.67 mm</span>
+                </div>
+                <div id="calc-bf-res-advice" class="text-[11px] text-slate-300 leading-snug">
+                  Add 1.67 mm of spacer rings/shims to reach target focus plane.
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-mono pt-1 border-t border-slate-800/80 text-slate-400">
+                  <span>Effective Target: <strong id="calc-bf-res-target" class="text-slate-200">55.67 mm</strong></span>
+                  <span>Current Train: <strong id="calc-bf-res-train" class="text-sky-300">54.00 mm</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-TAB 5: EVENTS & METEOR SHOWERS -->
+        <section id="goodies-subview-events" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+          <!-- Top Toolbar -->
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="text-xs font-semibold text-slate-200">Annual Astronomical Events & Meteor Showers</span>
+              <div class="flex items-center gap-1 bg-slate-950/80 border border-slate-700/70 rounded-lg px-1.5 py-0.5">
+                <button type="button" onclick="changeAstroEventsYear(-1)" class="px-2 py-0.5 text-xs text-slate-300 hover:text-sky-300 cursor-pointer">◀</button>
+                <select id="events-cal-year" onchange="loadAstroEvents(Number(this.value))"
+                  class="bg-transparent text-xs font-mono font-bold text-sky-300 focus:outline-none cursor-pointer px-1">
+                </select>
+                <button type="button" onclick="changeAstroEventsYear(1)" class="px-2 py-0.5 text-xs text-slate-300 hover:text-sky-300 cursor-pointer">▶</button>
+              </div>
+              <div class="flex items-center gap-1 text-xs">
+                <button type="button" data-ev-filter="all" onclick="setAstroEventsFilter('all')"
+                  class="ev-flt-btn px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40 font-semibold cursor-pointer">All</button>
+                <button type="button" data-ev-filter="meteor" onclick="setAstroEventsFilter('meteor')"
+                  class="ev-flt-btn px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700/70 hover:text-white cursor-pointer">☄️ Meteor Showers</button>
+                <button type="button" data-ev-filter="season" onclick="setAstroEventsFilter('season')"
+                  class="ev-flt-btn px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700/70 hover:text-white cursor-pointer">☀️ Solstices & Equinoxes</button>
+                <button type="button" data-ev-filter="lunar" onclick="setAstroEventsFilter('lunar')"
+                  class="ev-flt-btn px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700/70 hover:text-white cursor-pointer">🌕 Supermoons</button>
+              </div>
+            </div>
+
+            <span class="text-[11px] text-slate-400">
+              Moon illumination evaluated on peak night • Click <strong>Plan Night →</strong> to load date in Target Planner
+            </span>
+          </div>
+
+          <!-- Events List Container -->
+          <div id="astro-events-list" class="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2.5 pr-0.5 content-start"></div>
+        </section>
+
+        <!-- SUB-TAB 6: MOSAIC FRAMING -->
+        <section id="goodies-subview-mosaic" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+          <!-- Top Toolbar -->
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="text-xs font-semibold text-slate-200">Multi-Panel Mosaic & Framing Calculator</span>
+              <div class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-700/70 rounded-lg px-2 py-0.5">
+                <span class="text-[11px] text-slate-400">Rig:</span>
+                <select id="mos-rig-select" onchange="onMosaicRigChange(this.value)"
+                  class="bg-transparent text-xs font-mono font-bold text-sky-300 focus:outline-none cursor-pointer">
+                </select>
+              </div>
+              <div class="flex items-center gap-1.5 bg-slate-950/80 border border-slate-700/70 rounded-lg px-2 py-0.5">
+                <span class="text-[11px] text-slate-400">Portfolio Target:</span>
+                <select id="mos-target-select" onchange="onMosaicTargetPreset(this.value)"
+                  class="bg-transparent text-xs font-mono text-amber-300 focus:outline-none cursor-pointer max-w-[200px]">
+                  <option value="">-- Custom Center --</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs">
+              <button type="button" onclick="copyMosaicCoordinatesCsv()"
+                class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition cursor-pointer">
+                📋 Copy Panel Table
+              </button>
+              <button type="button" onclick="exportMosaicNinaJson()"
+                class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-semibold transition cursor-pointer">
+                ⬇ Export N.I.N.A. Sequence (.json)
+              </button>
+            </div>
+          </div>
+
+          <!-- Main Split Workspace: Left Controls & Panel Coordinates | Right DSS2 Framing Canvas -->
+          <div class="flex-1 flex gap-2.5 overflow-hidden">
+            <!-- Left Panel: Mosaic Geometry + Computed Panel Coordinates -->
+            <div class="w-[460px] shrink-0 flex flex-col gap-2.5 overflow-hidden">
+              <!-- Geometry Inputs Card -->
+              <div class="glass-card rounded-xl p-3.5 space-y-2.5 shrink-0 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="flex flex-col gap-1 col-span-2">
+                    <span class="text-[11px] text-slate-400">Mosaic Target Label</span>
+                    <input id="mos-target-name" type="text" value="M 31 - Andromeda Galaxy"
+                      oninput="recalcMosaicFraming()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Center RA (deg, 0–360)</span>
+                    <input id="mos-ra" type="number" step="0.001" min="0" max="360" value="10.6847"
+                      onchange="recalcMosaicFraming(true)"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-slate-100" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Center DEC (deg, -90..+90)</span>
+                    <input id="mos-dec" type="number" step="0.001" min="-90" max="90" value="41.2687"
+                      onchange="recalcMosaicFraming(true)"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-slate-100" />
+                  </label>
+                </div>
+
+                <div class="grid grid-cols-4 gap-2 pt-1 border-t border-slate-800/80">
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Cols (W)</span>
+                    <input id="mos-cols" type="number" min="1" max="8" value="2"
+                      oninput="recalcMosaicFraming(true)"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1 font-mono text-center text-sky-300 font-bold" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Rows (H)</span>
+                    <input id="mos-rows" type="number" min="1" max="8" value="2"
+                      oninput="recalcMosaicFraming(true)"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1 font-mono text-center text-sky-300 font-bold" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Overlap %</span>
+                    <input id="mos-overlap" type="number" min="0" max="50" step="1" value="20"
+                      oninput="recalcMosaicFraming()"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1 font-mono text-center text-amber-300 font-bold" />
+                  </label>
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[11px] text-slate-400">Rotation (°)</span>
+                    <input id="mos-rot" type="number" min="0" max="180" step="1" value="35"
+                      oninput="syncMosaicRotation(this.value)"
+                      class="bg-slate-950/80 border border-slate-700 rounded-lg px-2 py-1 font-mono text-center text-emerald-300 font-bold" />
+                  </label>
+                </div>
+
+                <!-- Summary Strip -->
+                <div class="grid grid-cols-3 gap-2 bg-slate-950/75 border border-slate-800 rounded-lg p-2 text-center font-mono text-[11px]">
+                  <div>
+                    <div class="text-[9px] uppercase text-slate-500">Single Panel</div>
+                    <div id="mos-stat-single" class="text-slate-200 font-semibold mt-0.5">--' × --'</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] uppercase text-slate-500">Total Mosaic FOV</div>
+                    <div id="mos-stat-total" class="text-sky-300 font-bold mt-0.5">--° × --°</div>
+                  </div>
+                  <div>
+                    <div class="text-[9px] uppercase text-slate-500">Total Panels</div>
+                    <div id="mos-stat-count" class="text-amber-300 font-bold mt-0.5">4 panels</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel Coordinates Table -->
+              <div class="flex-1 glass-card rounded-xl flex flex-col overflow-hidden">
+                <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between text-xs shrink-0">
+                  <span class="font-bold uppercase tracking-wider text-slate-300">Panel Center Coordinates (J2000)</span>
+                  <span id="mos-copy-feedback" class="text-[11px] text-emerald-300 font-mono"></span>
+                </div>
+                <div class="flex-1 overflow-y-auto">
+                  <table class="w-full text-left border-collapse text-[11px] font-mono">
+                    <thead class="bg-slate-950/90 text-slate-400 sticky top-0 border-b border-slate-800">
+                      <tr>
+                        <th class="px-2.5 py-1.5">Panel</th>
+                        <th class="px-2 py-1.5">RA (HMS / deg)</th>
+                        <th class="px-2 py-1.5">DEC (DMS / deg)</th>
+                        <th class="px-2 py-1.5 text-right">Copy</th>
+                      </tr>
+                    </thead>
+                    <tbody id="mos-panels-tbody" class="divide-y divide-slate-800/50 text-slate-200"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Panel: DSS2 Sky Preview + Multi-Panel Overlay -->
+            <div class="flex-1 glass-card rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
+              <div class="flex items-center justify-between text-xs shrink-0">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold uppercase tracking-wider text-slate-300">DSS2 Sky Mosaic Footprint</span>
+                  <span id="mos-sky-status" class="text-[11px] font-mono text-slate-400">Ready</span>
+                </div>
+                <div class="flex items-center gap-3 text-[11px]">
+                  <span class="flex items-center gap-1.5 text-sky-300">
+                    <span class="w-3 h-2 border border-sky-400 bg-sky-400/15 inline-block"></span>Panel FOV
+                  </span>
+                  <span class="flex items-center gap-1.5 text-amber-300">
+                    <span class="w-3 h-2 border border-dashed border-amber-400 inline-block"></span>Total Footprint
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex-1 relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800/90 flex items-center justify-center">
+                <canvas id="mos-preview-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+              </div>
+
+              <!-- Interactive Camera Rotation Slider Bar -->
+              <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center gap-3 text-xs shrink-0">
+                <span class="text-slate-400 font-medium shrink-0">Camera Rotation:</span>
+                <input id="mos-rot-slider" type="range" min="0" max="180" step="1" value="35"
+                  oninput="syncMosaicRotation(this.value)"
+                  class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
+                <span id="mos-rot-slider-lbl" class="font-mono font-bold text-emerald-300 w-12 text-right">35°</span>
+                <button type="button" onclick="syncMosaicRotation(0)" title="Reset camera rotation to 0°"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-mono text-[11px] cursor-pointer">
+                  0°
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- POPUP MODAL: MOON DAY DETAILS & IMAGING RECOMMENDATIONS -->
+      <div id="moon-day-modal" onclick="if(event.target===this) closeMoonDayModal()"
+        class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card border border-slate-700/80 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3.5">
+              <canvas id="moon-modal-canvas" width="64" height="64" class="rounded-full bg-slate-950 border border-slate-700/70 shrink-0"></canvas>
+              <div>
+                <div id="moon-modal-date" class="text-xs font-mono text-sky-400">2026-07-15</div>
+                <h3 id="moon-modal-phase" class="text-lg font-bold text-slate-100">New Moon</h3>
+                <div id="moon-modal-meta" class="text-xs text-slate-400">Illumination: 0.4% • Age: 0.2d</div>
+              </div>
+            </div>
+            <button onclick="closeMoonDayModal()" class="text-slate-400 hover:text-slate-200 text-lg leading-none px-2 py-1 cursor-pointer">✕</button>
+          </div>
+
+          <div id="moon-modal-badge" class="px-3 py-1.5 rounded-lg text-xs font-semibold border"></div>
+
+          <!-- Night Astronomical Times -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+              <div class="text-[10px] uppercase text-slate-400">Astro Dusk / Dawn</div>
+              <div id="moon-modal-dusk-dawn" class="font-mono font-semibold text-slate-200 mt-0.5">--:-- / --:--</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+              <div class="text-[10px] uppercase text-slate-400">Moonrise / Moonset</div>
+              <div id="moon-modal-rise-set" class="font-mono font-semibold text-slate-200 mt-0.5">--:-- / --:--</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 col-span-2 sm:col-span-1">
+              <div class="text-[10px] uppercase text-slate-400">Moonless Dark</div>
+              <div id="moon-modal-moonless" class="font-mono font-bold text-emerald-300 mt-0.5">0.0h</div>
+            </div>
+          </div>
+
+          <!-- Strategy & Filters -->
+          <div class="space-y-2.5 text-xs">
+            <p id="moon-modal-strategy" class="text-slate-300 leading-relaxed bg-slate-900/60 border border-slate-800 rounded-lg p-3"></p>
+
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Recommended Filters</div>
+              <div id="moon-modal-filters" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Recommended Targets</div>
+              <ul id="moon-modal-targets" class="list-disc list-inside text-slate-300 space-y-0.5"></ul>
+            </div>
+          </div>
+
+          <!-- Footer Actions -->
+          <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+            <a id="moon-modal-tad" href="https://www.timeanddate.com/moon/phases/" target="_blank" rel="noopener"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Verify on TimeAndDate.com ↗
+            </a>
+            <div class="flex items-center gap-2">
+              <button id="moon-modal-open-planner" type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 transition cursor-pointer">
+                Open Date in Planner →
+              </button>
+              <button onclick="closeMoonDayModal()"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3378,15 +4196,19 @@
 
 
     function switchTab(tab) {
-      ['logbook', 'rigs', 'planner', 'fits', 'dedupe'].forEach(t => {
+      ['logbook', 'rigs', 'planner', 'fits', 'dedupe', 'goodies'].forEach(t => {
         const el = document.getElementById(`view-${t}`);
+        if (!el) return;
         el.classList.toggle('hidden', t !== tab);
         el.classList.toggle('flex', t === tab);
         const btn = document.getElementById(`tab-btn-${t}`);
-        btn.className = t === tab
-          ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
-          : 'px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+        if (btn) {
+          btn.className = t === tab
+            ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
+            : 'px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+        }
         if (tab === 'dedupe' && !DEDUPE_STATE.initialized) initDedupeTab();
+        if (tab === 'goodies' && !GOODIES_STATE.initialized) initGoodiesTab();
       });
 
       const scanBtn = document.getElementById('btn-top-scan-fits');
@@ -7250,7 +8072,7 @@ async function toggleFitsManualRef(idx) {
       ctx.fillText(`${cHfr}`, xC - 12, yC + 4);
     }
     
-// =========================================================================
+    // =========================================================================
     // TAB 5: FITS DEDUPE & ORGANIZER (DUAL-PANE + DUAL STF PREVIEW)
     // =========================================================================
     let DEDUPE_STATE = {
@@ -8784,6 +9606,1782 @@ async function toggleFitsManualRef(idx) {
       const data = await res.json();
       if (data.ok) {
         await refreshQuarantineView(false);
+      }
+    }
+
+    // =========================================================================
+    // TAB 6 - GOODIES HUB & ANNUAL MOON CALENDAR
+    // =========================================================================
+    const GOODIES_STATE = {
+      initialized: false,
+      activeSubTab: 'moon',
+      moonYear: new Date().getFullYear(),
+      moonData: null,
+    };
+
+    function initGoodiesTab() {
+      GOODIES_STATE.initialized = true;
+      const sel = document.getElementById('moon-cal-year');
+      if (sel && !sel.options.length) {
+        const curY = new Date().getFullYear();
+        for (let y = curY - 3; y <= curY + 5; y++) {
+          const opt = document.createElement('option');
+          opt.value = y;
+          opt.textContent = y;
+          if (y === curY) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      }
+      switchGoodiesSubTab('moon');
+    }
+
+    function switchGoodiesSubTab(sub) {
+      GOODIES_STATE.activeSubTab = sub;
+      ['moon', 'db', 'stats', 'calc', 'events', 'mosaic'].forEach(k => {
+        const view = document.getElementById(`goodies-subview-${k}`);
+        const btn = document.getElementById(`goodies-subbtn-${k}`);
+        if (view) {
+          view.classList.toggle('hidden', k !== sub);
+          view.classList.toggle('flex', k === sub);
+        }
+        if (btn) {
+          btn.className = k === sub
+            ? 'px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer whitespace-nowrap'
+            : 'px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap';
+        }
+      });
+
+      if (sub === 'moon' && !GOODIES_STATE.moonData) {
+        loadMoonCalendar(GOODIES_STATE.moonYear);
+      } else if (sub === 'db' && !DB_EXPLORER_STATE.loaded) {
+        loadDbSummary(true);
+      } else if (sub === 'stats' && !PORTFOLIO_STATS_STATE.loaded) {
+        loadPortfolioStats('ALL');
+      } else if (sub === 'calc') {
+        initAstroCalculators();
+      } else if (sub === 'events' && !ASTRO_EVENTS_STATE.data) {
+        loadAstroEvents(ASTRO_EVENTS_STATE.year);
+      } else if (sub === 'mosaic') {
+        initMosaicFraming();
+      }
+    }
+
+    function changeMoonCalendarYear(delta) {
+      const next = GOODIES_STATE.moonYear + delta;
+      const sel = document.getElementById('moon-cal-year');
+      if (sel) sel.value = String(next);
+      loadMoonCalendar(next);
+    }
+
+    function drawMoonDiscOnCanvas(ctx, cx, cy, r, phaseFrac) {
+      // Base dark lunar disc
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.8, r * 0.06);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.stroke();
+
+      // Illuminated lunar limb (phaseFrac: 0 = New, 0.25 = First Quarter, 0.5 = Full, 0.75 = Last Quarter)
+      const p = ((phaseFrac % 1) + 1) % 1;
+      if (p >= 0.49 && p <= 0.51) {
+        // Full Moon: complete illuminated disc
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+      } else if (p > 0.01 && p < 0.99) {
+        const waxing = p < 0.5;
+        const k = Math.cos(p * 2 * Math.PI); // 1 at New Moon, 0 at Quarter, -1 at Full Moon
+        const rx = Math.abs(k) * r;
+
+        ctx.beginPath();
+        if (waxing) {
+          // Right limb is illuminated; terminator bulges left when gibbous (k < 0)
+          ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+          ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+        } else {
+          // Left limb is illuminated; terminator bulges right when gibbous (k < 0)
+          ctx.arc(cx, cy, r, Math.PI / 2, -Math.PI / 2, false);
+          ctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, k > 0);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    async function loadMoonCalendar(year) {
+      GOODIES_STATE.moonYear = year;
+      const tadLink = document.getElementById('moon-cal-tad-link');
+      if (tadLink) tadLink.href = `https://www.timeanddate.com/moon/phases/?year=${year}`;
+
+      const grid = document.getElementById('moon-calendar-grid');
+      if (grid) grid.innerHTML = '<div class="text-xs text-slate-400 p-6 text-center">Calculating lunar ephemeris...</div>';
+
+      const res = await fetch(`/api/goodies/moon-calendar?year=${year}`);
+      const data = await res.json();
+      if (!data.ok) return;
+      GOODIES_STATE.moonData = data;
+
+      const obsBadge = document.getElementById('goodies-observer-badge');
+      if (obsBadge && data.observer) {
+        obsBadge.textContent = `📍 ${data.observer.name} (${data.observer.lat.toFixed(2)}°, ${data.observer.lon.toFixed(2)}°)`;
+      }
+
+      renderMoonCalendarGrid(data);
+    }
+
+    function renderMoonCalendarGrid(data) {
+      const grid = document.getElementById('moon-calendar-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      data.months.forEach(mObj => {
+        const row = document.createElement('div');
+        row.className = 'grid items-center gap-1';
+        row.style.gridTemplateColumns = '54px repeat(31, minmax(26px, 1fr))';
+
+        const lbl = document.createElement('div');
+        lbl.className = 'text-[11px] font-bold tracking-wider text-slate-300 pr-1 text-right select-none';
+        lbl.textContent = mObj.short_name;
+        row.appendChild(lbl);
+
+        for (let d = 1; d <= 31; d++) {
+          const dayInfo = mObj.days[d - 1];
+          if (!dayInfo) {
+            const empty = document.createElement('div');
+            empty.className = 'h-11 rounded bg-slate-950/20';
+            row.appendChild(empty);
+            continue;
+          }
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.title = `${dayInfo.date} (${dayInfo.weekday_short}) • ${dayInfo.phase_name} (${dayInfo.illum}%) — Click for details`;
+          cell.onclick = () => openMoonDayModal(dayInfo.date);
+
+          let cls = 'h-11 rounded flex flex-col items-center justify-center gap-0.5 border transition cursor-pointer hover:scale-105 hover:z-10 ';
+          if (dayInfo.is_dark_sky) {
+            cls += 'bg-emerald-500/15 border-emerald-400/50 hover:bg-emerald-500/25';
+          } else if (dayInfo.is_weekend) {
+            cls += 'bg-amber-500/12 border-amber-400/40 hover:bg-amber-500/22';
+          } else {
+            cls += 'bg-slate-900/60 border-slate-800/80 hover:border-slate-600';
+          }
+          cell.className = cls;
+
+          const topTxt = document.createElement('div');
+          topTxt.className = 'text-[9px] leading-none font-mono ' + (dayInfo.is_dark_sky ? 'text-emerald-300 font-bold' : 'text-slate-400');
+          topTxt.textContent = `${dayInfo.day}`;
+
+          const cvs = document.createElement('canvas');
+          cvs.width = 20;
+          cvs.height = 20;
+          drawMoonDiscOnCanvas(cvs.getContext('2d'), 10, 10, 8, dayInfo.phase_frac);
+
+          cell.appendChild(topTxt);
+          cell.appendChild(cvs);
+          row.appendChild(cell);
+        }
+        grid.appendChild(row);
+      });
+    }
+
+    async function openMoonDayModal(dateStr) {
+      const modal = document.getElementById('moon-day-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+
+      document.getElementById('moon-modal-date').textContent = dateStr;
+      document.getElementById('moon-modal-phase').textContent = 'Loading night details...';
+      document.getElementById('moon-modal-meta').textContent = '';
+
+      const res = await fetch(`/api/goodies/moon-day-details?date_str=${encodeURIComponent(dateStr)}`);
+      const data = await res.json();
+      if (!data.ok) return;
+
+      document.getElementById('moon-modal-date').textContent = `${data.date} • ${data.observer.name}`;
+      document.getElementById('moon-modal-phase').textContent = data.moon.phase_name;
+      document.getElementById('moon-modal-meta').textContent =
+        `Illumination: ${data.moon.illum}% • Lunar Age: ${data.moon.age_days} / 29.5d`;
+
+      const cvs = document.getElementById('moon-modal-canvas');
+      const ctx = cvs.getContext('2d');
+      ctx.clearRect(0, 0, 64, 64);
+      drawMoonDiscOnCanvas(ctx, 32, 32, 26, data.moon.phase_frac);
+
+      const badge = document.getElementById('moon-modal-badge');
+      const colorMap = {
+        emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
+        sky: 'bg-sky-500/15 text-sky-300 border-sky-400/40',
+        amber: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
+        rose: 'bg-rose-500/15 text-rose-300 border-rose-400/40',
+      };
+      badge.className = `px-3 py-1.5 rounded-lg text-xs font-semibold border ${colorMap[data.recommendations.badge] || colorMap.sky}`;
+      badge.textContent = data.recommendations.sky_grade;
+
+      document.getElementById('moon-modal-dusk-dawn').textContent = `${data.night.astro_dusk} → ${data.night.astro_dawn}`;
+      document.getElementById('moon-modal-rise-set').textContent = `${data.night.moonrise} / ${data.night.moonset}`;
+      document.getElementById('moon-modal-moonless').textContent = `${data.night.moonless_hours}h / ${data.night.astro_dark_hours}h`;
+      document.getElementById('moon-modal-strategy').textContent = data.recommendations.strategy;
+
+      const filtersBox = document.getElementById('moon-modal-filters');
+      filtersBox.innerHTML = data.recommendations.filters.map(f =>
+        `<span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30 font-medium">${f}</span>`
+      ).join('');
+
+      const targetsBox = document.getElementById('moon-modal-targets');
+      targetsBox.innerHTML = data.recommendations.targets.map(t => `<li>${t}</li>`).join('');
+
+      document.getElementById('moon-modal-tad').href = data.timeanddate_url;
+      document.getElementById('moon-modal-open-planner').onclick = () => {
+        closeMoonDayModal();
+        switchTab('planner');
+        const pDate = document.getElementById('planner-date');
+        if (pDate) {
+          pDate.value = dateStr;
+          pDate.dispatchEvent(new Event('change'));
+        }
+      };
+    }
+
+    function closeMoonDayModal() {
+      document.getElementById('moon-day-modal')?.classList.add('hidden');
+    }
+
+    async function exportMoonPosterPng() {
+      const data = GOODIES_STATE.moonData;
+      if (!data) return;
+
+      // 3600 x 2400 px (3:2 print-ready 300 DPI poster)
+      const W = 3600;
+      const H = 2400;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      // 1. Deep-space radial gradient background
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.35, 200, W * 0.5, H * 0.5, W * 0.75);
+      bgGrad.addColorStop(0, '#0d1526');
+      bgGrad.addColorStop(0.55, '#080d19');
+      bgGrad.addColorStop(1, '#04070e');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle deterministic starfield (seeded by year)
+      let seed = data.year * 9301 + 49297;
+      const nextRand = () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 420; i++) {
+        const sx = nextRand() * W;
+        const sy = nextRand() * H;
+        const sr = 0.6 + nextRand() * 1.5;
+        const alpha = 0.12 + nextRand() * 0.35;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+        ctx.fill();
+      }
+
+      // Outer decorative frame border
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(48, 48, W - 96, H - 96);
+
+      // 2. Poster Header
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 78px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`LUNAR PHASE CALENDAR ${data.year}`, 110, 145);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '600 28px "Consolas", monospace';
+      ctx.fillText(
+        `ASTROLOGBOOK  •  ${data.observer.name.toUpperCase()} (${data.observer.lat.toFixed(2)}°, ${data.observer.lon.toFixed(2)}°)`,
+        112,
+        195
+      );
+
+      // Top-right Phase & Window Legend
+      const legendItems = [
+        { label: 'New Moon', frac: 0.0 },
+        { label: 'First Quarter', frac: 0.25 },
+        { label: 'Full Moon', frac: 0.5 },
+        { label: 'Last Quarter', frac: 0.75 },
+      ];
+      let lx = W - 1150;
+      const ly = 132;
+      legendItems.forEach(item => {
+        drawMoonDiscOnCanvas(ctx, lx, ly, 20, item.frac);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 22px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(item.label, lx + 30, ly + 8);
+        lx += 245;
+      });
+
+      // Swatches for Dark Sky & Weekend
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+      ctx.fillRect(W - 1170, 175, 26, 26);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(W - 1170, 175, 26, 26);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.font = '600 21px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('Dark Sky Window (≤15% Illum)', W - 1132, 195);
+
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+      ctx.fillRect(W - 730, 175, 26, 26);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      ctx.strokeRect(W - 730, 175, 26, 26);
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText('Fri / Sat Observing Night', W - 692, 195);
+
+      // Divider rule
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(110, 232);
+      ctx.lineTo(W - 110, 232);
+      ctx.stroke();
+
+      // 3. 12 Months x 31 Days Matrix
+      const startX = 250;
+      const startY = 265;
+      const cellW = 104;
+      const cellH = 166;
+
+      let totalDarkNights = 0;
+      let weekendDarkNights = 0;
+
+      const roundRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+
+      data.months.forEach((mObj, mIdx) => {
+        const y = startY + mIdx * cellH;
+
+        // Subtle horizontal row guide
+        if (mIdx % 2 === 1) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          roundRect(104, y + 6, W - 208, cellH - 12, 14);
+          ctx.fill();
+        }
+
+        // Month label
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 30px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(mObj.short_name, startX - 32, y + 92);
+
+        mObj.days.forEach((dObj, dIdx) => {
+          const cx = startX + dIdx * cellW + cellW / 2;
+          const cardX = cx - 45;
+          const cardY = y + 12;
+          const cardW = 90;
+          const cardH = 142;
+
+          if (dObj.is_dark_sky) {
+            totalDarkNights++;
+            if (dObj.is_weekend) weekendDarkNights++;
+          }
+
+          // Cell card background & border
+          roundRect(cardX, cardY, cardW, cardH, 12);
+          if (dObj.is_dark_sky) {
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.15)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          } else if (dObj.is_weekend) {
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.11)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+
+          // Day number + weekday label (e.g., "15 Fr")
+          ctx.textAlign = 'center';
+          ctx.fillStyle = dObj.is_dark_sky ? '#6ee7b7' : (dObj.is_weekend ? '#fcd34d' : '#94a3b8');
+          ctx.font = 'bold 19px "Consolas", monospace';
+          ctx.fillText(`${dObj.day} ${dObj.weekday_short}`, cx, cardY + 28);
+
+          // Soft glow behind near-full Moon discs
+          if (dObj.illum >= 92) {
+            ctx.save();
+            const glow = ctx.createRadialGradient(cx, cardY + 78, 16, cx, cardY + 78, 42);
+            glow.addColorStop(0, 'rgba(248, 250, 252, 0.28)');
+            glow.addColorStop(1, 'rgba(248, 250, 252, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(cx, cardY + 78, 42, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // High-DPI Moon disc
+          drawMoonDiscOnCanvas(ctx, cx, cardY + 78, 28, dObj.phase_frac);
+
+          // Illumination % or New/Full tag at bottom of cell
+          ctx.font = 'bold 15px "Consolas", monospace';
+          if (dObj.illum <= 2.5) {
+            ctx.fillStyle = '#34d399';
+            ctx.fillText('NEW', cx, cardY + 130);
+          } else if (dObj.illum >= 98.0) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillText('FULL', cx, cardY + 130);
+          } else {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
+            ctx.fillText(`${Math.round(dObj.illum)}%`, cx, cardY + 130);
+          }
+        });
+      });
+
+      // 4. Footer Summary
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 22px "Consolas", monospace';
+      ctx.fillText(
+        `ANNUAL SUMMARY: ${totalDarkNights} Dark-Sky Nights (≤15% Illum)  •  ${weekendDarkNights} Weekend Dark-Sky Nights (Fri/Sat)`,
+        110,
+        H - 76
+      );
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#64748b';
+      ctx.fillText('Generated by AstroLogbook', W - 110, H - 76);
+
+      // Send PNG data URL to backend native Save As dialog (required in PyWebView)
+      const btn = document.querySelector('button[onclick="exportMoonPosterPng()"]');
+      const origLabel = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Rendering & Saving...';
+      }
+
+      try {
+        const imageData = canvas.toDataURL('image/png');
+        const res = await fetch('/api/goodies/export-moon-poster', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ year: data.year, image_data: imageData })
+        });
+        const out = await res.json();
+        if (out.ok && out.path) {
+          alert(`Poster saved successfully:\n${out.path}`);
+        } else if (!out.cancelled && out.error) {
+          alert(`Export failed: ${out.error}`);
+        }
+      } catch (err) {
+        alert(`Export error: ${err}`);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = origLabel;
+        }
+      }
+    }
+
+    // =========================================================================
+    // GOODIES SUB-TAB 2: DB EXPLORER & MAINTENANCE
+    // =========================================================================
+    const DB_EXPLORER_STATE = {
+      loaded: false,
+      tables: [],
+      activeTable: null,
+      limit: 100,
+      offset: 0,
+      total: 0,
+    };
+
+    function formatBytesHuman(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      let idx = 0;
+      let val = bytes;
+      while (val >= 1024 && idx < units.length - 1) {
+        val /= 1024;
+        idx++;
+      }
+      return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+    }
+
+    function showDbMaintBanner(text, tone = 'emerald') {
+      const box = document.getElementById('db-maint-banner');
+      const lbl = document.getElementById('db-maint-banner-text');
+      if (!box || !lbl) return;
+      const styles = {
+        emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
+        sky: 'bg-sky-500/15 text-sky-300 border-sky-400/40',
+        amber: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
+        rose: 'bg-rose-500/15 text-rose-300 border-rose-400/40',
+      };
+      box.className = `rounded-xl px-4 py-2 text-xs font-medium border flex items-center justify-between shrink-0 ${styles[tone] || styles.sky}`;
+      lbl.textContent = text;
+      box.classList.remove('hidden');
+    }
+
+    async function loadDbSummary(reloadTable = false) {
+      const res = await fetch('/api/goodies/db/summary');
+      const data = await res.json();
+      if (!data.ok) return;
+
+      DB_EXPLORER_STATE.loaded = true;
+      DB_EXPLORER_STATE.tables = data.tables || [];
+
+      document.getElementById('db-stat-size').textContent = formatBytesHuman(data.db_size_bytes);
+      document.getElementById('db-stat-wal').textContent =
+        data.wal_size_bytes > 0 ? `(+${formatBytesHuman(data.wal_size_bytes)} WAL)` : '';
+      document.getElementById('db-stat-rows').textContent = data.total_rows.toLocaleString();
+      document.getElementById('db-stat-meta').textContent =
+        `v${data.sqlite_version} • ${data.journal_mode.toUpperCase()} • ${data.page_count} pages`;
+      document.getElementById('db-file-path').textContent = data.db_path;
+
+      const orphScanned = data.orphans?.scanned_files || 0;
+      const orphTargets = data.orphans?.empty_targets || 0;
+      const totalOrphans = orphScanned + orphTargets;
+      const orphBadge = document.getElementById('db-stat-orphans');
+      const cleanBtn = document.getElementById('btn-db-clean-orphans');
+      if (totalOrphans > 0) {
+        orphBadge.textContent = `⚠ ${orphScanned} orphan file(s), ${orphTargets} empty target(s)`;
+        orphBadge.classList.remove('hidden');
+        cleanBtn.classList.remove('hidden');
+      } else {
+        orphBadge.classList.add('hidden');
+        cleanBtn.classList.add('hidden');
+      }
+
+      if (!DB_EXPLORER_STATE.activeTable && DB_EXPLORER_STATE.tables.length > 0) {
+        const preferred = DB_EXPLORER_STATE.tables.find(t => t.name === 'sessions') || DB_EXPLORER_STATE.tables[0];
+        DB_EXPLORER_STATE.activeTable = preferred.name;
+      }
+
+      renderDbTablesSidebar();
+      if (reloadTable && DB_EXPLORER_STATE.activeTable) {
+        await loadDbTableRows();
+      }
+    }
+
+    function renderDbTablesSidebar() {
+      const list = document.getElementById('db-tables-list');
+      if (!list) return;
+      list.innerHTML = '';
+
+      DB_EXPLORER_STATE.tables.forEach(t => {
+        const isAct = t.name === DB_EXPLORER_STATE.activeTable;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          DB_EXPLORER_STATE.activeTable = t.name;
+          DB_EXPLORER_STATE.offset = 0;
+          document.getElementById('db-table-search').value = '';
+          renderDbTablesSidebar();
+          loadDbTableRows();
+        };
+        btn.className = isAct
+          ? 'w-full px-2.5 py-1.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40 text-xs font-mono font-semibold flex items-center justify-between cursor-pointer'
+          : 'w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-800/70 text-slate-300 border border-transparent text-xs font-mono flex items-center justify-between cursor-pointer';
+        btn.innerHTML = `<span class="truncate">${t.name}</span><span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-950/80 text-slate-400">${t.rows.toLocaleString()}</span>`;
+        list.appendChild(btn);
+      });
+    }
+
+    async function loadDbTableRows() {
+      const tbl = DB_EXPLORER_STATE.activeTable;
+      if (!tbl) return;
+
+      const search = document.getElementById('db-table-search')?.value || '';
+      const params = new URLSearchParams({
+        table: tbl,
+        search,
+        limit: String(DB_EXPLORER_STATE.limit),
+        offset: String(DB_EXPLORER_STATE.offset),
+      });
+
+      const res = await fetch(`/api/goodies/db/table?${params.toString()}`);
+      const data = await res.json();
+      if (!data.ok) return;
+
+      DB_EXPLORER_STATE.total = data.total;
+      document.getElementById('db-active-table-title').textContent = data.table;
+      document.getElementById('db-active-table-count').textContent = `${data.total.toLocaleString()} row(s)`;
+
+      const startIdx = data.total === 0 ? 0 : data.offset + 1;
+      const endIdx = Math.min(data.offset + data.limit, data.total);
+      document.getElementById('db-page-info').textContent = `${startIdx}–${endIdx}`;
+      document.getElementById('db-page-prev').disabled = data.offset <= 0;
+      document.getElementById('db-page-next').disabled = data.offset + data.limit >= data.total;
+
+      const thead = document.getElementById('db-explorer-thead');
+      const tbody = document.getElementById('db-explorer-tbody');
+
+      thead.innerHTML = `<tr>${data.columns.map(c =>
+        `<th class="px-3 py-2 font-semibold whitespace-nowrap">
+          ${c.pk ? '🔑 ' : ''}${c.name}
+          <span class="text-[10px] font-normal text-slate-500 ml-1">${c.type}</span>
+        </th>`
+      ).join('')}</tr>`;
+
+      if (!data.rows.length) {
+        tbody.innerHTML = `<tr><td colspan="${Math.max(1, data.columns.length)}" class="px-4 py-8 text-center text-slate-500">No records found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data.rows.map(r => {
+        const tds = r.map(val => {
+          if (val === null || val === undefined) {
+            return '<td class="px-3 py-1.5 text-slate-600 italic whitespace-nowrap">NULL</td>';
+          }
+          const str = String(val);
+          const shortStr = str.length > 90 ? str.slice(0, 87) + '...' : str;
+          const escaped = str.replace(/&/g, '&').replace(/</g, '<').replace(/"/g, '"');
+          const escapedShort = shortStr.replace(/&/g, '&').replace(/</g, '<');
+          return `<td class="px-3 py-1.5 whitespace-nowrap max-w-[320px] truncate" title="${escaped}">${escapedShort}</td>`;
+        }).join('');
+        return `<tr class="hover:bg-slate-800/40">${tds}</tr>`;
+      }).join('');
+    }
+
+    function stepDbTablePage(dir) {
+      const nextOffset = Math.max(0, DB_EXPLORER_STATE.offset + dir * DB_EXPLORER_STATE.limit);
+      if (nextOffset >= DB_EXPLORER_STATE.total && dir > 0) return;
+      DB_EXPLORER_STATE.offset = nextOffset;
+      loadDbTableRows();
+    }
+
+    async function runDbMaintenance(action) {
+      if (action === 'cleanup_orphans') {
+        const ok = confirm('Remove orphan scanned_files entries and targets with 0 sessions?');
+        if (!ok) return;
+      }
+
+      const res = await fetch('/api/goodies/db/maintenance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+
+      if (data.cancelled) return;
+      if (!data.ok) {
+        showDbMaintBanner(`Maintenance failed: ${data.error || 'Unknown error'}`, 'rose');
+        return;
+      }
+
+      if (action === 'integrity_check') {
+        showDbMaintBanner(
+          data.passed
+            ? '✓ SQLite PRAGMA integrity_check passed with zero errors.'
+            : `⚠ Integrity check warnings: ${data.messages.join('; ')}`,
+          data.passed ? 'emerald' : 'rose'
+        );
+      } else if (action === 'vacuum') {
+        showDbMaintBanner(
+          `⚡ Database optimized (VACUUM + ANALYZE). Size: ${formatBytesHuman(data.after_bytes)} (saved ${data.saved_kb} KB).`,
+          'amber'
+        );
+        await loadDbSummary(true);
+      } else if (action === 'backup') {
+        showDbMaintBanner(`💾 Database backup saved to: ${data.path}`, 'sky');
+      } else if (action === 'cleanup_orphans') {
+        showDbMaintBanner(
+          `🧹 Cleaned ${data.deleted_scanned_files} orphan file record(s) and ${data.deleted_empty_targets} empty target(s).`,
+          'emerald'
+        );
+        await loadDbSummary(true);
+        if (typeof refreshLogbookData === 'function') refreshLogbookData();
+      }
+    }
+
+// =========================================================================
+    // GOODIES SUB-TAB 3: PORTFOLIO ANALYTICS & ALL-SKY MAP
+    // =========================================================================
+    const PORTFOLIO_STATS_STATE = {
+      loaded: false,
+      data: null,
+      skyHitZones: [],
+    };
+
+    async function jumpToTargetInLogbook(targetId) {
+      if (!targetId) return;
+      switchTab('logbook');
+
+      // Reset search / filters if they currently hide the clicked target
+      const inCurrent = (STATE.lastFilteredTargets || []).some(t => Number(t.id) === Number(targetId));
+      if (!inCurrent) {
+        const searchInp = document.getElementById('log-search');
+        if (searchInp) searchInp.value = '';
+        if (typeof resetPortfolioFilters === 'function') {
+          resetPortfolioFilters();
+        } else if (typeof renderPortfolio === 'function') {
+          renderPortfolio(true);
+        }
+      }
+
+      // Compute the exact portfolio page containing targetId and render that page
+      const list = STATE.lastFilteredTargets || STATE.portfolio || [];
+      const idx = list.findIndex(t => Number(t.id) === Number(targetId));
+      if (idx >= 0 && STATE.pagination && STATE.pagination.portfolio) {
+        const pageSize = STATE.pagination.portfolio.pageSize || 15;
+        STATE.pagination.portfolio.page = Math.floor(idx / pageSize) + 1;
+        renderPortfolio(false);
+      }
+
+      if (typeof selectTarget === 'function') {
+        await selectTarget(Number(targetId));
+      }
+
+      // Scroll the selected target card into view in the left portfolio list
+      const cardEl = document.querySelector(`#portfolio-list [data-target-id="${Number(targetId)}"]`);
+      if (cardEl) {
+        cardEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }
+
+    async function loadPortfolioStats(year = 'ALL') {
+      const res = await fetch(`/api/goodies/portfolio-stats?year=${encodeURIComponent(year)}`);
+      const data = await res.json();
+      if (!data.ok) return;
+
+      PORTFOLIO_STATS_STATE.loaded = true;
+      PORTFOLIO_STATS_STATE.data = data;
+
+      // Populate Year dropdown once
+      const sel = document.getElementById('pstats-year-select');
+      if (sel && sel.options.length <= 1 && Array.isArray(data.available_years)) {
+        data.available_years.forEach(yr => {
+          const opt = document.createElement('option');
+          opt.value = yr;
+          opt.textContent = yr;
+          sel.appendChild(opt);
+        });
+      }
+      if (sel) sel.value = data.year;
+
+      // 1. KPIs
+      const k = data.kpis;
+      document.getElementById('pstats-kpi-hours').textContent = `${k.total_hours.toFixed(1)}h`;
+      document.getElementById('pstats-kpi-sessions').textContent = `${k.total_sessions} logged session(s)`;
+      document.getElementById('pstats-kpi-frames').textContent = k.total_frames.toLocaleString();
+      document.getElementById('pstats-kpi-avg').textContent = `Avg ${k.avg_hours_per_night.toFixed(1)}h / night`;
+      document.getElementById('pstats-kpi-targets').textContent = String(k.imaged_targets);
+      document.getElementById('pstats-kpi-nights').textContent = `Across ${k.imaging_nights} night(s)`;
+
+      const top0 = data.top_targets[0];
+      document.getElementById('pstats-kpi-top-name').textContent = top0
+        ? (top0.common_name ? `${top0.name} (${top0.common_name})` : top0.name)
+        : '--';
+      document.getElementById('pstats-kpi-top-hrs').textContent = top0 ? `${top0.hours.toFixed(1)}h • ${top0.nights} night(s)` : '0.0h';
+
+      document.getElementById('pstats-kpi-best-hrs').textContent = `${k.longest_night.hours.toFixed(1)}h`;
+      document.getElementById('pstats-kpi-best-date').textContent = k.longest_night.date;
+
+      // 2. Top 10 Targets
+      const topBox = document.getElementById('pstats-top-targets');
+      const maxTopHrs = top0 && top0.hours > 0 ? top0.hours : 1;
+      if (!data.top_targets.length) {
+        topBox.innerHTML = '<div class="text-xs text-slate-500 py-6 text-center">No logged sessions for this period.</div>';
+      } else {
+        topBox.innerHTML = data.top_targets.map((t, i) => {
+          const pct = Math.max(3, Math.round((t.hours / maxTopHrs) * 100));
+          const label = t.common_name ? `${t.name} <span class="text-slate-400 font-normal">— ${t.common_name}</span>` : t.name;
+          return `
+            <button type="button" onclick="jumpToTargetInLogbook(${t.id})"
+              class="w-full text-left group hover:bg-slate-800/50 rounded-lg px-2 py-1 transition cursor-pointer">
+              <div class="flex items-center justify-between text-xs mb-0.5 gap-2">
+                <span class="font-semibold text-slate-200 group-hover:text-sky-300 truncate">
+                  <span class="font-mono text-slate-500 mr-1.5">#${i + 1}</span>${label}
+                </span>
+                <span class="font-mono text-[11px] text-sky-300 shrink-0">
+                  ${t.hours.toFixed(1)}h <span class="text-slate-500">(${t.nights}n • ${t.frames}f)</span>
+                </span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400" style="width:${pct}%"></div>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      // 3. Filters Breakdown
+      const fltBox = document.getElementById('pstats-filters-list');
+      if (!data.filters.length) {
+        fltBox.innerHTML = '<div class="text-xs text-slate-500">No filter data.</div>';
+      } else {
+        fltBox.innerHTML = data.filters.map(f => `
+          <div>
+            <div class="flex items-center justify-between text-xs mb-0.5">
+              <span class="font-medium text-slate-200 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:${f.color}"></span>
+                ${f.name}
+              </span>
+              <span class="font-mono text-[11px] text-slate-300">${f.hours.toFixed(1)}h <span class="text-slate-500">(${f.pct}%)</span></span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+              <div class="h-full rounded-full" style="width:${Math.max(2, f.pct)}%; background:${f.color}"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // 4. Object Types & Rigs
+      const typesBox = document.getElementById('pstats-types-list');
+      typesBox.innerHTML = data.types.map(tp =>
+        `<span class="px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/80 text-[11px] text-slate-200">
+          ${tp.type}: <strong class="font-mono text-amber-300">${tp.hours.toFixed(1)}h</strong> <span class="text-slate-400">(${tp.targets})</span>
+        </span>`
+      ).join('') || '<span class="text-xs text-slate-500">No type data.</span>';
+
+      const rigsBox = document.getElementById('pstats-rigs-list');
+      rigsBox.innerHTML = data.rigs.map(rg =>
+        `<div class="flex items-center justify-between text-xs">
+          <span class="text-slate-300 truncate">${rg.name}</span>
+          <span class="font-mono text-[11px] text-emerald-300 shrink-0">${rg.hours.toFixed(1)}h (${rg.pct}%)</span>
+        </div>`
+      ).join('');
+
+      // 5. Render Monthly Bar Chart & All-Sky Map
+      requestAnimationFrame(() => {
+        drawPortfolioMonthlyChart(data.monthly);
+        drawPortfolioAllSkyMap(data.sky_targets);
+      });
+    }
+
+    function drawPortfolioMonthlyChart(monthly) {
+      const canvas = document.getElementById('pstats-monthly-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.max(280, Math.floor(rect.width || 420));
+      const H = Math.max(180, Math.floor(rect.height || 200));
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      if (!monthly || !monthly.length) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('No monthly integration data available', W / 2, H / 2);
+        return;
+      }
+
+      const items = monthly.slice(-18); // show up to last 18 active months
+      const maxHrs = Math.max(...items.map(x => x.hours), 1);
+      const padL = 36, padR = 12, padT = 18, padB = 30;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "Consolas", monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'right';
+      for (let g = 0; g <= 4; g++) {
+        const val = (maxHrs * g) / 4;
+        const y = padT + plotH - (plotH * g) / 4;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(W - padR, y);
+        ctx.stroke();
+        ctx.fillText(`${val.toFixed(0)}h`, padL - 5, y + 3);
+      }
+
+      const step = plotW / items.length;
+      const barW = Math.max(8, Math.min(28, step * 0.62));
+
+      items.forEach((m, idx) => {
+        const bh = (m.hours / maxHrs) * plotH;
+        const x = padL + idx * step + (step - barW) / 2;
+        const y = padT + plotH - bh;
+
+        const grad = ctx.createLinearGradient(0, y, 0, padT + plotH);
+        grad.addColorStop(0, '#38bdf8');
+        grad.addColorStop(1, 'rgba(14, 165, 233, 0.25)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, barW, bh);
+
+        // Value label above bar
+        if (items.length <= 14) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = 'bold 9px "Consolas", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${m.hours.toFixed(1)}`, x + barW / 2, y - 4);
+        }
+
+        // X-axis label (MM or YY-MM)
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '9px "Consolas", monospace';
+        ctx.textAlign = 'center';
+        const shortLbl = m.ym.slice(2); // e.g. "26-11"
+        ctx.fillText(shortLbl, x + barW / 2, H - 10);
+      });
+    }
+
+    function drawPortfolioAllSkyMap(skyTargets) {
+      const canvas = document.getElementById('pstats-skymap-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.max(320, Math.floor(rect.width || 560));
+      const H = Math.max(190, Math.floor(rect.height || 210));
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const cx = W / 2;
+      const cy = H / 2;
+      const rx = W * 0.45;
+      const ry = H * 0.42;
+
+      // Aitoff / Elliptical Sky Dome background
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#060b16';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.clip();
+
+      // Declination parallels (-60, -30, 0, +30, +60)
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      [-60, -30, 0, 30, 60].forEach(dec => {
+        const yNorm = dec / 90.0;
+        const y = cy - yNorm * ry;
+        ctx.beginPath();
+        ctx.moveTo(cx - rx, y);
+        ctx.lineTo(cx + rx, y);
+        if (dec === 0) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        } else {
+          ctx.stroke();
+        }
+      });
+
+      // Right Ascension meridians (every 3h = 45 deg, RA 24h left -> 0h right)
+      for (let ra = 45; ra < 360; ra += 45) {
+        const xNorm = 1.0 - (ra / 180.0); // +1 on left (0h), -1 on right (24h)
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, Math.abs(xNorm) * rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Axis labels
+      ctx.fillStyle = '#64748b';
+      ctx.font = '9px "Consolas", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('+90° N', cx, cy - ry - 4);
+      ctx.fillText('-90° S', cx, cy + ry + 11);
+      ctx.textAlign = 'left';
+      ctx.fillText('24h', cx - rx - 22, cy + 3);
+      ctx.textAlign = 'right';
+      ctx.fillText('0h RA', cx + rx + 32, cy + 3);
+
+      // Plot portfolio targets
+      const hitZones = [];
+      (skyTargets || []).forEach(t => {
+        const decRad = (t.dec_deg * Math.PI) / 180.0;
+        const yNorm = t.dec_deg / 90.0;
+        const cosLat = Math.cos(decRad);
+        // RA increases to the left (East-left astronomical convention)
+        const xNorm = (180.0 - (t.ra_deg % 360)) / 180.0;
+
+        const px = cx + xNorm * rx * cosLat;
+        const py = cy - yNorm * ry;
+        const radius = Math.max(3.5, Math.min(11, 3.5 + Math.sqrt(t.hours || 0) * 1.4));
+
+        let fill = '#38bdf8';
+        if (t.status === 'Completed') fill = '#34d399';
+        else if (t.status === 'Planned' || (t.hours || 0) <= 0) fill = '#fbbf24';
+
+        // Soft glow
+        ctx.beginPath();
+        ctx.arc(px, py, radius + 3, 0, Math.PI * 2);
+        ctx.fillStyle = fill + '33';
+        ctx.fill();
+
+        // Core dot
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        hitZones.push({ px, py, radius: radius + 4, target: t });
+      });
+
+      PORTFOLIO_STATS_STATE.skyHitZones = hitZones;
+
+      // Interactive hover tooltip & click-to-open
+      const tooltip = document.getElementById('pstats-skymap-tooltip');
+      canvas.onmousemove = (ev) => {
+        const r = canvas.getBoundingClientRect();
+        const mx = ev.clientX - r.left;
+        const my = ev.clientY - r.top;
+        const hit = hitZones.find(z => Math.hypot(mx - z.px, my - z.py) <= z.radius);
+        if (hit && tooltip) {
+          const t = hit.target;
+          tooltip.innerHTML = `<strong>${t.name}</strong>${t.common_name ? ' • ' + t.common_name : ''}<br/>` +
+            `<span class="text-sky-300">${t.hours.toFixed(1)}h</span> • RA ${t.ra_deg.toFixed(1)}° DEC ${t.dec_deg.toFixed(1)}°`;
+          tooltip.style.left = `${Math.min(W - 190, mx + 12)}px`;
+          tooltip.style.top = `${Math.max(6, my - 34)}px`;
+          tooltip.classList.remove('hidden');
+        } else if (tooltip) {
+          tooltip.classList.add('hidden');
+        }
+      };
+      canvas.onmouseleave = () => tooltip?.classList.add('hidden');
+      canvas.onclick = (ev) => {
+        const r = canvas.getBoundingClientRect();
+        const mx = ev.clientX - r.left;
+        const my = ev.clientY - r.top;
+        const hit = hitZones.find(z => Math.hypot(mx - z.px, my - z.py) <= z.radius);
+        if (hit) jumpToTargetInLogbook(hit.target.id);
+      };
+    }
+
+    // =========================================================================
+    // GOODIES SUB-TAB 4: ASTROPHOTOGRAPHY CALCULATORS
+    // =========================================================================
+    let CALC_INITIALIZED = false;
+
+    function initAstroCalculators() {
+      const sel = document.getElementById('calc-rig-preset');
+      if (sel && !CALC_INITIALIZED && Array.isArray(STATE.rigs)) {
+        STATE.rigs.forEach(r => {
+          const opt = document.createElement('option');
+          opt.value = String(r.rig_id);
+          opt.textContent = `${r.rig_name} (${r.effective_focal_mm}mm • ${r.pixel_scale_arcsec}"/px)`;
+          sel.appendChild(opt);
+        });
+        if (STATE.rigs.length > 0) {
+          sel.value = String(STATE.rigs[0].rig_id);
+          applyCalcRigPreset(sel.value);
+          CALC_INITIALIZED = true;
+          return;
+        }
+        CALC_INITIALIZED = true;
+      }
+      recalcAstroCalculators();
+    }
+
+    function applyCalcRigPreset(rigIdStr) {
+      if (!rigIdStr) {
+        recalcAstroCalculators();
+        return;
+      }
+      const rid = Number(rigIdStr);
+      const rig = (STATE.rigs || []).find(r => Number(r.rig_id) === rid);
+      if (!rig) return;
+
+      const cam = (STATE.equipment?.cameras || []).find(c => c.name === rig.camera_name);
+      const opt = (STATE.equipment?.optics || []).find(o => o.name === rig.optic_name);
+
+      const effFl = Number(rig.effective_focal_mm || 400);
+      const aperture = Number(opt?.aperture_mm || Math.round(effFl / 5));
+      const fRatio = aperture > 0 ? +(effFl / aperture).toFixed(2) : 5.0;
+      const pixelUm = Number(cam?.pixel_size_um || 3.76);
+
+      document.getElementById('calc-exp-fratio').value = fRatio;
+      document.getElementById('calc-exp-pixel').value = pixelUm;
+
+      document.getElementById('calc-smp-fl').value = Math.round(effFl);
+      document.getElementById('calc-smp-ap').value = Math.round(aperture);
+      if (cam) {
+        document.getElementById('calc-smp-w').value = cam.sensor_width_px;
+        document.getElementById('calc-smp-h').value = cam.sensor_height_px;
+      }
+
+      // Guess filter bandpass from rig's default filter name
+      const fn = (rig.filter_name || '').toLowerCase();
+      const fltSel = document.getElementById('calc-exp-filter');
+      if (fltSel) {
+        if (fn.includes('3nm') && (fn.includes('ha') || fn.includes('oiii') || fn.includes('sii'))) fltSel.value = '3';
+        else if (fn.includes('ultimate') || fn.includes('alp-t')) fltSel.value = '6';
+        else if (fn.includes('extreme') || fn.includes('enhance') || fn.includes('dual')) fltSel.value = '14';
+        else if (fn.includes('ha') || fn.includes('oiii') || fn.includes('sii')) fltSel.value = '7';
+        else if (fn.includes('lum') || fn.includes('uv')) fltSel.value = '300';
+        else fltSel.value = '100';
+      }
+
+      recalcAstroCalculators();
+    }
+
+    function recalcAstroCalculators() {
+      // --- 1. Optimal Sub-Exposure (Robin Glover sky-electron flux model) ---
+      const fRatio = Math.max(1.0, parseFloat(document.getElementById('calc-exp-fratio')?.value) || 5.0);
+      const pixelUm = Math.max(0.5, parseFloat(document.getElementById('calc-exp-pixel')?.value) || 3.76);
+      const bortle = parseInt(document.getElementById('calc-exp-bortle')?.value || '4', 10);
+      const bandNm = Math.max(1, parseFloat(document.getElementById('calc-exp-filter')?.value) || 100);
+      const rn = Math.max(0.2, parseFloat(document.getElementById('calc-exp-rn')?.value) || 1.5);
+      const goalHrs = Math.max(0.5, parseFloat(document.getElementById('calc-exp-goal')?.value) || 6);
+
+      const mpsasTable = { 1: 21.99, 2: 21.89, 3: 21.69, 4: 20.95, 5: 20.02, 6: 19.25, 7: 18.65, 8: 18.10, 9: 17.50 };
+      const mpsas = mpsasTable[bortle] || 20.95;
+
+      // Reference sky electron rate at f/2, 1 um pixel, 300nm Lum, ~65% QE (Glover table baseline)
+      const refFlux = 0.0155 * Math.pow(10, (21.99 - mpsas) / 2.5);
+      const skyRate = refFlux * Math.pow(2.0 / fRatio, 2) * Math.pow(pixelUm, 2) * (bandNm / 300.0);
+
+      // 10 * RN^2 swamping rule (read noise contributes <5% to total sub noise)
+      const minSubRaw = (5.0 * rn * rn) / Math.max(0.0005, skyRate);
+      const optSubRaw = (10.0 * rn * rn) / Math.max(0.0005, skyRate);
+
+      // Snap recommended exposure to practical N.I.N.A./ASIAIR step values
+      const steps = [15, 30, 45, 60, 90, 120, 180, 240, 300, 420, 600, 900];
+      const snappedSub = steps.reduce((prev, curr) =>
+        Math.abs(curr - optSubRaw) < Math.abs(prev - optSubRaw) ? curr : prev
+      );
+      const subsCount = Math.max(1, Math.round((goalHrs * 3600) / snappedSub));
+
+      document.getElementById('calc-exp-res-sub').textContent = `${snappedSub} s`;
+      document.getElementById('calc-exp-res-min').textContent = `${Math.max(5, Math.round(minSubRaw))} s`;
+      document.getElementById('calc-exp-res-flux').textContent = `${skyRate.toFixed(3)} e⁻/px/s`;
+      document.getElementById('calc-exp-res-frames').textContent = `${subsCount} subs (${(subsCount * snappedSub / 3600).toFixed(1)}h)`;
+
+      // --- 2. Sampling, Nyquist & Resolution ---
+      const fl = Math.max(10, parseFloat(document.getElementById('calc-smp-fl')?.value) || 400);
+      const ap = Math.max(10, parseFloat(document.getElementById('calc-smp-ap')?.value) || 80);
+      const sw = Math.max(100, parseInt(document.getElementById('calc-smp-w')?.value || '6248', 10));
+      const sh = Math.max(100, parseInt(document.getElementById('calc-smp-h')?.value || '4176', 10));
+      const bin = Math.max(1, parseInt(document.getElementById('calc-smp-bin')?.value || '1', 10));
+      const seeing = Math.max(0.4, parseFloat(document.getElementById('calc-smp-seeing')?.value) || 2.2);
+
+      const effPix = pixelUm * bin;
+      const scale = (effPix / fl) * 206.265;
+      const fovW = (sw * pixelUm / fl) * 3437.75;
+      const fovH = (sh * pixelUm / fl) * 3437.75;
+      const dawes = 116.0 / ap;
+      const rayleigh = 138.0 / ap;
+
+      document.getElementById('calc-smp-res-scale').textContent = `${scale.toFixed(2)} "/px`;
+      document.getElementById('calc-smp-res-fov').textContent = `${fovW.toFixed(0)}' × ${fovH.toFixed(0)}' (${(fovW / 60).toFixed(1)}° × ${(fovH / 60).toFixed(1)}°)`;
+      document.getElementById('calc-smp-res-dawes').textContent = `${dawes.toFixed(2)}" / ${rayleigh.toFixed(2)}"`;
+
+      // Ideal Nyquist range is ~1/3 to 1/2 of local seeing FWHM
+      const ratio = seeing / Math.max(0.05, scale);
+      const badgeEl = document.getElementById('calc-smp-res-badge');
+      if (ratio > 3.3) {
+        badgeEl.className = 'text-[11px] font-semibold px-2 py-1 rounded bg-amber-500/15 text-amber-300 border border-amber-400/35';
+        badgeEl.textContent = `Oversampled (${ratio.toFixed(1)} px/FWHM) — Consider 2×2 Binning`;
+      } else if (ratio < 1.5) {
+        badgeEl.className = 'text-[11px] font-semibold px-2 py-1 rounded bg-sky-500/15 text-sky-300 border border-sky-400/35';
+        badgeEl.textContent = `Undersampled (${ratio.toFixed(1)} px/FWHM) — Dither & Drizzle 2×`;
+      } else {
+        badgeEl.className = 'text-[11px] font-semibold px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/35';
+        badgeEl.textContent = `Well-Sampled (${ratio.toFixed(1)} px/FWHM — Ideal Nyquist)`;
+      }
+
+      // --- 3. Backfocus & Filter Optical Offset ---
+      const bfReq = parseFloat(document.getElementById('calc-bf-req')?.value) || 0;
+      const fltThick = parseFloat(document.getElementById('calc-bf-flt-thick')?.value) || 0;
+      const camFlange = parseFloat(document.getElementById('calc-bf-cam')?.value) || 0;
+      const efwThick = parseFloat(document.getElementById('calc-bf-efw')?.value) || 0;
+      const oagThick = parseFloat(document.getElementById('calc-bf-oag')?.value) || 0;
+      const spacers = parseFloat(document.getElementById('calc-bf-spacers')?.value) || 0;
+
+      const filterOffset = fltThick / 3.0; // Glass refraction adds ~1/3 thickness to optical backfocus
+      const effectiveTarget = bfReq + filterOffset;
+      const currentTrain = camFlange + efwThick + oagThick + spacers;
+      const delta = effectiveTarget - currentTrain;
+
+      document.getElementById('calc-bf-res-target').textContent = `${effectiveTarget.toFixed(2)} mm`;
+      document.getElementById('calc-bf-res-train').textContent = `${currentTrain.toFixed(2)} mm`;
+
+      const deltaEl = document.getElementById('calc-bf-res-delta');
+      const adviceEl = document.getElementById('calc-bf-res-advice');
+      const sign = delta > 0 ? '+' : '';
+      deltaEl.textContent = `${sign}${delta.toFixed(2)} mm`;
+
+      if (Math.abs(delta) <= 0.15) {
+        deltaEl.className = 'text-lg font-bold font-mono text-emerald-300';
+        adviceEl.textContent = '✓ Optical train matches required backfocus within ±0.15 mm.';
+      } else if (delta > 0) {
+        deltaEl.className = 'text-lg font-bold font-mono text-amber-300';
+        adviceEl.textContent = `Add ${delta.toFixed(2)} mm of spacer rings/shims to reach flat field.`;
+      } else {
+        deltaEl.className = 'text-lg font-bold font-mono text-rose-300';
+        adviceEl.textContent = `Remove ${Math.abs(delta).toFixed(2)} mm from your spacer train (currently too long).`;
+      }
+    }    
+
+    // =========================================================================
+    // GOODIES SUB-TAB 5: ANNUAL ASTRONOMICAL EVENTS & METEOR SHOWERS
+    // =========================================================================
+    const ASTRO_EVENTS_STATE = {
+      year: new Date().getFullYear(),
+      filter: 'all',
+      data: null,
+    };
+
+    function changeAstroEventsYear(delta) {
+      const next = ASTRO_EVENTS_STATE.year + delta;
+      const sel = document.getElementById('events-cal-year');
+      if (sel) sel.value = String(next);
+      loadAstroEvents(next);
+    }
+
+    function setAstroEventsFilter(flt) {
+      ASTRO_EVENTS_STATE.filter = flt;
+      document.querySelectorAll('.ev-flt-btn').forEach(btn => {
+        const isAct = btn.getAttribute('data-ev-filter') === flt;
+        btn.className = isAct
+          ? 'ev-flt-btn px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40 font-semibold cursor-pointer'
+          : 'ev-flt-btn px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700/70 hover:text-white cursor-pointer';
+      });
+      renderAstroEventsList();
+    }
+
+    async function loadAstroEvents(year) {
+      ASTRO_EVENTS_STATE.year = year;
+      const sel = document.getElementById('events-cal-year');
+      if (sel && sel.options.length === 0) {
+        for (let y = year - 3; y <= year + 5; y++) {
+          const opt = document.createElement('option');
+          opt.value = String(y);
+          opt.textContent = String(y);
+          sel.appendChild(opt);
+        }
+      }
+      if (sel) sel.value = String(year);
+
+      const listEl = document.getElementById('astro-events-list');
+      if (listEl) {
+        listEl.innerHTML = '<div class="col-span-full text-xs text-slate-400 p-6 text-center">Computing annual astronomical events...</div>';
+      }
+
+      const res = await fetch(`/api/goodies/events?year=${year}`);
+      const data = await res.json();
+      if (!data.ok) return;
+      ASTRO_EVENTS_STATE.data = data;
+      renderAstroEventsList();
+    }
+
+    function renderAstroEventsList() {
+      const listEl = document.getElementById('astro-events-list');
+      if (!listEl || !ASTRO_EVENTS_STATE.data) return;
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const flt = ASTRO_EVENTS_STATE.filter;
+      const events = (ASTRO_EVENTS_STATE.data.events || []).filter(ev => flt === 'all' || ev.category === flt);
+
+      if (!events.length) {
+        listEl.innerHTML = '<div class="col-span-full text-xs text-slate-500 p-6 text-center">No events matching this filter.</div>';
+        return;
+      }
+
+      const toneMap = {
+        emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
+        sky: 'bg-sky-500/15 text-sky-300 border-sky-400/40',
+        amber: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
+        rose: 'bg-rose-500/15 text-rose-300 border-rose-400/40',
+      };
+      const iconMap = {
+        meteor: '☄️',
+        season: '☀️',
+        lunar: '🌕',
+      };
+
+      listEl.innerHTML = events.map(ev => {
+        const isUpcoming = ev.date >= todayIso;
+        const badgeCls = toneMap[ev.rating_tone] || toneMap.sky;
+        const catIcon = iconMap[ev.category] || '✨';
+        const extraMeta = ev.category === 'meteor'
+          ? `<span class="text-[11px] font-mono text-slate-400">Parent: ${ev.parent} • ${ev.velocity_kms} km/s</span>`
+          : `<span class="text-[11px] font-mono text-slate-400">${ev.moon_phase} (${ev.moon_illum}%)</span>`;
+
+        return `
+          <div class="glass-card rounded-xl p-3.5 flex flex-col justify-between gap-2.5 border ${isUpcoming ? 'border-slate-700/80' : 'border-slate-800/60 opacity-75'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-base leading-none">${catIcon}</span>
+                  <h4 class="text-xs font-bold text-slate-100 truncate">${ev.title}</h4>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-1">${ev.subtitle}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-mono font-bold text-sky-300">${ev.date}</div>
+                <div class="text-[10px] font-mono text-amber-300">${ev.time_utc}</div>
+              </div>
+            </div>
+
+            <p class="text-[11px] text-slate-300 leading-relaxed bg-slate-950/60 border border-slate-800/80 rounded-lg px-2.5 py-2">
+              ${ev.notes}
+            </p>
+
+            <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold border ${badgeCls}">
+                  ${ev.moon_rating} (${ev.moon_illum}%)
+                </span>
+                ${extraMeta}
+              </div>
+
+              <button type="button" onclick="openEventDateInPlanner('${ev.date}')"
+                class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-400/35 text-[11px] font-semibold transition cursor-pointer">
+                Plan Night →
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openEventDateInPlanner(dateStr) {
+      switchTab('planner');
+      const pDate = document.getElementById('plan-date');
+      if (pDate) {
+        pDate.value = dateStr;
+        pDate.dispatchEvent(new Event('change'));
+      }
+    }
+
+    // =========================================================================
+    // GOODIES SUB-TAB 6: MOSAIC FRAMING & N.I.N.A. EXPORT
+    // =========================================================================
+    const MOSAIC_STATE = {
+      initialized: false,
+      panelWarcmin: 120,
+      panelHarcmin: 80,
+      panels: [],
+      skyImg: null,
+      skyCacheKey: '',
+    };
+
+    function initMosaicFraming() {
+      if (!MOSAIC_STATE.initialized) {
+        const rigSel = document.getElementById('mos-rig-select');
+        if (rigSel && Array.isArray(STATE.rigs)) {
+          rigSel.innerHTML = '';
+          STATE.rigs.forEach(r => {
+            const opt = document.createElement('option');
+            opt.value = String(r.rig_id);
+            opt.textContent = `${r.rig_name} (${r.fov_w_arcmin}'×${r.fov_h_arcmin}')`;
+            rigSel.appendChild(opt);
+          });
+          if (STATE.rigs.length > 0) {
+            rigSel.value = String(STATE.rigs[0].rig_id);
+            MOSAIC_STATE.panelWarcmin = Number(STATE.rigs[0].fov_w_arcmin) || 120;
+            MOSAIC_STATE.panelHarcmin = Number(STATE.rigs[0].fov_h_arcmin) || 80;
+          }
+        }
+
+        const tgtSel = document.getElementById('mos-target-select');
+        if (tgtSel && Array.isArray(STATE.portfolio)) {
+          STATE.portfolio
+            .filter(t => t.ra_deg !== null && t.dec_deg !== null)
+            .forEach(t => {
+              const opt = document.createElement('option');
+              opt.value = String(t.id);
+              opt.textContent = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
+              tgtSel.appendChild(opt);
+            });
+        }
+
+        const mosCanvas = document.getElementById('mos-preview-canvas');
+        if (mosCanvas) {
+          let isDraggingRot = false;
+          let dragStartMouseDeg = 0;
+          let dragStartRotDeg = 0;
+
+          const pointerAngleDeg = (ev) => {
+            const r = mosCanvas.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            return (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI;
+          };
+
+          mosCanvas.addEventListener('mousedown', (ev) => {
+            isDraggingRot = true;
+            dragStartMouseDeg = pointerAngleDeg(ev);
+            dragStartRotDeg = parseFloat(document.getElementById('mos-rot')?.value) || 0;
+          });
+
+          window.addEventListener('mousemove', (ev) => {
+            if (!isDraggingRot) return;
+            const curMouseDeg = pointerAngleDeg(ev);
+            let nextRot = dragStartRotDeg - (curMouseDeg - dragStartMouseDeg);
+            // Wrap modulo 180 so camera rotation stays strictly within 0°..180°
+            nextRot = ((nextRot % 180) + 180) % 180;
+            syncMosaicRotation(nextRot);
+          });
+
+          window.addEventListener('mouseup', () => {
+            isDraggingRot = false;
+          });
+        }
+
+        MOSAIC_STATE.initialized = true;
+      }
+      recalcMosaicFraming(true);
+    }
+
+    function onMosaicRigChange(rigIdStr) {
+      const rig = (STATE.rigs || []).find(r => String(r.rig_id) === String(rigIdStr));
+      if (rig) {
+        MOSAIC_STATE.panelWarcmin = Number(rig.fov_w_arcmin) || 120;
+        MOSAIC_STATE.panelHarcmin = Number(rig.fov_h_arcmin) || 80;
+      }
+      recalcMosaicFraming(true);
+    }
+
+    function onMosaicTargetPreset(targetIdStr) {
+      if (!targetIdStr) return;
+      const t = (STATE.portfolio || []).find(x => String(x.id) === String(targetIdStr));
+      if (!t || t.ra_deg === null || t.dec_deg === null) return;
+      document.getElementById('mos-target-name').value = t.common_name ? `${t.canonical_name} - ${t.common_name}` : t.canonical_name;
+      document.getElementById('mos-ra').value = Number(t.ra_deg).toFixed(4);
+      document.getElementById('mos-dec').value = Number(t.dec_deg).toFixed(4);
+      recalcMosaicFraming(true);
+    }
+
+    function formatRaHms(raDeg) {
+      const hTotal = (((raDeg % 360) + 360) % 360) / 15.0;
+      const h = Math.floor(hTotal);
+      const mTotal = (hTotal - h) * 60.0;
+      const m = Math.floor(mTotal);
+      const s = ((mTotal - m) * 60.0).toFixed(1);
+      return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(4, '0')}s`;
+    }
+
+    function formatDecDms(decDeg) {
+      const sign = decDeg < 0 ? '-' : '+';
+      const abs = Math.abs(decDeg);
+      const d = Math.floor(abs);
+      const mTotal = (abs - d) * 60.0;
+      const m = Math.floor(mTotal);
+      const s = ((mTotal - m) * 60.0).toFixed(0);
+      return `${sign}${String(d).padStart(2, '0')}° ${String(m).padStart(2, '0')}' ${String(s).padStart(2, '0')}"`;
+    }
+
+    function projectGnomonicOffset(ra0Deg, dec0Deg, dxDeg, dyDeg) {
+      // Tangent-plane (TAN) projection from center (ra0, dec0) with East-left (+dx = East) and North-up (+dy = North)
+      const deg2rad = Math.PI / 180.0;
+      const rad2deg = 180.0 / Math.PI;
+      const ra0 = ra0Deg * deg2rad;
+      const dec0 = dec0Deg * deg2rad;
+      const xi = dxDeg * deg2rad;
+      const eta = dyDeg * deg2rad;
+
+      const denom = Math.cos(dec0) - eta * Math.sin(dec0);
+      const ra = ra0 + Math.atan2(xi, denom);
+      const dec = Math.atan2(
+        Math.sin(dec0) + eta * Math.cos(dec0),
+        Math.sqrt(xi * xi + denom * denom)
+      );
+      return {
+        ra_deg: (((ra * rad2deg) % 360) + 360) % 360,
+        dec_deg: Math.max(-90, Math.min(90, dec * rad2deg)),
+      };
+    }
+
+    function syncMosaicRotation(val) {
+      let deg = parseFloat(val);
+      if (Number.isNaN(deg)) deg = 0;
+      deg = Math.max(0, Math.min(180, Math.round(deg)));
+
+      const numInp = document.getElementById('mos-rot');
+      const sliderInp = document.getElementById('mos-rot-slider');
+      const lbl = document.getElementById('mos-rot-slider-lbl');
+
+      if (numInp && Number(numInp.value) !== deg) numInp.value = String(deg);
+      if (sliderInp && Number(sliderInp.value) !== deg) sliderInp.value = String(deg);
+      if (lbl) lbl.textContent = `${deg}°`;
+
+      recalcMosaicFraming(false);
+    }
+
+    function recalcMosaicFraming(reloadSky = false) {
+      const ra0 = parseFloat(document.getElementById('mos-ra')?.value) || 0;
+      const dec0 = Math.max(-89.9, Math.min(89.9, parseFloat(document.getElementById('mos-dec')?.value) || 0));
+      const cols = Math.max(1, Math.min(8, parseInt(document.getElementById('mos-cols')?.value || '2', 10)));
+      const rows = Math.max(1, Math.min(8, parseInt(document.getElementById('mos-rows')?.value || '2', 10)));
+      const overlapPct = Math.max(0, Math.min(50, parseFloat(document.getElementById('mos-overlap')?.value) || 20));
+      const rotDeg = parseFloat(document.getElementById('mos-rot')?.value) || 0;
+
+      const pwArcmin = MOSAIC_STATE.panelWarcmin;
+      const phArcmin = MOSAIC_STATE.panelHarcmin;
+      const stepFactor = 1.0 - overlapPct / 100.0;
+
+      const stepWarcmin = pwArcmin * stepFactor;
+      const stepHarcmin = phArcmin * stepFactor;
+      const totalWarcmin = pwArcmin + (cols - 1) * stepWarcmin;
+      const totalHarcmin = phArcmin + (rows - 1) * stepHarcmin;
+
+      document.getElementById('mos-stat-single').textContent = `${pwArcmin.toFixed(0)}' × ${phArcmin.toFixed(0)}'`;
+      document.getElementById('mos-stat-total').textContent = `${(totalWarcmin / 60).toFixed(2)}° × ${(totalHarcmin / 60).toFixed(2)}°`;
+      document.getElementById('mos-stat-count').textContent = `${cols * rows} panel(s)`;
+
+      const rotRad = (rotDeg * Math.PI) / 180.0;
+      const cosR = Math.cos(rotRad);
+      const sinR = Math.sin(rotRad);
+
+      const panels = [];
+      let idx = 1;
+      for (let r = 0; r < rows; r++) {
+        // Top row (+North) to bottom row (-South)
+        const localYarcmin = ((rows - 1) / 2.0 - r) * stepHarcmin;
+        for (let c = 0; c < cols; c++) {
+          // Left col (+East) to right col (-West)
+          const localXarcmin = ((cols - 1) / 2.0 - c) * stepWarcmin;
+
+          // Rotate panel center offset on tangent plane
+          const rotXdeg = (localXarcmin * cosR - localYarcmin * sinR) / 60.0;
+          const rotYdeg = (localXarcmin * sinR + localYarcmin * cosR) / 60.0;
+
+          const skyPos = projectGnomonicOffset(ra0, dec0, rotXdeg, rotYdeg);
+          panels.push({
+            index: idx,
+            label: `P${idx} (R${r + 1}C${c + 1})`,
+            row: r,
+            col: c,
+            localXarcmin,
+            localYarcmin,
+            ra_deg: skyPos.ra_deg,
+            dec_deg: skyPos.dec_deg,
+            ra_hms: formatRaHms(skyPos.ra_deg),
+            dec_dms: formatDecDms(skyPos.dec_deg),
+          });
+          idx++;
+        }
+      }
+      MOSAIC_STATE.panels = panels;
+
+      // Render panels table
+      const tbody = document.getElementById('mos-panels-tbody');
+      if (tbody) {
+        tbody.innerHTML = panels.map(p => `
+          <tr class="hover:bg-slate-800/40">
+            <td class="px-2.5 py-1.5 font-bold text-sky-300">${p.label}</td>
+            <td class="px-2 py-1.5">
+              <div>${p.ra_hms}</div>
+              <div class="text-[10px] text-slate-500">${p.ra_deg.toFixed(4)}°</div>
+            </td>
+            <td class="px-2 py-1.5">
+              <div>${p.dec_dms}</div>
+              <div class="text-[10px] text-slate-500">${p.dec_deg.toFixed(4)}°</div>
+            </td>
+            <td class="px-2 py-1.5 text-right">
+              <button type="button" onclick="copySingleMosaicPanel(${p.index})"
+                class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px] cursor-pointer">
+                Copy
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      // Fetch DSS2 background thumbnail if center or mosaic span changed
+      const spanDeg = Math.max(0.5, Math.min(5.0, (Math.max(totalWarcmin, totalHarcmin) / 60.0) * 1.45));
+      const cacheKey = `${ra0.toFixed(3)}_${dec0.toFixed(3)}_${spanDeg.toFixed(2)}`;
+      if (reloadSky || MOSAIC_STATE.skyCacheKey !== cacheKey) {
+        MOSAIC_STATE.skyCacheKey = cacheKey;
+        const statusEl = document.getElementById('mos-sky-status');
+        if (statusEl) statusEl.textContent = `Loading DSS2 (${spanDeg.toFixed(2)}° FOV)...`;
+
+        const img = new Image();
+        img.onload = () => {
+          MOSAIC_STATE.skyImg = img;
+          if (statusEl) statusEl.textContent = `DSS2 Sky (${spanDeg.toFixed(2)}° FOV)`;
+          drawMosaicPreviewCanvas(spanDeg, pwArcmin, phArcmin, totalWarcmin, totalHarcmin, rotDeg);
+        };
+        img.onerror = () => {
+          MOSAIC_STATE.skyImg = null;
+          if (statusEl) statusEl.textContent = `Grid Overlay (${spanDeg.toFixed(2)}° FOV)`;
+          drawMosaicPreviewCanvas(spanDeg, pwArcmin, phArcmin, totalWarcmin, totalHarcmin, rotDeg);
+        };
+        img.src = `/api/sky-thumbnail?ra=${ra0.toFixed(4)}&dec=${dec0.toFixed(4)}&fov=${spanDeg.toFixed(3)}&size=512`;
+      }
+
+      drawMosaicPreviewCanvas(spanDeg, pwArcmin, phArcmin, totalWarcmin, totalHarcmin, rotDeg);
+    }
+
+    function drawMosaicPreviewCanvas(spanDeg, pwArcmin, phArcmin, totalWarcmin, totalHarcmin, rotDeg) {
+      const canvas = document.getElementById('mos-preview-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.max(360, Math.floor(rect.width || 620));
+      const H = Math.max(320, Math.floor(rect.height || 500));
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const cx = W / 2;
+      const cy = H / 2;
+      const viewSize = Math.min(W, H) * 0.92;
+      const pxPerArcmin = viewSize / (spanDeg * 60.0);
+
+      // Background DSS2 image (square centered)
+      if (MOSAIC_STATE.skyImg && MOSAIC_STATE.skyImg.complete) {
+        ctx.drawImage(
+          MOSAIC_STATE.skyImg,
+          cx - viewSize / 2,
+          cy - viewSize / 2,
+          viewSize,
+          viewSize
+        );
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.25)';
+        ctx.fillRect(cx - viewSize / 2, cy - viewSize / 2, viewSize, viewSize);
+      } else {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        for (let r = 60; r <= 240; r += 60) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Draw rotated mosaic panels
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((-rotDeg * Math.PI) / 180.0);
+
+      const totWpx = totalWarcmin * pxPerArcmin;
+      const totHpx = totalHarcmin * pxPerArcmin;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-totWpx / 2, -totHpx / 2, totWpx, totHpx);
+      ctx.setLineDash([]);
+
+      const pwPx = pwArcmin * pxPerArcmin;
+      const phPx = phArcmin * pxPerArcmin;
+
+      MOSAIC_STATE.panels.forEach(p => {
+        // Screen X: East is left (-X), North is up (-Y)
+        const px = -p.localXarcmin * pxPerArcmin;
+        const py = -p.localYarcmin * pxPerArcmin;
+
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        ctx.fillRect(px - pwPx / 2, py - phPx / 2, pwPx, phPx);
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(px - pwPx / 2, py - phPx / 2, pwPx, phPx);
+
+        // Panel label badge
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.75)';
+        ctx.fillRect(px - 22, py - 10, 44, 20);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 11px "Consolas", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`P${p.index}`, px, py);
+      });
+
+      // North-up camera indicator arrow
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -totHpx / 2);
+      ctx.lineTo(0, -totHpx / 2 - 18);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Center crosshair
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy);
+      ctx.lineTo(cx + 10, cy);
+      ctx.moveTo(cx, cy - 10);
+      ctx.lineTo(cx, cy + 10);
+      ctx.stroke();
+    }
+
+    function copySingleMosaicPanel(idx) {
+      const p = MOSAIC_STATE.panels.find(x => x.index === idx);
+      if (!p) return;
+      const text = `${p.label}: RA ${p.ra_hms} (${p.ra_deg.toFixed(5)}°), DEC ${p.dec_dms} (${p.dec_deg.toFixed(5)}°)`;
+      navigator.clipboard?.writeText(text);
+      const fb = document.getElementById('mos-copy-feedback');
+      if (fb) {
+        fb.textContent = `Copied P${idx}!`;
+        setTimeout(() => { fb.textContent = ''; }, 2000);
+      }
+    }
+
+    function copyMosaicCoordinatesCsv() {
+      if (!MOSAIC_STATE.panels.length) return;
+      const lines = ['Panel,RA_HMS,DEC_DMS,RA_Deg,DEC_Deg'];
+      MOSAIC_STATE.panels.forEach(p => {
+        lines.push(`"${p.label}","${p.ra_hms}","${p.dec_dms}",${p.ra_deg.toFixed(6)},${p.dec_deg.toFixed(6)}`);
+      });
+      navigator.clipboard?.writeText(lines.join('\n'));
+      const fb = document.getElementById('mos-copy-feedback');
+      if (fb) {
+        fb.textContent = 'Copied CSV to clipboard!';
+        setTimeout(() => { fb.textContent = ''; }, 2500);
+      }
+    }
+
+    async function exportMosaicNinaJson() {
+      if (!MOSAIC_STATE.panels.length) return;
+      const targetName = document.getElementById('mos-target-name')?.value || 'Mosaic_Target';
+      const rotDeg = parseFloat(document.getElementById('mos-rot')?.value) || 0;
+
+      const res = await fetch('/api/goodies/mosaic/export-nina', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_name: targetName,
+          rotation_deg: rotDeg,
+          panels: MOSAIC_STATE.panels,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok && data.path) {
+        alert(`N.I.N.A. Mosaic Sequence exported to:\n${data.path}`);
+      } else if (!data.cancelled && data.error) {
+        alert(`Export failed: ${data.error}`);
       }
     }
 

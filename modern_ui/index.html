@@ -1409,10 +1409,19 @@
               class="px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-slate-700 font-semibold cursor-pointer">
               ↺ Revert All Originals
             </button>
-            <button id="btn-dedupe-quarantine-all" type="button" onclick="quarantineAllDedupeDuplicates()"
-              class="px-2.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 font-semibold cursor-pointer">
-              Quarantine All Duplicates (All Groups)
-            </button>
+            <div class="flex items-center gap-1">
+              <select id="dd-quarantine-scope"
+                class="bg-slate-950 border border-amber-400/35 rounded px-2 py-0.5 text-[11px] text-amber-200 focus:outline-none cursor-pointer">
+                <option value="dummy" selected>Select an action</option>
+                <option value="selected_group">Selected Row Only (1 frame)</option>
+                <option value="filtered_groups">Filtered Groups (All Matching)</option>
+                <option value="all_groups">All Groups (Entire Scan)</option>
+              </select>
+              <button id="btn-dedupe-quarantine-all" type="button" onclick="executeDedupeBulkQuarantine()"
+                class="px-2.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 font-semibold cursor-pointer">
+                Quarantine
+              </button>
+            </div>
             <button type="button" onclick="exportDedupeDuplicatesCsv()"
               title="Export duplicate groups to CSV (Original, Copy 1, Copy 2...)"
               class="px-2.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/35 font-semibold cursor-pointer">
@@ -8239,6 +8248,83 @@ async function toggleFitsManualRef(idx) {
     function deleteSelectedDedupeFolders() {
       const paths = Array.from(DEDUPE_STATE.checkedFolderPaths);
       if (paths.length) runDedupeCleanup('delete', paths);
+    }
+
+
+    async function executeDedupeBulkQuarantine() {
+      const selEl = document.getElementById('dd-quarantine-scope');
+      const scope = selEl?.value || 'dummy';
+
+      if (!scope || scope === 'dummy') {
+        return;
+      }
+
+      if (scope === 'selected_group') {
+        const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+        if (!orig) {
+          alert('No row selected.');
+          return;
+        }
+        const dups = (orig.duplicates || []).filter(d => !d.is_master && !d.is_ref);
+        if (!dups.length) {
+          alert('No actionable duplicate copies for the selected frame.');
+          return;
+        }
+        if (!confirm(`Move ${dups.length} duplicate copy/copies of "${orig.filename}" to Quarantine?`)) return;
+
+        const res = await fetch('/api/dedupe/quarantine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paths: dups.map(d => d.path) })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          const stRes = await fetch('/api/dedupe/status');
+          const stData = await stRes.json();
+          if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+          await queryDedupe(false);
+        }
+        if (selEl) selEl.value = 'dummy';
+        return;
+      }
+
+      if (scope === 'filtered_groups') {
+        if (!confirm('Move all duplicate copies from the CURRENTLY FILTERED groups to Quarantine?')) return;
+        const filters = getDedupeFiltersPayload();
+        const res = await fetch('/api/dedupe/quarantine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ all_duplicates_filters: filters })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) from filtered groups to Quarantine.`);
+          const stRes = await fetch('/api/dedupe/status');
+          const stData = await stRes.json();
+          if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+          await queryDedupe(false);
+        }
+        if (selEl) selEl.value = 'dummy';
+        return;
+      }
+
+      if (scope === 'all_groups') {
+        if (!confirm('⚠️ Move ALL duplicate copies across the ENTIRE SCAN (ignoring active filters) to Quarantine?')) return;
+        const res = await fetch('/api/dedupe/quarantine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ all_duplicates_filters: {} })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) from all groups to Quarantine.`);
+          const stRes = await fetch('/api/dedupe/status');
+          const stData = await stRes.json();
+          if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+          await queryDedupe(false);
+        }
+        if (selEl) selEl.value = 'dummy';
+      }
     }
 
     async function exportDedupeDuplicatesCsv() {

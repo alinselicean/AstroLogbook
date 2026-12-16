@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 import shutil
@@ -13,6 +12,36 @@ from logger import get_logger
 log = get_logger("dedupe")
 FITS_EXTENSIONS = (".fit", ".fits", ".fts")
 
+
+def _strip_ref_prefix(filename: str) -> str:
+    """Strips AstroLogbook / Siril reference prefixes (!REF_, _REF_, REF_) for clean duplicate matching."""
+    name = (filename or "").strip()
+    lower = name.lower()
+    for prefix in ("!ref_", "_ref_", "ref_"):
+        if lower.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+def _build_group_key(row: dict) -> str:
+    """
+    Builds a fast, deterministic metadata grouping key without disk hashing:
+    - When DATE-OBS is present (raw lights/calibrations): filename + size_bytes + DATE-OBS[:19] + filter
+    - When DATE-OBS is missing (stacked/processed files like B.fit, result.fit):
+      filename + size_bytes + object + filter + exptime + gain + temp
+    """
+    clean_name = _strip_ref_prefix(row.get("filename") or "").lower()
+    size_bytes = int(row.get("size_bytes") or 0)
+    flt = str(row.get("filter_name") or "").strip().lower()
+    d_obs = str(row.get("date_obs") or "").strip()[:19]
+
+    if d_obs:
+        return f"{clean_name}|{size_bytes}|{d_obs}|{flt}"
+
+    obj = str(row.get("object_name") or "").strip().lower()
+    exp_key = f"{float(row['exptime']):.3f}" if row.get("exptime") is not None else ""
+    gain_key = f"{float(row['gain']):.1f}" if row.get("gain") is not None else ""
+    temp_key = str(row["ccd_temp"]) if row.get("ccd_temp") is not None else ""
+    return f"{clean_name}|{size_bytes}|nodate|{obj}|{flt}|{exp_key}|{gain_key}|{temp_key}"
 
 def normalize_path(path_str: str) -> str:
     cleaned = (path_str or "").strip()
@@ -99,33 +128,6 @@ def read_fits_header_fast(file_path: Path) -> dict:
     return header
 
 
-def compute_file_hash(file_path: str, size_bytes: int, full: bool = False) -> str:
-    """
-    Computes a blake2b content fingerprint:
-    - full=False: fast sample (first 64KB + middle 64KB + last 64KB)
-    - full=True: full file hash
-    """
-    h = hashlib.blake2b(digest_size=16)
-    chunk = 65536
-    try:
-        with open(file_path, "rb") as f:
-            if full or size_bytes <= chunk * 4:
-                while True:
-                    buf = f.read(262144)
-                    if not buf:
-                        break
-                    h.update(buf)
-            else:
-                h.update(f.read(chunk))
-                f.seek(size_bytes // 2)
-                h.update(f.read(chunk))
-                f.seek(max(0, size_bytes - chunk))
-                h.update(f.read(chunk))
-        return h.hexdigest()
-    except Exception:
-        return f"ERR_{file_path}"
-
-
 def get_path_size_and_count(target: Path) -> tuple[int, int]:
     if not target.exists():
         return 0, 0
@@ -180,6 +182,7 @@ class FitsDedupeEngine:
             "last_scan_dir": "",
             "quarantine_dir": normalize_path(str(app_dir / "_Quarantine_Duplicates")),
             "library_dirs": [],
+            "cache_retention_days": 90,
         }
         self._load_config()
         self._init_db()
@@ -237,6 +240,12 @@ class FitsDedupeEngine:
                     seen.add(os.path.normcase(np))
                     cleaned.append(np)
             self.config["library_dirs"] = cleaned
+        if "cache_retention_days" in updates:
+            try:
+                self.config["cache_retention_days"] = max(0, int(updates["cache_retention_days"]))
+            except (TypeError, ValueError):
+                pass
+
         self.cfg_path.write_text(json.dumps(self.config, indent=2), encoding="utf-8")
         return self.config
 
@@ -280,7 +289,37 @@ class FitsDedupeEngine:
         conn = self._connect()
         try:
             cur = conn.cursor()
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS dedupe_unique_paths (
+                    path TEXT PRIMARY KEY,
+                    marked_at TEXT NOT NULL
+                )
+            """)
             cur.execute("DROP TABLE IF EXISTS dedupe_hash_cache")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS dedupe_file_cache (
+                    path TEXT PRIMARY KEY,
+                    size_bytes INTEGER NOT NULL,
+                    mtime REAL NOT NULL,
+                    imagetyp TEXT,
+                    object_name TEXT,
+                    date_obs TEXT,
+                    exptime REAL,
+                    focal_len REAL,
+                    filter_name TEXT,
+                    gain REAL,
+                    ccd_temp INTEGER,
+                    last_seen_at REAL NOT NULL DEFAULT 0
+                )
+            """)
+            cache_cols = {
+                row["name"]
+                for row in cur.execute("PRAGMA table_info(dedupe_file_cache)").fetchall()
+            }
+            if "last_seen_at" not in cache_cols:
+                cur.execute("ALTER TABLE dedupe_file_cache ADD COLUMN last_seen_at REAL NOT NULL DEFAULT 0")
+
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_dedupe_cache_seen ON dedupe_file_cache(last_seen_at)")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS dedupe_frames (
                     id INTEGER PRIMARY KEY,
@@ -296,8 +335,7 @@ class FitsDedupeEngine:
                     focal_len REAL,
                     filter_name TEXT,
                     gain REAL,
-                    ccd_temp INTEGER,
-                    file_hash TEXT DEFAULT ''
+                    ccd_temp INTEGER
                 )
             """)
             cur.execute("""
@@ -324,7 +362,6 @@ class FitsDedupeEngine:
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_path ON dedupe_frames(path)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_date ON dedupe_frames(date_obs)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_size ON dedupe_frames(size_bytes)")
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_hash ON dedupe_frames(file_hash)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_folders_path ON dedupe_folders(path)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_sf_filepath_nocase ON scanned_files(file_path COLLATE NOCASE)")
 
@@ -341,12 +378,26 @@ class FitsDedupeEngine:
             """)
             cur.execute("CREATE INDEX IF NOT EXISTS idx_q_items_qpath ON quarantine_items(quarantine_path)")
 
+            for idx_row in cur.execute("PRAGMA index_list(dedupe_frames)").fetchall():
+                idx_name = idx_row["name"]
+                idx_cols = [c["name"] for c in cur.execute(f"PRAGMA index_info('{idx_name}')").fetchall()]
+                if "file_hash" in idx_cols:
+                    cur.execute(f"DROP INDEX IF EXISTS '{idx_name}'")
+
+            df_cols = {
+                row["name"]
+                for row in cur.execute("PRAGMA table_info(dedupe_frames)").fetchall()
+            }
+            if "file_hash" in df_cols:
+                cur.execute("ALTER TABLE dedupe_frames DROP COLUMN file_hash")
+
             q_cols = {
                 row["name"]
                 for row in cur.execute("PRAGMA table_info(quarantine_items)").fetchall()
             }
-            if "file_hash" not in q_cols:
-                cur.execute("ALTER TABLE quarantine_items ADD COLUMN file_hash TEXT DEFAULT ''")
+            if "file_hash" in q_cols:
+                cur.execute("ALTER TABLE quarantine_items DROP COLUMN file_hash")
+
             conn.commit()
         finally:
             conn.close()
@@ -373,7 +424,7 @@ class FitsDedupeEngine:
     # -------------------------------------------------------------------------
     # BACKGROUND SCANNER (FOLDER MODE OR LOGBOOK SCANNED_FILES MODE)
     # -------------------------------------------------------------------------
-    def start_scan(self, folder_str: str = "", mode: str = "folder") -> dict:
+    def start_scan(self, folder_str: str = "", mode: str = "folder", force_rescan: bool = False) -> dict:
         with self._lock:
             if self.scan_state["is_scanning"]:
                 return {"ok": False, "error": "A scan is already running."}
@@ -405,14 +456,13 @@ class FitsDedupeEngine:
             conn.execute("DELETE FROM dedupe_frames")
             conn.execute("DELETE FROM dedupe_folders")
             conn.execute("DELETE FROM dedupe_group_overrides")
-            conn.execute("DROP TABLE IF EXISTS dedupe_hash_cache")
             conn.commit()
         finally:
             conn.close()
 
         quarantine_norm = os.path.normcase(os.path.abspath(self.config["quarantine_dir"]))
         target_fn = self._scan_logbook_worker if mode == "logbook" else self._scan_folder_worker
-        args = () if mode == "logbook" else (norm_dir, quarantine_norm)
+        args = (bool(force_rescan),) if mode == "logbook" else (norm_dir, quarantine_norm, bool(force_rescan))
         t = threading.Thread(target=target_fn, args=args, daemon=True)
         t.start()
         return {"ok": True, "scan_dir": active_label}
@@ -487,12 +537,67 @@ class FitsDedupeEngine:
             "message": f"{'Scan stopped' if stopped else 'Scan complete'}: {fits_count:,} FITS • {folders_count:,} folders ({elapsed:.1f}s)",
         })
 
-    def _scan_logbook_worker(self):
+    def _load_file_cache(self, cur: sqlite3.Cursor) -> dict[str, tuple]:
+        cache: dict[str, tuple] = {}
+        try:
+            for r in cur.execute(
+                """
+                SELECT path, size_bytes, mtime, imagetyp, object_name, date_obs,
+                       exptime, focal_len, filter_name, gain, ccd_temp
+                FROM dedupe_file_cache
+                """
+            ).fetchall():
+                cache[r["path"]] = (
+                    int(r["size_bytes"]),
+                    float(r["mtime"]),
+                    r["imagetyp"],
+                    r["object_name"],
+                    r["date_obs"],
+                    r["exptime"],
+                    r["focal_len"],
+                    r["filter_name"],
+                    r["gain"],
+                    r["ccd_temp"],
+                )
+        except Exception:
+            pass
+        return cache
+
+    def _upsert_file_cache(self, cur: sqlite3.Cursor, rows_13: list[tuple], now_ts: float | None = None):
+        if not rows_13:
+            return
+        ts = now_ts if now_ts is not None else time.time()
+        cur.executemany(
+            """
+            INSERT OR REPLACE INTO dedupe_file_cache (
+                path, size_bytes, mtime, imagetyp, object_name, date_obs,
+                exptime, focal_len, filter_name, gain, ccd_temp, last_seen_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (r[0], r[2], r[3], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], ts)
+                for r in rows_13
+            ],
+        )
+
+    def _prune_stale_cache(self, conn: sqlite3.Connection):
+        try:
+            days = int(self.config.get("cache_retention_days", 90) or 0)
+            if days > 0:
+                cutoff = time.time() - (days * 86400)
+                conn.execute("DELETE FROM dedupe_file_cache WHERE last_seen_at > 0 AND last_seen_at < ?", (cutoff,))
+                conn.commit()
+        except Exception:
+            pass
+
+    def _scan_logbook_worker(self, force_rescan: bool = False):
         """Indexes all FITS files currently tracked in the Logbook's scanned_files table."""
         t0 = time.perf_counter()
         conn = self._connect()
         cur = conn.cursor()
+        file_cache = {} if force_rescan else self._load_file_cache(cur)
         fits_batch = []
+        cache_hits = 0
         fits_count = 0
         checked_count = 0
         folder_set = set()
@@ -531,13 +636,25 @@ class FitsDedupeEngine:
 
                 try:
                     st = p.stat()
+                    norm_p = str(p)
                     folder_set.add(str(p.parent))
-                    fits_batch.append(self._extract_fits_tuple(str(p), p.name, st.st_size, st.st_mtime))
+                    cached = file_cache.get(norm_p)
+                    if cached and cached[0] == st.st_size and abs(cached[1] - st.st_mtime) < 0.01:
+                        size_mb = round(st.st_size / (1024 * 1024), 1)
+                        fits_batch.append((
+                            norm_p, p.name, st.st_size, st.st_mtime, size_mb,
+                            cached[2], cached[3], cached[4], cached[5], cached[6],
+                            cached[7], cached[8], cached[9], 
+                        ))
+                        cache_hits += 1
+                    else:
+                        f_tup = self._extract_fits_tuple(norm_p, p.name, st.st_size, st.st_mtime)
+                        fits_batch.append((f_tup))
                     fits_count += 1
                 except Exception:
                     pass
 
-                if len(fits_batch) >= 200:
+                if len(fits_batch) >= 300:
                     cur.executemany("""
                         INSERT INTO dedupe_frames (
                             path, filename, size_bytes, mtime, size_mb,
@@ -545,6 +662,7 @@ class FitsDedupeEngine:
                             filter_name, gain, ccd_temp
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, fits_batch)
+                    self._upsert_file_cache(cur, fits_batch)
                     conn.commit()
                     fits_batch = []
                     self.scan_state.update({
@@ -553,7 +671,7 @@ class FitsDedupeEngine:
                         "checked_count": checked_count,
                         "total_count": total_rows,
                         "elapsed_sec": round(time.perf_counter() - t0, 1),
-                        "message": f"Indexing Logbook files... {fits_count:,} FITS ({checked_count:,}/{total_rows:,})",
+                        "message": f"Indexing Logbook... {fits_count:,} FITS ({cache_hits:,} cached)",
                     })
 
             if fits_batch:
@@ -564,6 +682,11 @@ class FitsDedupeEngine:
                         filter_name, gain, ccd_temp
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, fits_batch)
+                self._upsert_file_cache(cur, fits_batch)
+                conn.commit()
+
+            if not self._stop_event.is_set():
+              self._prune_stale_cache(conn)
 
             self._finalize_scan(conn, "[Logbook Imported Files]", fits_count, len(folder_set), t0)
         except Exception as exc:
@@ -577,14 +700,16 @@ class FitsDedupeEngine:
             self.scan_state["is_scanning"] = False
             conn.close()
 
-    def _scan_folder_worker(self, root_str: str, quarantine_norm: str):
+    def _scan_folder_worker(self, root_str: str, quarantine_norm: str, force_rescan: bool = False):
         t0 = time.perf_counter()
         conn = self._connect()
         cur = conn.cursor()
+        file_cache = {} if force_rescan else self._load_file_cache(cur)
 
         fits_batch = []
         folder_records = []
         direct_counts: dict[str, int] = {}
+        cache_hits = 0
         fits_count = 0
         folders_count = 0
 
@@ -617,9 +742,18 @@ class FitsDedupeEngine:
                                     local_files += 1
                                     if entry.name.lower().endswith(FITS_EXTENSIONS):
                                         st = entry.stat(follow_symlinks=False)
-                                        fits_batch.append(
-                                            self._extract_fits_tuple(entry_path, entry.name, st.st_size, st.st_mtime)
-                                        )
+                                        cached = file_cache.get(entry_path)
+                                        if cached and cached[0] == st.st_size and abs(cached[1] - st.st_mtime) < 0.01:
+                                            size_mb = round(st.st_size / (1024 * 1024), 1)
+                                            fits_batch.append((
+                                                entry_path, entry.name, st.st_size, st.st_mtime, size_mb,
+                                                cached[2], cached[3], cached[4], cached[5], cached[6],
+                                                cached[7], cached[8], cached[9], 
+                                            ))
+                                            cache_hits += 1
+                                        else:
+                                            f_tup = self._extract_fits_tuple(entry_path, entry.name, st.st_size, st.st_mtime)
+                                            fits_batch.append((f_tup))
                                         fits_count += 1
                             except Exception:
                                 pass
@@ -632,13 +766,14 @@ class FitsDedupeEngine:
                                         filter_name, gain, ccd_temp
                                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                 """, fits_batch)
+                                self._upsert_file_cache(cur, fits_batch)
                                 conn.commit()
                                 fits_batch = []
                                 self.scan_state.update({
                                     "fits_count": fits_count,
                                     "folders_count": folders_count,
                                     "elapsed_sec": round(time.perf_counter() - t0, 1),
-                                    "message": f"Indexing... {fits_count:,} FITS • {folders_count:,} folders",
+                                    "message": f"Indexing... {fits_count:,} FITS ({cache_hits:,} cached) • {folders_count:,} folders",
                                 })
                 except Exception:
                     pass
@@ -654,6 +789,8 @@ class FitsDedupeEngine:
                         filter_name, gain, ccd_temp
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, fits_batch)
+                self._upsert_file_cache(cur, fits_batch)
+                conn.commit()
 
             for d_path in sorted(direct_counts.keys(), key=len, reverse=True):
                 parent = os.path.dirname(d_path)
@@ -669,6 +806,10 @@ class FitsDedupeEngine:
                     "INSERT INTO dedupe_folders (path, folder_name, mod_date, file_count) VALUES (?, ?, ?, ?)",
                     all_folders,
                 )
+                conn.commit()
+
+            if not self._stop_event.is_set():
+              self._prune_stale_cache(conn)
 
             self._finalize_scan(conn, root_str, fits_count, folders_count, t0)
         except Exception as exc:
@@ -759,64 +900,19 @@ class FitsDedupeEngine:
 
         return where_clause, params
 
-    def _update_candidate_hashes(self, conn: sqlite3.Connection, where_clause: str, params: list):
-        cur = conn.cursor()
-        sql_candidates = f"""
-            WITH Groups AS (
-                SELECT 
-                    f.id, f.path, f.size_bytes, f.file_hash,
-                    COUNT(*) OVER (
-                        PARTITION BY 
-                            f.size_bytes,
-                            CASE WHEN f.date_obs IS NOT NULL AND TRIM(f.date_obs) <> '' THEN SUBSTR(f.date_obs, 1, 19) ELSE LOWER(f.filename) END,
-                            COALESCE(f.exptime, -1),
-                            COALESCE(ROUND(f.focal_len, 1), -1),
-                            f.imagetyp,
-                            f.filter_name,
-                            COALESCE(ROUND(f.gain, 1), -1),
-                            COALESCE(f.ccd_temp, -999)
-                    ) AS collision_count
-                FROM dedupe_frames f
-                WHERE 1=1 {where_clause}
-            )
-            SELECT id, path, size_bytes
-            FROM Groups
-            WHERE collision_count > 1 AND (file_hash IS NULL OR file_hash = '')
-        """
-        candidates = cur.execute(sql_candidates, params).fetchall()
-        if not candidates:
-            return
-
-        updates = []
-        sample_groups: dict[tuple[int, str], list] = {}
-
-        for row in candidates:
-            row_id, path_str, size_bytes = row["id"], row["path"], row["size_bytes"]
-            short_hash = compute_file_hash(path_str, size_bytes, full=False)
-            sample_groups.setdefault((size_bytes, short_hash), []).append((row_id, path_str, size_bytes))
-
-        for (size_bytes, short_hash), items in sample_groups.items():
-            if len(items) == 1:
-                row_id, _, _ = items[0]
-                updates.append((short_hash, row_id))
-            else:
-                for row_id, path_str, sz in items:
-                    full_hash = compute_file_hash(path_str, sz, full=True)
-                    updates.append((full_hash, row_id))
-
-        cur.executemany("UPDATE dedupe_frames SET file_hash = ? WHERE id = ?", updates)
-        conn.commit()
-
     def _compute_grouped_rows(self, conn: sqlite3.Connection, where_clause: str, params: list) -> list[dict]:
         cur = conn.cursor()
         overrides = {
             r["group_key"]: r["original_frame_id"]
             for r in cur.execute("SELECT group_key, original_frame_id FROM dedupe_group_overrides").fetchall()
         }
-
+        unique_paths = {
+            os.path.normcase(normalize_path(r["path"]))
+            for r in cur.execute("SELECT path FROM dedupe_unique_paths").fetchall()
+        }
         sql = f"""
             SELECT f.id, f.path, f.filename, f.size_bytes, f.mtime, f.size_mb, f.imagetyp, f.object_name,
-                   f.date_obs, f.exptime, f.focal_len, f.filter_name, f.gain, f.ccd_temp, f.file_hash,
+                   f.date_obs, f.exptime, f.focal_len, f.filter_name, f.gain, f.ccd_temp, 
                    (
                        SELECT t.canonical_name
                        FROM scanned_files sf
@@ -833,9 +929,10 @@ class FitsDedupeEngine:
 
         groups: dict[str, list[dict]] = {}
         for r in raw_rows:
-            fh = (r.get("file_hash") or "").strip()
-            gkey = f"{r['size_bytes']}:{fh}" if fh else f"uniq:{r['id']}"
+            is_uniq = os.path.normcase(normalize_path(r["path"])) in unique_paths
+            gkey = f"uniq:{r['id']}" if is_uniq else _build_group_key(r)
             r["group_key"] = gkey
+            r["is_unique_override"] = is_uniq
             r["in_logbook"] = r.get("logbook_target_name") is not None
             r["is_master"] = self._is_in_library(r["path"])
             r["is_ref"] = r["filename"].startswith(("!REF_", "_REF_"))
@@ -927,12 +1024,14 @@ class FitsDedupeEngine:
             except ValueError as ve:
                 return {"ok": False, "error": f"Invalid numeric filter value: {ve}"}
 
-            self._update_candidate_hashes(conn, where_clause, params)
             annotated = self._compute_grouped_rows(conn, where_clause, params)
 
+            only_unique_overrides = bool(filters.get("only_unique_overrides", False))
             only_dups = bool(filters.get("only_duplicates", False))
             originals_all = [r for r in annotated if r["is_current_original"]]
-            if only_dups:
+            if only_unique_overrides:
+                originals_all = [r for r in originals_all if r.get("is_unique_override")]
+            elif only_dups:
                 originals_all = [r for r in originals_all if r["group_size"] > 1]
 
             total_dup_groups = sum(1 for r in annotated if r["is_current_original"] and r["group_size"] > 1)
@@ -985,15 +1084,18 @@ class FitsDedupeEngine:
         try:
             cur = conn.cursor()
             # Refuse swapping if any member in this group resides in an immutable Library folder
-            target = cur.execute("SELECT size_bytes, file_hash FROM dedupe_frames WHERE id = ?", (int(frame_id),)).fetchone()
+            target = cur.execute(
+                "SELECT path, filename, size_bytes, object_name, date_obs, exptime, filter_name, gain, ccd_temp FROM dedupe_frames WHERE id = ?",
+                (int(frame_id),),
+            ).fetchone()
             if target:
-                fh = (target["file_hash"] or "").strip()
-                if fh:
-                    peers = cur.execute(
-                        "SELECT path FROM dedupe_frames WHERE size_bytes = ? AND file_hash = ?",
-                        (target["size_bytes"], fh),
-                    ).fetchall()
-                    if any(self._is_in_library(p["path"]) for p in peers):
+                t_gkey = _build_group_key(dict(target))
+                peers = cur.execute(
+                    "SELECT path, filename, size_bytes, object_name, date_obs, exptime, filter_name, gain, ccd_temp FROM dedupe_frames WHERE size_bytes = ?",
+                    (target["size_bytes"],),
+                ).fetchall()
+                for p in peers:
+                    if _build_group_key(dict(p)) == t_gkey and self._is_in_library(p["path"]):
                         return {"ok": False, "error": "This group is locked by an immutable Library MASTER file."}
 
             cur.execute(
@@ -1023,6 +1125,51 @@ class FitsDedupeEngine:
         finally:
             conn.close()
 
+    def mark_unique(self, paths: list[str]) -> dict:
+        clean_paths = [normalize_path(p) for p in (paths or []) if normalize_path(p)]
+        if not clean_paths:
+            return {"ok": False, "error": "No file paths provided."}
+        conn = self._connect()
+        try:
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            conn.executemany(
+                "INSERT OR REPLACE INTO dedupe_unique_paths (path, marked_at) VALUES (?, ?)",
+                [(p, now_str) for p in clean_paths],
+            )
+            conn.commit()
+            self.log_event("MARK_UNIQUE", f"Marked {len(clean_paths)} file(s) as unique.", clean_paths)
+            return {"ok": True, "count": len(clean_paths)}
+        finally:
+            conn.close()
+
+    def unmark_unique(self, paths: list[str]) -> dict:
+        clean_paths = [normalize_path(p) for p in (paths or []) if normalize_path(p)]
+        if not clean_paths:
+            return {"ok": False, "error": "No file paths provided."}
+        conn = self._connect()
+        try:
+            conn.executemany(
+                "DELETE FROM dedupe_unique_paths WHERE path = ? COLLATE NOCASE",
+                [(p,) for p in clean_paths],
+            )
+            conn.commit()
+            self.log_event("UNMARK_UNIQUE", f"Removed unique flag from {len(clean_paths)} file(s).", clean_paths)
+            return {"ok": True, "count": len(clean_paths)}
+        finally:
+            conn.close()
+
+    def clear_unique_overrides(self) -> dict:
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            cnt = cur.execute("SELECT COUNT(*) FROM dedupe_unique_paths").fetchone()[0]
+            cur.execute("DELETE FROM dedupe_unique_paths")
+            conn.commit()
+            self.log_event("CLEAR_UNIQUE", f"Cleared {cnt} unique override(s).")
+            return {"ok": True, "cleared": cnt}
+        finally:
+            conn.close()
+            
     def _remove_path_and_sync_logbook(
         self,
         cur: sqlite3.Cursor,
@@ -1092,7 +1239,6 @@ class FitsDedupeEngine:
 
     def _collect_all_duplicate_paths(self, conn: sqlite3.Connection, filters: dict) -> list[str]:
         where_clause, params = self._build_where_clause(filters)
-        self._update_candidate_hashes(conn, where_clause, params)
         annotated = self._compute_grouped_rows(conn, where_clause, params)
         # Never touch active Originals or any immutable Library MASTER file
         return [
@@ -1134,16 +1280,6 @@ class FitsDedupeEngine:
                     continue
                 try:
                     item_size, item_files = get_path_size_and_count(old_path)
-                    existing_hash = ""
-                    if old_path.is_file():
-                        h_row = cur.execute(
-                            "SELECT file_hash FROM dedupe_frames WHERE path = ? COLLATE NOCASE LIMIT 1",
-                            (normalize_path(str(old_path)),),
-                        ).fetchone()
-                        if h_row and (h_row["file_hash"] or "").strip():
-                            existing_hash = h_row["file_hash"].strip()
-                        elif old_path.suffix.lower() in FITS_EXTENSIONS:
-                            existing_hash = compute_file_hash(str(old_path), item_size, full=False)
 
                     new_path = quarantine_dir / old_path.name
                     if new_path.exists():
@@ -1156,10 +1292,10 @@ class FitsDedupeEngine:
                     cur.execute(
                         """
                         INSERT OR REPLACE INTO quarantine_items (
-                            is_folder, source_path, quarantine_path, quarantined_at, size_bytes, file_count, file_hash
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                            is_folder, source_path, quarantine_path, quarantined_at, size_bytes, file_count
+                        ) VALUES (?, ?, ?, ?, ?, ?)
                         """,
-                        (is_dir_flag, str(old_path), str(new_path), q_ts, int(item_size), int(max(1, item_files)), existing_hash),
+                        (is_dir_flag, str(old_path), str(new_path), q_ts, int(item_size), int(max(1, item_files))),
                     )
                     self._remove_path_and_sync_logbook(
                         cur, old_path, removed_files=item_files, affected_sessions=affected_sessions
@@ -1266,7 +1402,6 @@ class FitsDedupeEngine:
         conn = self._connect()
         try:
             where_clause, params = self._build_where_clause(filters)
-            self._update_candidate_hashes(conn, where_clause, params)
             annotated = self._compute_grouped_rows(conn, where_clause, params)
 
             by_group: dict[str, list[dict]] = {}
@@ -1479,13 +1614,14 @@ class FitsDedupeEngine:
             cur = conn.cursor()
             placeholders = ",".join("?" for _ in ids)
             rows = cur.execute(
-                f"SELECT id, is_folder, source_path, quarantine_path, size_bytes, COALESCE(file_hash, '') AS file_hash FROM quarantine_items WHERE id IN ({placeholders})",
+                f"SELECT id, is_folder, source_path, quarantine_path, size_bytes FROM quarantine_items WHERE id IN ({placeholders})",
                 ids,
             ).fetchall()
             restored_count = 0
             restored_bytes = 0
             errors = []
             log_details = []
+            now_ts = time.time()
 
             for r in rows:
                 q_path = Path(normalize_path(r["quarantine_path"]))
@@ -1507,7 +1643,7 @@ class FitsDedupeEngine:
                     shutil.move(str(q_path), str(dest_path))
                     cur.execute("DELETE FROM quarantine_items WHERE id = ?", (r["id"],))
 
-                    # Re-index restored FITS files into dedupe_frames using the saved file_hash
+                    # Re-index restored FITS files into dedupe_frames and dedupe_file_cache
                     if dest_path.is_file() and dest_path.suffix.lower() in FITS_EXTENSIONS:
                         scan_root = normalize_path(
                             self.scan_state.get("last_scan_root") or self.config.get("last_scan_dir") or ""
@@ -1522,26 +1658,17 @@ class FitsDedupeEngine:
                         if in_scan_root:
                             st = dest_path.stat()
                             f_tuple = self._extract_fits_tuple(norm_dest, dest_path.name, st.st_size, st.st_mtime)
-                            saved_hash = (r["file_hash"] or "").strip()
-                            if not saved_hash:
-                                saved_hash = compute_file_hash(norm_dest, st.st_size, full=False)
-
-                            # Ensure any existing peer with the same size and hash is aligned
-                            cur.execute(
-                                "UPDATE dedupe_frames SET file_hash = ? WHERE size_bytes = ? AND file_hash = ?",
-                                (saved_hash, st.st_size, saved_hash),
-                            )
-
                             cur.execute(
                                 """
                                 INSERT INTO dedupe_frames (
                                     path, filename, size_bytes, mtime, size_mb,
                                     imagetyp, object_name, date_obs, exptime, focal_len,
-                                    filter_name, gain, ccd_temp, file_hash
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    filter_name, gain, ccd_temp
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                 """,
-                                (*f_tuple, saved_hash),
+                                f_tuple,
                             )
+                            self._upsert_file_cache(cur, [f_tuple], now_ts)
 
                     restored_count += 1
                     restored_bytes += int(r["size_bytes"] or 0)

@@ -50,11 +50,6 @@ from planner_engine import (
     load_openngc_catalog,
 )
 
-from PIL import Image
-
-img = Image.open("astrologbook.ico")
-img.save("app_icon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-
 if getattr(sys, "frozen", False):
     APP_DIR = Path(sys.executable).resolve().parent
     BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
@@ -77,7 +72,7 @@ log = get_logger("app")
 
 CATALOG_PATH = APP_DIR / "openngc.csv"
 UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
-ICON_PATH = BUNDLE_DIR / "app_icon.ico"
+ICON_PATH = BUNDLE_DIR / "astrologbook.ico"
 
 app = FastAPI(title="AstroLogbook 1:1 Modern Engine")
 @app.middleware("http")

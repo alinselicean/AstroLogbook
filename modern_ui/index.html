@@ -226,10 +226,11 @@
     </nav>
 
     <div class="flex items-center gap-2">
-      <button onclick="scanFits()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25 transition">
-        + Scan FITS Folder
-      </button>
-      <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-200 border border-slate-700 hover:bg-slate-700 transition">
+      <button id="btn-top-scan-fits" onclick="scanFits()"
+        title="Scan a FITS folder and import new sessions into the Session Logbook"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25 disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-emerald-500/15 transition">
+        Scan FITS Folder
+      </button>      <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-200 border border-slate-700 hover:bg-slate-700 transition">
         Settings...
       </button>
       <select id="theme-select" onchange="setTheme(this.value)" title="Select UI Color Theme"
@@ -440,7 +441,7 @@
       <!-- TAB 1: SESSION LOGBOOK                                              -->
       <!-- =================================================================== -->
       <main id="view-logbook" class="flex-1 flex flex-col gap-3 overflow-hidden">
-        <section class="grid grid-cols-4 gap-3 shrink-0">
+        <section class="grid grid-cols-5 gap-3 shrink-0">
           <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
             <div>
               <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Integration</div>
@@ -468,6 +469,14 @@
               <div id="kpi-rigs" class="text-lg font-bold text-purple-300">0</div>
             </div>
             <span class="text-purple-400/50 text-lg">⚙</span>
+          </div>
+          <div onclick="jumpToDedupeUniqueOverrides()" title="Click to inspect & manage Unique Overrides in FITS Dedupe"
+            class="glass-card rounded-xl px-4 py-2 flex items-center justify-between cursor-pointer hover:border-indigo-400/50 transition">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Unique Overrides</div>
+              <div id="kpi-unique-overrides" class="text-lg font-bold text-indigo-300 font-mono">0</div>
+            </div>
+            <span class="text-indigo-400/60 text-lg">🛡️</span>
           </div>
         </section>
 
@@ -1267,21 +1276,11 @@
             <button id="btn-dedupe-stop" type="button" onclick="stopDedupeScan()" disabled class="px-3 py-1 rounded-lg bg-red-500/20 text-red-300 border border-red-400/40 font-semibold hover:bg-red-500/30 disabled:opacity-35 disabled:cursor-not-allowed shrink-0 cursor-pointer">
               Stop
             </button>
+            <label class="dd-chk" title="Bypass metadata cache and re-read all FITS headers from disk">
+                <input type="checkbox" id="ddForceRescan"> Force Rescan
+            </label>
           </div>
-
           <div class="flex items-center gap-2 shrink-0">
-            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 cursor-pointer select-none" title="Hide Dark, Flat, Bias & Dark-Flat frames">
-              <input id="dedupe-hide-calib" type="checkbox" onchange="queryDedupe(true)" class="accent-sky-400 cursor-pointer" />
-              <span>Hide Calib</span>
-            </label>
-            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 cursor-pointer select-none">
-              <input id="dedupe-only-dups" type="checkbox" checked onchange="queryDedupe(true)" class="accent-amber-400 cursor-pointer" />
-              <span>Only Duplicates</span>
-            </label>
-            <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 cursor-pointer select-none">
-              <input id="dedupe-is-folder" type="checkbox" onchange="onToggleDedupeIsFolder()" class="accent-sky-400 cursor-pointer" />
-              <span>Is Folder</span>
-            </label>
             <button id="btn-dedupe-filters" type="button" onclick="toggleDedupeFiltersPanel()"
               class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
               <span>Filters</span>
@@ -1333,7 +1332,6 @@
               <input id="dd-flt-gain" type="number" step="1" placeholder="e.g. 100" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
             </label>
           </div>
-
           <div class="grid grid-cols-6 gap-2.5 items-end">
             <label class="flex flex-col gap-1">
               <span class="text-[10px] uppercase tracking-wider text-slate-400">Temp (±1°C)</span>
@@ -1355,7 +1353,26 @@
               <span class="text-[10px] uppercase tracking-wider text-slate-400">Name Pattern (* / ?)</span>
               <input id="dd-flt-pattern" type="text" placeholder="*Light* or M31*" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" />
             </label>
-            <div class="flex items-center justify-end gap-2">
+            <div class="col-span-full flex items-center gap-5 pt-1">
+              <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer select-none" title="Hide Dark, Flat, Bias & Dark-Flat frames">
+                <input id="dedupe-hide-calib" type="checkbox" checked onchange="queryDedupe(true)" class="accent-sky-400 cursor-pointer" />
+                <span>Hide Calib</span>
+              </label>
+              <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer select-none" title="Show only duplicates">
+                <input id="dedupe-only-dups" type="checkbox" checked onchange="queryDedupe(true)" class="accent-amber-400 cursor-pointer" />
+                <span>Only Duplicates</span>
+              </label>
+              <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer select-none" title="Search for folders only">
+                <input id="dedupe-is-folder" type="checkbox" onchange="onToggleDedupeIsFolder()" class="accent-sky-400 cursor-pointer" />
+                <span>Is Folder</span>
+              </label>
+              <label class="flex items-center gap-1.5 text-indigo-300 cursor-pointer select-none" title="Show only files manually marked as Unique Overrides">
+                <input id="dedupe-only-unique" type="checkbox" onchange="onToggleDedupeOnlyUnique()" class="accent-indigo-400 cursor-pointer" />
+                <span>Only Unique Overrides</span>
+              </label>
+            </div>
+            <hr class="col-span-full border-slate-800 my-1" />
+            <div class="col-span-full flex items-center justify-end gap-2">
               <button type="button" onclick="resetDedupeFilters()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
                 Reset
               </button>
@@ -1444,7 +1461,17 @@
                   <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 font-mono text-[10px] font-bold shrink-0">ORIGINAL</span>
                   <span id="dd-orig-title" class="font-bold text-slate-100 truncate">Select an original frame</span>
                 </div>
-                <span id="dd-orig-badge" class="font-mono text-[10px] text-slate-400 shrink-0"></span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="dedupe-orig-unique-badge" class="hidden px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-[10px] font-bold uppercase tracking-wider">
+                    Unique Override
+                  </span>
+                  <button id="dedupe-unmark-unique-btn" type="button" onclick="unmarkActiveDedupeUnique()"
+                          title="Remove unique override so this file can be grouped with duplicates again"
+                          class="hidden px-2.5 py-0.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white text-[10px] font-semibold cursor-pointer">
+                    Unmark Unique
+                  </button>
+                  <span id="dd-orig-badge" class="font-mono text-[10px] text-slate-400 shrink-0"></span>
+                </div>
               </div>
               <div ondblclick="openDedupeCompareModal()" title="Double-click for Side-by-Side Fullscreen Compare"
                 class="relative w-full h-[210px] rounded-xl overflow-hidden border border-slate-800 bg-[#020409] flex items-center justify-center cursor-zoom-in">
@@ -1493,6 +1520,11 @@
                   <button id="btn-dd-swap" type="button" onclick="swapSelectedDuplicateToOriginal()" disabled
                     class="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 text-sky-300 border border-sky-400/35 text-[10px] font-bold cursor-pointer">
                     ⇄ Make Original
+                  </button>
+                  <button type="button" onclick="markSelectedDedupeUnique()"
+                          title="Mark selected duplicate(s) as distinct unique files in database (no disk rename)"
+                          class="px-2.5 py-1 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer">
+                    Mark Unique
                   </button>
                   <button id="btn-dd-quar" type="button" onclick="quarantineSelectedDuplicates()" disabled
                     class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-35 text-amber-300 border border-amber-400/35 text-[10px] font-bold cursor-pointer">
@@ -3346,7 +3378,16 @@
           ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
           : 'px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
         if (tab === 'dedupe' && !DEDUPE_STATE.initialized) initDedupeTab();
-     });
+      });
+
+      const scanBtn = document.getElementById('btn-top-scan-fits');
+      if (scanBtn) {
+        const isLogbook = (tab === 'logbook');
+        scanBtn.disabled = !isLogbook;
+        scanBtn.title = isLogbook
+          ? 'Scan a FITS folder and import new sessions into the Session Logbook'
+          : 'Switch to Session Logbook tab to import new FITS sessions';
+      }
     }
 
     function setTheme(themeName, persist = true) {
@@ -3508,6 +3549,8 @@
       document.getElementById('kpi-frames').textContent = data.stats.total_frames.toLocaleString();
       document.getElementById('kpi-targets').textContent = data.stats.targets_count;
       document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
+      const kpiUniq = document.getElementById('kpi-unique-overrides');
+      if (kpiUniq) kpiUniq.textContent = (data.stats.unique_overrides_count ?? 0).toLocaleString();
 
       populateTargetTypeDropdowns();
       populatePortfolioFilterDropdown();
@@ -7356,16 +7399,20 @@ async function toggleFitsManualRef(idx) {
     async function startDedupeScan() {
       const folder = document.getElementById('dedupe-folder-input').value.trim();
       if (!folder) return;
+      const forceEl = document.getElementById('ddForceRescan');
+      const forceRescan = !!(forceEl && forceEl.checked);
+
       const res = await fetch('/api/dedupe/scan/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'folder', folder })
+        body: JSON.stringify({ mode: 'folder', folder, force_rescan: forceRescan })
       });
       const data = await res.json();
       if (!data.ok) {
         showDedupeNoticeModal(data.error || 'A scan is already running.', 'Scan Already Active');
         return;
       }
+      if (forceEl) forceEl.checked = false;
       _beginDedupeScanUi();
     }
 
@@ -7520,6 +7567,7 @@ async function toggleFitsManualRef(idx) {
         hide_calibrations: Boolean(document.getElementById('dedupe-hide-calib')?.checked),
         only_duplicates: Boolean(document.getElementById('dedupe-only-dups')?.checked),
         is_folder: Boolean(document.getElementById('dedupe-is-folder')?.checked),
+        only_unique_overrides: Boolean(document.getElementById('dedupe-only-unique')?.checked),
         frame_type: document.getElementById('dd-flt-type')?.value || '',
         object_name: document.getElementById('dd-flt-object')?.value || '',
         filter_name: document.getElementById('dd-flt-filter')?.value || '',
@@ -7555,7 +7603,13 @@ async function toggleFitsManualRef(idx) {
           const el = document.getElementById(id);
           if (el) el.value = '';
         });
-      queryDedupe(true);
+      const hideCalibEl = document.getElementById('ddHideCalib');
+      const onlyDupsEl = document.getElementById('ddOnlyDuplicates');
+      const onlyUniqEl = document.getElementById('dedupe-only-unique');
+      if (onlyUniqEl) onlyUniqEl.checked = false;
+      if (hideCalibEl) hideCalibEl.checked = false;
+      if (onlyDupsEl) onlyDupsEl.checked = true;
+        queryDedupe(true);
     }
 
     function onToggleDedupeIsFolder() {
@@ -7564,6 +7618,22 @@ async function toggleFitsManualRef(idx) {
       document.getElementById('dedupe-folder-pane')?.classList.toggle('flex', isFolder);
       document.getElementById('split-dedupe')?.classList.toggle('hidden', isFolder);
       document.getElementById('split-dedupe')?.classList.toggle('flex', !isFolder);
+      const u = document.getElementById('dedupe-only-unique'); if (u) u.checked = false;
+      queryDedupe(true);
+    }
+
+    function onToggleDedupeOnlyUnique() {
+      const onlyUniqEl = document.getElementById('dedupe-only-unique');
+      if (onlyUniqEl && onlyUniqEl.checked) {
+        const onlyDupsEl = document.getElementById('dedupe-only-dups');
+        const isFolderEl = document.getElementById('dedupe-is-folder');
+        if (onlyDupsEl) onlyDupsEl.checked = false;
+        if (isFolderEl && isFolderEl.checked) {
+          isFolderEl.checked = false;
+          onToggleDedupeIsFolder();
+          return;
+        }
+      }
       queryDedupe(true);
     }
 
@@ -7745,6 +7815,15 @@ async function toggleFitsManualRef(idx) {
         tr.className = `cursor-pointer transition ${rIdx === idx ? 'bg-sky-500/20' : 'hover:bg-slate-800/45'}`;
       });
 
+      const uniqBadge = document.getElementById('dedupe-orig-unique-badge');
+      const unmarkBtn = document.getElementById('dedupe-unmark-unique-btn');
+      const isUniq = Boolean(orig && orig.is_unique_override);
+
+      if (uniqBadge) uniqBadge.classList.toggle('hidden', !isUniq);
+      if (unmarkBtn) {
+        unmarkBtn.classList.toggle('hidden', !isUniq);
+        unmarkBtn.dataset.path = isUniq ? orig.path : '';
+      }
       document.getElementById('dd-orig-title').textContent = orig.filename;
       document.getElementById('dd-orig-badge').textContent = orig.is_master
         ? '🔒 Immutable Library MASTER'
@@ -7954,6 +8033,80 @@ async function toggleFitsManualRef(idx) {
         return;
       }
       await queryDedupe(false);
+    }
+
+    async function refreshUniqueKpiCount() {
+      try {
+        const res = await fetch('/api/bootstrap');
+        const data = await res.json();
+        const el = document.getElementById('kpi-unique-overrides');
+        if (el && data?.stats) {
+          el.textContent = (data.stats.unique_overrides_count ?? 0).toLocaleString();
+        }
+      } catch (_) {}
+    }
+
+    async function jumpToDedupeUniqueOverrides() {
+      switchTab('dedupe');
+      if (typeof switchDedupeSubTab === 'function') switchDedupeSubTab('dedupe');
+
+      // Asigură-te că DEDUPE_STATE s-a inițializat înainte să aplicăm filtrul
+      if (!DEDUPE_STATE.initialized && typeof initDedupeTab === 'function') {
+        await initDedupeTab();
+      }
+
+      const onlyUniqEl = document.getElementById('dedupe-only-unique');
+      const onlyDupsEl = document.getElementById('dedupe-only-dups');
+      const isFolderEl = document.getElementById('dedupe-is-folder');
+      if (onlyUniqEl) onlyUniqEl.checked = true;
+      if (onlyDupsEl) onlyDupsEl.checked = false;
+      if (isFolderEl && isFolderEl.checked) {
+        isFolderEl.checked = false;
+        onToggleDedupeIsFolder();
+        return;
+      }
+      if (typeof queryDedupe === 'function') {
+        await queryDedupe(true);
+      }
+    }
+    
+    async function markSelectedDedupeUnique() {
+      const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
+      const dups = (orig && orig.duplicates) ? orig.duplicates : [];
+      let paths = Array.from(DEDUPE_STATE.checkedDupPaths || []);
+      if (!paths.length && dups[DEDUPE_STATE.selectedDupIdx]) {
+        paths = [dups[DEDUPE_STATE.selectedDupIdx].path];
+      }
+      if (!paths.length) return;
+
+      const res = await fetch('/api/dedupe/unique/mark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        DEDUPE_STATE.checkedDupPaths.clear();
+        queryDedupe(false);
+        refreshUniqueKpiCount();
+      }
+    }
+
+    async function unmarkActiveDedupeUnique() {
+      const btn = document.getElementById('dedupe-unmark-unique-btn');
+      const filePath = btn ? (btn.dataset.path || '').trim() : '';
+      if (!filePath) return;
+
+      const res = await fetch('/api/dedupe/unique/unmark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: [filePath] })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        queryDedupe(false);
+        refreshUniqueKpiCount();
+      }
     }
 
     function swapSelectedDuplicateToOriginal() {

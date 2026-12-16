@@ -1,7 +1,8 @@
 {
-  "last_scan_dir": "C:\\Astro\\Work",
+  "last_scan_dir": "D:\\Astrophoto\\Sessions",
   "quarantine_dir": "C:\\Astro\\AstroLogbook\\_Quarantine_Duplicates",
   "library_dirs": [
     "C:\\Astro\\libraries"
-  ]
+  ],
+  "cache_retention_days": 90
 }

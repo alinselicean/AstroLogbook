@@ -317,7 +317,9 @@ def api_bootstrap():
         optics = [dict(r) for r in db.conn.execute("SELECT * FROM optics ORDER BY name").fetchall()]
         cameras = [dict(r) for r in db.conn.execute("SELECT * FROM cameras ORDER BY name").fetchall()]
         filters = [dict(r) for r in db.conn.execute("SELECT * FROM filters ORDER BY name").fetchall()]
-
+        unique_overrides_count = db.conn.execute(
+            "SELECT COUNT(*) FROM dedupe_unique_paths"
+        ).fetchone()[0]
         total_hours = round(sum(p["total_hours"] for p in portfolio), 2)
         total_frames = sum(p["total_frames"] for p in portfolio)
 
@@ -329,6 +331,7 @@ def api_bootstrap():
                 "total_frames": total_frames,
                 "rigs_count": len(profiles),
                 "local_catalog_count": len(local_entries),
+                "unique_overrides_count": int(unique_overrides_count or 0),
             },
             "portfolio": portfolio,
             "rigs": profiles,
@@ -1625,7 +1628,8 @@ def api_dedupe_scan_start(body: dict):
     body = body or {}
     mode = str(body.get("mode") or "folder").strip()
     folder = str(body.get("folder") or "").strip()
-    return dedupe_engine.start_scan(folder_str=folder, mode=mode)
+    force_rescan = bool(body.get("force_rescan", False))
+    return dedupe_engine.start_scan(folder_str=folder, mode=mode, force_rescan=force_rescan)
 
 
 @app.post("/api/dedupe/scan/stop")
@@ -1654,6 +1658,23 @@ def api_dedupe_revert_group(body: dict):
 @app.post("/api/dedupe/revert-all")
 def api_dedupe_revert_all():
     return dedupe_engine.revert_all()
+
+
+@app.post("/api/dedupe/unique/mark")
+def api_dedupe_unique_mark(body: dict):
+    paths = (body or {}).get("paths") or []
+    return dedupe_engine.mark_unique(paths)
+
+
+@app.post("/api/dedupe/unique/unmark")
+def api_dedupe_unique_unmark(body: dict):
+    paths = (body or {}).get("paths") or []
+    return dedupe_engine.unmark_unique(paths)
+
+
+@app.post("/api/dedupe/unique/clear")
+def api_dedupe_unique_clear():
+    return dedupe_engine.clear_unique_overrides()
 
 
 @app.post("/api/dedupe/quarantine")

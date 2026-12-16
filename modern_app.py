@@ -1,4 +1,8 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import base64
+import calendar
+import math
+import sqlite3
 import json
 import os
 import subprocess
@@ -12,7 +16,7 @@ import urllib.parse
 import urllib.request
 from fastapi.responses import Response
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 import uvicorn
@@ -1599,6 +1603,1204 @@ def api_fits_set_ref(body: dict):
 @app.get("/api/fits/tilt")
 def api_fits_tilt(path: str):
     return analyze_sensor_tilt(path)
+
+# ==============================================================================
+# GOODIES: ANNUAL MOON CALENDAR & NIGHT WINDOW ENGINE
+# ==============================================================================
+
+def _goodies_get_observer() -> tuple[float, float, str]:
+    """Return (lat, lon, location_name) from the active ConfigManager instance."""
+    try:
+        cfg = config_mgr.data or {}
+        lat = float(cfg.get("obs_lat", 46.57) or 46.57)
+        lon = float(cfg.get("obs_lon", 23.79) or 23.79)
+        name = str(cfg.get("obs_name", "Observatory") or "Observatory")
+        return lat, lon, name
+    except Exception:
+        return 46.57, 23.79, "Observatory"
+    
+def _goodies_moon_state(jd_utc: float) -> dict:
+    """Compute Moon phase, illumination percentage, lunar age (days), and phase fraction."""
+    m_ra, _, illum = _moon_ra_dec_and_illum(jd_utc)
+    s_ra, _ = _sun_ra_dec_deg(jd_utc)
+    _, _, illum_next = _moon_ra_dec_and_illum(jd_utc + 0.25)
+
+    waxing = illum_next >= illum
+    elong = (m_ra - s_ra) % 360.0
+    phase_frac = round((elong / 360.0) % 1.0, 4)
+    age_days = round(phase_frac * 29.530588853, 1)
+
+    if illum < 3.0:
+        phase_name = "New Moon"
+    elif illum < 45.0:
+        phase_name = "Waxing Crescent" if waxing else "Waning Crescent"
+    elif illum <= 55.0:
+        phase_name = "First Quarter" if waxing else "Last Quarter"
+    elif illum < 97.0:
+        phase_name = "Waxing Gibbous" if waxing else "Waning Gibbous"
+    else:
+        phase_name = "Full Moon"
+
+    return {
+        "illum": round(illum, 1),
+        "phase_frac": phase_frac,
+        "age_days": age_days,
+        "phase_name": phase_name,
+        "waxing": waxing,
+    }
+
+
+def _goodies_sun_moon_alt(jd_utc: float, lat_deg: float, lon_deg: float) -> tuple[float, float]:
+    """Compute topocentric/geocentric altitude (degrees) for the Sun and Moon at jd_utc."""
+    import math
+    d = jd_utc - 2451545.0
+    lat = math.radians(lat_deg)
+
+    # Greenwich Mean Sidereal Time (GMST) and Local Sidereal Time (LST)
+    gmst = (280.46061837 + 360.98564736629 * d) % 360.0
+    lst = math.radians((gmst + lon_deg) % 360.0)
+
+    # Low-precision Solar coordinates (~0.01 deg accuracy)
+    g_sun = math.radians((357.529 + 0.98560028 * d) % 360.0)
+    q_sun = (280.459 + 0.98564736 * d) % 360.0
+    L_sun = math.radians((q_sun + 1.915 * math.sin(g_sun) + 0.020 * math.sin(2 * g_sun)) % 360.0)
+    eps = math.radians(23.439 - 0.00000036 * d)
+    ra_sun = math.atan2(math.cos(eps) * math.sin(L_sun), math.cos(L_sun))
+    dec_sun = math.asin(math.sin(eps) * math.sin(L_sun))
+    ha_sun = lst - ra_sun
+    sin_alt_sun = math.sin(lat) * math.sin(dec_sun) + math.cos(lat) * math.cos(dec_sun) * math.cos(ha_sun)
+    alt_sun = math.degrees(math.asin(max(-1.0, min(1.0, sin_alt_sun))))
+
+    # Low-precision Lunar coordinates (~0.3 deg accuracy, sufficient for rise/set windows)
+    L_m = math.radians((218.316 + 13.176396 * d) % 360.0)
+    M_m = math.radians((134.963 + 13.064993 * d) % 360.0)
+    F_m = math.radians((93.272 + 13.229350 * d) % 360.0)
+    lon_m = L_m + math.radians(6.289 * math.sin(M_m))
+    lat_m = math.radians(5.128 * math.sin(F_m))
+    ra_m = math.atan2(
+        math.sin(lon_m) * math.cos(eps) - math.tan(lat_m) * math.sin(eps),
+        math.cos(lon_m),
+    )
+    dec_m = math.asin(
+        math.sin(lat_m) * math.cos(eps) + math.cos(lat_m) * math.sin(eps) * math.sin(lon_m)
+    )
+    ha_m = lst - ra_m
+    sin_alt_m = math.sin(lat) * math.sin(dec_m) + math.cos(lat) * math.cos(dec_m) * math.cos(ha_m)
+    alt_moon = math.degrees(math.asin(max(-1.0, min(1.0, sin_alt_m))))
+
+    return alt_sun, alt_moon
+
+
+def _goodies_dt_to_jd(dt_utc) -> float:
+    """Convert a timezone-aware UTC datetime object to Julian Date."""
+    return dt_utc.timestamp() / 86400.0 + 2440587.5
+
+
+@app.get("/api/goodies/moon-calendar")
+def api_goodies_moon_calendar(year: int = Query(default=2026, ge=1990, le=2100)):
+    """Generate annual lunar calendar data (12 months x 31 days) for the poster grid."""
+    import calendar
+    from datetime import datetime, timezone
+
+    lat, lon, loc_name = _goodies_get_observer()
+    local_now = datetime.now().astimezone()
+    tz = local_now.tzinfo or timezone.utc
+
+    months = []
+
+    for m in range(1, 13):
+        days_in_month = calendar.monthrange(year, m)[1]
+        days_list = []
+        for d in range(1, days_in_month + 1):
+            # Evaluate lunar state near local midnight (23:30 local time for that observing evening)
+            dt_local = datetime(year, m, d, 23, 30, 0, tzinfo=tz)
+            dt_utc = dt_local.astimezone(timezone.utc)
+            jd = _goodies_dt_to_jd(dt_utc)
+            st = _goodies_moon_state(jd)
+            wd = dt_local.weekday()  # 0=Mon .. 6=Sun
+            is_dark_sky = st["illum"] <= 15.0
+            days_list.append({
+                "day": d,
+                "date": f"{year:04d}-{m:02d}-{d:02d}",
+                "weekday": wd,
+                "weekday_short": ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][wd],
+                "is_weekend": wd in (4, 5),  # Friday / Saturday observing nights
+                "illum": st["illum"],
+                "phase_frac": st["phase_frac"],
+                "age_days": st["age_days"],
+                "phase_name": st["phase_name"],
+                "waxing": st["waxing"],
+                "is_dark_sky": is_dark_sky,
+            })
+        months.append({
+            "month": m,
+            "name": calendar.month_name[m],
+            "short_name": calendar.month_abbr[m].upper(),
+            "days_count": days_in_month,
+            "days": days_list,
+        })
+
+    return {
+        "ok": True,
+        "year": year,
+        "observer": {"lat": lat, "lon": lon, "name": loc_name},
+        "months": months,
+    }
+
+
+@app.get("/api/goodies/moon-day-details")
+def api_goodies_moon_day_details(date_str: str = Query(...)):
+    """Compute detailed night sky windows and astrophotography recommendations for date_str (YYYY-MM-DD)."""
+    from datetime import datetime, timezone, timedelta
+
+    lat, lon, loc_name = _goodies_get_observer()
+    local_now = datetime.now().astimezone()
+    tz = local_now.tzinfo or timezone.utc
+
+    base_date = datetime.strptime(date_str, "%Y-%m-%d")
+    # Night window spans from 16:00 on the selected date to 08:00 the next morning
+    start_local = datetime(base_date.year, base_date.month, base_date.day, 16, 0, 0, tzinfo=tz)
+
+    # Lunar state near local midnight
+    mid_local = datetime(base_date.year, base_date.month, base_date.day, 23, 59, 0, tzinfo=tz)
+    state = _goodies_moon_state(_goodies_dt_to_jd(mid_local.astimezone(timezone.utc)))
+
+    # Step through the night in 10-minute increments (96 steps = 16 hours)
+    astro_dusk = None
+    astro_dawn = None
+    moonrise = None
+    moonset = None
+    astro_dark_mins = 0
+    moonless_dark_mins = 0
+
+    prev_sun = None
+    prev_moon = None
+
+    for step in range(97):
+        cur_local = start_local + timedelta(minutes=step * 10)
+        alt_sun, alt_moon = _goodies_sun_moon_alt(_goodies_dt_to_jd(cur_local.astimezone(timezone.utc)), lat, lon)
+
+        if prev_sun is not None:
+            if prev_sun >= -18.0 and alt_sun < -18.0 and astro_dusk is None:
+                astro_dusk = cur_local.strftime("%H:%M")
+            if prev_sun < -18.0 and alt_sun >= -18.0:
+                astro_dawn = cur_local.strftime("%H:%M")
+
+        if prev_moon is not None:
+            if prev_moon < 0.0 and alt_moon >= 0.0 and moonrise is None:
+                moonrise = cur_local.strftime("%H:%M")
+            if prev_moon >= 0.0 and alt_moon < 0.0 and moonset is None:
+                moonset = cur_local.strftime("%H:%M")
+
+        if step < 96 and alt_sun < -18.0:
+            astro_dark_mins += 10
+            if alt_moon < 0.0 or state["illum"] <= 12.0:
+                moonless_dark_mins += 10
+
+        prev_sun = alt_sun
+        prev_moon = alt_moon
+
+    illum = state["illum"]
+    moonless_hours = round(moonless_dark_mins / 60.0, 1)
+    astro_dark_hours = round(astro_dark_mins / 60.0, 1)
+
+    if illum <= 15.0:
+        sky_grade = "Optimal Dark Sky (New Moon Window)"
+        grade_badge = "emerald"
+        filters_rec = ["Broadband LRGB", "OSC Color (No Filter / UV-IR Cut)", "Dual-Band / SHO"]
+        targets_rec = [
+            "Faint Galaxies & Galaxy Clusters",
+            "Reflection Nebulae & Integrated Flux Nebulae (IFN)",
+            "Dark Nebulae (LDN / Barnard objects)",
+        ]
+        strategy = "Prime deep-sky window. Prioritize broadband LRGB or faint reflection/dark nebulae that suffer heavily under moonlight."
+    elif illum <= 45.0:
+        sky_grade = "Good Partial Dark Window"
+        grade_badge = "sky"
+        filters_rec = ["LRGB (during moonless hours)", "Dual-Band (Ha/OIII)", "Narrowband Ha / SII"]
+        targets_rec = [
+            "Bright Emission Nebulae & Supernova Remnants",
+            "Open & Globular Star Clusters",
+            "Broadband targets before moonrise / after moonset",
+        ]
+        strategy = f"You still get ~{moonless_hours}h of moonless astronomical darkness. Shoot RGB/broadband while the Moon is below the horizon, then switch to narrowband."
+    elif illum <= 75.0:
+        sky_grade = "Moderate Moonlight — Narrowband Favored"
+        grade_badge = "amber"
+        filters_rec = ["Narrowband 3nm–7nm (Ha, SII)", "Dual-Band (Ha/OIII)"]
+        targets_rec = [
+            "H-alpha Emission Regions & Wolf-Rayet Shells",
+            "High Surface-Brightness Planetary Nebulae",
+            "Star Clusters (short exposures)",
+        ]
+        strategy = "Avoid faint broadband galaxies and reflection nebulae. Focus on Hydrogen-alpha (Ha) and Sulfur-II (SII) channels, keeping >30° angular separation from the Moon."
+    else:
+        sky_grade = "Bright Moon — Narrowband / Lunar Only"
+        grade_badge = "rose"
+        filters_rec = ["Narrowband 3nm–5nm Ha", "IR Pass / Planetary", "Calibration Frames"]
+        targets_rec = [
+            "Bright H-alpha Nebulae (far from Moon)",
+            "Lunar Craters & Terminator Mosaics",
+            "Darks / Bias / Flats Library Refresh",
+        ]
+        strategy = "Full/Gibbous Moon washes out broadband and OIII contrast. Stick strictly to 3nm–5nm Ha narrowband (>45° from Moon) or planetary/lunar imaging."
+
+    return {
+        "ok": True,
+        "date": date_str,
+        "observer": {"lat": lat, "lon": lon, "name": loc_name},
+        "moon": state,
+        "night": {
+            "astro_dusk": astro_dusk or "N/A",
+            "astro_dawn": astro_dawn or "N/A",
+            "moonrise": moonrise or "Below horizon",
+            "moonset": moonset or "Stays up",
+            "astro_dark_hours": astro_dark_hours,
+            "moonless_hours": moonless_hours,
+        },
+        "recommendations": {
+            "sky_grade": sky_grade,
+            "badge": grade_badge,
+            "filters": filters_rec,
+            "targets": targets_rec,
+            "strategy": strategy,
+        },
+        "timeanddate_url": f"https://www.timeanddate.com/moon/phases/?year={base_date.year}",
+    }
+
+@app.post("/api/goodies/export-moon-poster")
+def api_goodies_export_moon_poster(body: dict):
+    """Save the rendered Hi-Res Moon Calendar PNG via PyWebView native Save As dialog."""
+    import base64
+
+    body = body or {}
+    year = body.get("year", 2026)
+    data_url = str(body.get("image_data") or "")
+    if not data_url.startswith("data:image/png;base64,"):
+        return {"ok": False, "error": "Invalid PNG payload."}
+
+    if not webview.windows:
+        return {"ok": False, "error": "Desktop window not initialized."}
+
+    save_dialog = (
+        webview.FileDialog.SAVE
+        if hasattr(webview, "FileDialog")
+        else webview.SAVE_DIALOG
+    )
+    default_name = f"Moon_Phases_{year}_HiRes_3600x2400.png"
+    selected = webview.windows[0].create_file_dialog(
+        save_dialog,
+        save_filename=default_name,
+        file_types=("PNG Image (*.png)", "All Files (*.*)"),
+    )
+    if not selected:
+        return {"ok": False, "cancelled": True}
+
+    out_path = Path(selected if isinstance(selected, str) else selected[0])
+    if out_path.suffix.lower() != ".png":
+        out_path = out_path.with_suffix(".png")
+
+    raw_bytes = base64.b64decode(data_url.split(",", 1)[1])
+    out_path.write_bytes(raw_bytes)
+    return {"ok": True, "path": str(out_path)}
+
+# ==============================================================================
+# GOODIES SUB-TAB 2: DB EXPLORER & MAINTENANCE
+# ==============================================================================
+
+def _goodies_list_allowed_tables(conn) -> list[str]:
+    """Return user tables in SQLite (excluding internal sqlite_* tables)."""
+    rows = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    ).fetchall()
+    return [str(r[0]) for r in rows]
+
+
+@app.get("/api/goodies/db/summary")
+def api_goodies_db_summary():
+    """Return SQLite database file stats, table row counts, and PRAGMA settings."""
+    import sqlite3
+
+    db_size = DB_PATH.stat().st_size if DB_PATH.exists() else 0
+    wal_path = Path(str(DB_PATH) + "-wal")
+    shm_path = Path(str(DB_PATH) + "-shm")
+    wal_size = wal_path.stat().st_size if wal_path.exists() else 0
+    shm_size = shm_path.stat().st_size if shm_path.exists() else 0
+    modified_ts = datetime.fromtimestamp(DB_PATH.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S") if DB_PATH.exists() else "N/A"
+
+    db = get_db()
+    try:
+        tables = _goodies_list_allowed_tables(db.conn)
+        table_stats = []
+        total_rows = 0
+        for tbl in tables:
+            cnt = int(db.conn.execute(f'SELECT COUNT(*) FROM "{tbl}"').fetchone()[0])
+            total_rows += cnt
+            table_stats.append({"name": tbl, "rows": cnt})
+
+        journal_mode = str(db.conn.execute("PRAGMA journal_mode").fetchone()[0])
+        page_size = int(db.conn.execute("PRAGMA page_size").fetchone()[0])
+        page_count = int(db.conn.execute("PRAGMA page_count").fetchone()[0])
+        freelist_count = int(db.conn.execute("PRAGMA freelist_count").fetchone()[0])
+
+        # Orphan diagnostics (read-only)
+        orphan_scanned = int(
+            db.conn.execute(
+                "SELECT COUNT(*) FROM scanned_files WHERE session_id IS NOT NULL AND session_id NOT IN (SELECT id FROM sessions)"
+            ).fetchone()[0]
+        ) if "scanned_files" in tables and "sessions" in tables else 0
+
+        empty_targets = int(
+            db.conn.execute(
+                "SELECT COUNT(*) FROM targets WHERE id NOT IN (SELECT DISTINCT target_id FROM sessions WHERE target_id IS NOT NULL)"
+            ).fetchone()[0]
+        ) if "targets" in tables and "sessions" in tables else 0
+
+        return {
+            "ok": True,
+            "db_path": str(DB_PATH),
+            "db_size_bytes": db_size,
+            "wal_size_bytes": wal_size + shm_size,
+            "modified_at": modified_ts,
+            "sqlite_version": sqlite3.sqlite_version,
+            "journal_mode": journal_mode,
+            "page_size": page_size,
+            "page_count": page_count,
+            "freelist_count": freelist_count,
+            "total_rows": total_rows,
+            "tables": table_stats,
+            "orphans": {
+                "scanned_files": orphan_scanned,
+                "empty_targets": empty_targets,
+            },
+        }
+    finally:
+        db.close()
+
+
+@app.get("/api/goodies/db/table")
+def api_goodies_db_table(
+    table: str = Query(...),
+    search: str = Query(default=""),
+    limit: int = Query(default=100, ge=10, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """Read-only paginated table browser with optional full-row text search."""
+    db = get_db()
+    try:
+        allowed = _goodies_list_allowed_tables(db.conn)
+        if table not in allowed:
+            raise HTTPException(status_code=400, detail=f"Invalid table name: {table}")
+
+        pragma_rows = db.conn.execute(f'PRAGMA table_info("{table}")').fetchall()
+        columns = [
+            {
+                "name": str(r[1]),
+                "type": str(r[2] or "TEXT"),
+                "pk": bool(r[5]),
+            }
+            for r in pragma_rows
+        ]
+        col_names = [c["name"] for c in columns]
+
+        q = search.strip()
+        if q and col_names:
+            like_clause = " OR ".join([f'CAST("{c}" AS TEXT) LIKE ?' for c in col_names])
+            params = [f"%{q}%"] * len(col_names)
+            total = int(
+                db.conn.execute(f'SELECT COUNT(*) FROM "{table}" WHERE {like_clause}', params).fetchone()[0]
+            )
+            cursor = db.conn.execute(
+                f'SELECT * FROM "{table}" WHERE {like_clause} LIMIT ? OFFSET ?',
+                (*params, limit, offset),
+            )
+        else:
+            total = int(db.conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+            cursor = db.conn.execute(
+                f'SELECT * FROM "{table}" LIMIT ? OFFSET ?',
+                (limit, offset),
+            )
+
+        rows = []
+        for row in cursor.fetchall():
+            rows.append([row[i] for i in range(len(col_names))])
+
+        return {
+            "ok": True,
+            "table": table,
+            "columns": columns,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "rows": rows,
+        }
+    finally:
+        db.close()
+
+
+@app.post("/api/goodies/db/maintenance")
+def api_goodies_db_maintenance(body: dict):
+    """Run SQLite maintenance tasks: integrity_check, vacuum, backup, or cleanup_orphans."""
+    import sqlite3
+
+    body = body or {}
+    action = str(body.get("action") or "").strip()
+
+    if action == "integrity_check":
+        db = get_db()
+        try:
+            res = [str(r[0]) for r in db.conn.execute("PRAGMA integrity_check").fetchall()]
+            is_ok = len(res) == 1 and res[0].lower() == "ok"
+            return {"ok": True, "passed": is_ok, "messages": res}
+        finally:
+            db.close()
+
+    if action == "vacuum":
+        before_bytes = DB_PATH.stat().st_size if DB_PATH.exists() else 0
+        db = get_db()
+        try:
+            db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            db.conn.execute("VACUUM")
+            db.conn.execute("ANALYZE")
+        finally:
+            db.close()
+        after_bytes = DB_PATH.stat().st_size if DB_PATH.exists() else 0
+        saved_kb = round(max(0, before_bytes - after_bytes) / 1024.0, 1)
+        return {
+            "ok": True,
+            "before_bytes": before_bytes,
+            "after_bytes": after_bytes,
+            "saved_kb": saved_kb,
+        }
+
+    if action == "backup":
+        if not webview.windows:
+            return {"ok": False, "error": "Desktop window not initialized."}
+
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        default_name = f"astro_logbook_backup_{ts}.db"
+        save_dialog = (
+            webview.FileDialog.SAVE
+            if hasattr(webview, "FileDialog")
+            else webview.SAVE_DIALOG
+        )
+        selected = webview.windows[0].create_file_dialog(
+            save_dialog,
+            save_filename=default_name,
+            file_types=("SQLite Database (*.db)", "All Files (*.*)"),
+        )
+        if not selected:
+            return {"ok": False, "cancelled": True}
+
+        out_path = Path(selected if isinstance(selected, str) else selected[0])
+        if out_path.suffix.lower() != ".db":
+            out_path = out_path.with_suffix(".db")
+
+        src_db = get_db()
+        try:
+            with sqlite3.connect(str(out_path)) as dst_conn:
+                src_db.conn.backup(dst_conn)
+        finally:
+            src_db.close()
+
+        log.info("Database backup created at: %s", out_path)
+        return {"ok": True, "path": str(out_path)}
+
+    if action == "cleanup_orphans":
+        db = get_db()
+        try:
+            tables = _goodies_list_allowed_tables(db.conn)
+            del_scanned = 0
+            del_targets = 0
+            if "scanned_files" in tables and "sessions" in tables:
+                cur = db.conn.execute(
+                    "DELETE FROM scanned_files WHERE session_id IS NOT NULL AND session_id NOT IN (SELECT id FROM sessions)"
+                )
+                del_scanned = cur.rowcount or 0
+            if "targets" in tables and "sessions" in tables:
+                cur2 = db.conn.execute(
+                    "DELETE FROM targets WHERE id NOT IN (SELECT DISTINCT target_id FROM sessions WHERE target_id IS NOT NULL)"
+                )
+                del_targets = cur2.rowcount or 0
+            db.conn.commit()
+            return {
+                "ok": True,
+                "deleted_scanned_files": del_scanned,
+                "deleted_empty_targets": del_targets,
+            }
+        finally:
+            db.close()
+
+    raise HTTPException(status_code=400, detail=f"Unknown maintenance action: {action}")
+
+# ==============================================================================
+# GOODIES SUB-TAB 3: PORTFOLIO ANALYTICS & ALL-SKY MAP
+# ==============================================================================
+
+def _goodies_filter_color(filter_name: str) -> str:
+    """Return a consistent hex color for an astronomical filter channel."""
+    fn = (filter_name or "").strip().lower()
+    if any(k in fn for k in ("ha", "h-alpha", "halpha", "sii", "s2", "sulfur")):
+        return "#f43f5e"  # rose-500
+    if any(k in fn for k in ("oiii", "o3", "oxygen")):
+        return "#06b6d4"  # cyan-500
+    if any(k in fn for k in ("ultimate", "extreme", "enhance", "dual", "duo", "alp-t")):
+        return "#a855f7"  # purple-500
+    if fn in ("r", "red"):
+        return "#ef4444"
+    if fn in ("g", "green"):
+        return "#22c55e"
+    if fn in ("b", "blue"):
+        return "#3b82f6"
+    if fn in ("l", "lum", "luminance", "uv/ir", "uvir", "no filter", ""):
+        return "#f59e0b"  # amber-500
+    return "#38bdf8"      # sky-400
+
+
+@app.get("/api/goodies/portfolio-stats")
+def api_goodies_portfolio_stats(year: str = Query(default="ALL")):
+    """Compute comprehensive portfolio analytics (KPIs, filters, DSO types, monthly trend, top targets, sky coords)."""
+    db = get_db()
+    try:
+        year_clean = (year or "ALL").strip().upper()
+        where_clauses = ["UPPER(COALESCE(s.source_type, 'FITS')) != 'PLANNED'"]
+        params: list = []
+        if year_clean != "ALL" and year_clean.isdigit():
+            where_clauses.append("SUBSTR(s.session_date, 1, 4) = ?")
+            params.append(year_clean)
+        where_sql = " AND ".join(where_clauses)
+
+        # Available distinct years for filter selector
+        year_rows = db.conn.execute(
+            """
+            SELECT DISTINCT SUBSTR(session_date, 1, 4) AS yr
+            FROM sessions
+            WHERE UPPER(COALESCE(source_type, 'FITS')) != 'PLANNED'
+              AND LENGTH(session_date) >= 4
+            ORDER BY yr DESC
+            """
+        ).fetchall()
+        available_years = [str(r[0]) for r in year_rows if r[0] and str(r[0]).isdigit()]
+
+        # Core KPI totals
+        kpi_row = db.conn.execute(
+            f"""
+            SELECT
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS total_hours,
+                COALESCE(SUM(s.frame_count), 0) AS total_frames,
+                COUNT(DISTINCT s.target_id) AS imaged_targets,
+                COUNT(DISTINCT s.session_date) AS imaging_nights,
+                COUNT(s.id) AS total_sessions
+            FROM sessions s
+            WHERE {where_sql}
+            """,
+            params,
+        ).fetchone()
+
+        total_hours = round(float(kpi_row["total_hours"] or 0.0), 2)
+        total_frames = int(kpi_row["total_frames"] or 0)
+        imaged_targets = int(kpi_row["imaged_targets"] or 0)
+        imaging_nights = int(kpi_row["imaging_nights"] or 0)
+        total_sessions = int(kpi_row["total_sessions"] or 0)
+
+        # Longest single night
+        best_night_row = db.conn.execute(
+            f"""
+            SELECT s.session_date, COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS hrs
+            FROM sessions s
+            WHERE {where_sql}
+            GROUP BY s.session_date
+            ORDER BY hrs DESC
+            LIMIT 1
+            """,
+            params,
+        ).fetchone()
+        longest_night = {
+            "date": str(best_night_row["session_date"]) if best_night_row else "N/A",
+            "hours": round(float(best_night_row["hrs"] or 0.0), 2) if best_night_row else 0.0,
+        }
+
+        # Filter breakdown
+        flt_rows = db.conn.execute(
+            f"""
+            SELECT
+                COALESCE(NULLIF(TRIM(s.filter_name), ''), 'No Filter') AS fname,
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS hrs,
+                COALESCE(SUM(s.frame_count), 0) AS frames
+            FROM sessions s
+            WHERE {where_sql}
+            GROUP BY LOWER(COALESCE(NULLIF(TRIM(s.filter_name), ''), 'No Filter'))
+            ORDER BY hrs DESC
+            """,
+            params,
+        ).fetchall()
+        filters_breakdown = []
+        for r in flt_rows:
+            hrs = round(float(r["hrs"] or 0.0), 2)
+            pct = round((hrs / total_hours) * 100.0, 1) if total_hours > 0 else 0.0
+            filters_breakdown.append({
+                "name": str(r["fname"]),
+                "hours": hrs,
+                "frames": int(r["frames"] or 0),
+                "pct": pct,
+                "color": _goodies_filter_color(str(r["fname"])),
+            })
+
+        # Object type breakdown
+        type_rows = db.conn.execute(
+            f"""
+            SELECT
+                COALESCE(NULLIF(TRIM(t.target_type), ''), 'Unknown') AS ttype,
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS hrs,
+                COUNT(DISTINCT t.id) AS target_cnt
+            FROM sessions s
+            JOIN targets t ON t.id = s.target_id
+            WHERE {where_sql}
+            GROUP BY COALESCE(NULLIF(TRIM(t.target_type), ''), 'Unknown')
+            ORDER BY hrs DESC
+            """,
+            params,
+        ).fetchall()
+        types_breakdown = []
+        for r in type_rows:
+            hrs = round(float(r["hrs"] or 0.0), 2)
+            pct = round((hrs / total_hours) * 100.0, 1) if total_hours > 0 else 0.0
+            types_breakdown.append({
+                "type": str(r["ttype"]),
+                "hours": hrs,
+                "targets": int(r["target_cnt"] or 0),
+                "pct": pct,
+            })
+
+        # Monthly integration trend (YYYY-MM)
+        month_rows = db.conn.execute(
+            f"""
+            SELECT
+                SUBSTR(s.session_date, 1, 7) AS ym,
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS hrs,
+                COUNT(DISTINCT s.session_date) AS nights
+            FROM sessions s
+            WHERE {where_sql} AND LENGTH(s.session_date) >= 7
+            GROUP BY ym
+            ORDER BY ym ASC
+            """,
+            params,
+        ).fetchall()
+        monthly_trend = [
+            {
+                "ym": str(r["ym"]),
+                "hours": round(float(r["hrs"] or 0.0), 2),
+                "nights": int(r["nights"] or 0),
+            }
+            for r in month_rows
+        ]
+
+        # Rig usage breakdown
+        rig_rows = db.conn.execute(
+            f"""
+            SELECT
+                COALESCE(r.name, 'Unassigned Rig') AS rname,
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS hrs,
+                COUNT(s.id) AS sess_cnt
+            FROM sessions s
+            LEFT JOIN rigs r ON r.id = s.rig_id
+            WHERE {where_sql}
+            GROUP BY rname
+            ORDER BY hrs DESC
+            """,
+            params,
+        ).fetchall()
+        rigs_breakdown = [
+            {
+                "name": str(r["rname"]),
+                "hours": round(float(r["hrs"] or 0.0), 2),
+                "sessions": int(r["sess_cnt"] or 0),
+                "pct": round((float(r["hrs"] or 0.0) / total_hours) * 100.0, 1) if total_hours > 0 else 0.0,
+            }
+            for r in rig_rows
+        ]
+
+        # Top 10 targets by integration hours
+        top_rows = db.conn.execute(
+            f"""
+            SELECT
+                t.id,
+                t.canonical_name,
+                COALESCE(t.common_name, '') AS common_name,
+                COALESCE(t.target_type, 'Unknown') AS target_type,
+                COALESCE(t.status, 'In Progress') AS status,
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS hrs,
+                COALESCE(SUM(s.frame_count), 0) AS frames,
+                COUNT(DISTINCT s.session_date) AS nights
+            FROM sessions s
+            JOIN targets t ON t.id = s.target_id
+            WHERE {where_sql}
+            GROUP BY t.id
+            ORDER BY hrs DESC
+            LIMIT 10
+            """,
+            params,
+        ).fetchall()
+        top_targets = [
+            {
+                "id": int(r["id"]),
+                "name": str(r["canonical_name"]),
+                "common_name": str(r["common_name"]),
+                "type": str(r["target_type"]),
+                "status": str(r["status"]),
+                "hours": round(float(r["hrs"] or 0.0), 2),
+                "frames": int(r["frames"] or 0),
+                "nights": int(r["nights"] or 0),
+            }
+            for r in top_rows
+        ]
+
+        # All portfolio targets with valid RA/DEC for the All-Sky Map
+        sky_rows = db.conn.execute(
+            """
+            SELECT
+                t.id,
+                t.canonical_name,
+                COALESCE(t.common_name, '') AS common_name,
+                COALESCE(t.target_type, 'Unknown') AS target_type,
+                COALESCE(t.status, 'In Progress') AS status,
+                t.ra_deg,
+                t.dec_deg,
+                COALESCE(SUM(CASE WHEN UPPER(COALESCE(s.source_type, 'FITS')) != 'PLANNED' THEN s.total_integration_sec ELSE 0 END), 0) / 3600.0 AS hrs
+            FROM targets t
+            LEFT JOIN sessions s ON s.target_id = t.id
+            WHERE t.ra_deg IS NOT NULL AND t.dec_deg IS NOT NULL
+            GROUP BY t.id
+            ORDER BY hrs DESC
+            """
+        ).fetchall()
+        sky_targets = [
+            {
+                "id": int(r["id"]),
+                "name": str(r["canonical_name"]),
+                "common_name": str(r["common_name"]),
+                "type": str(r["target_type"]),
+                "status": str(r["status"]),
+                "ra_deg": round(float(r["ra_deg"]), 4),
+                "dec_deg": round(float(r["dec_deg"]), 4),
+                "hours": round(float(r["hrs"] or 0.0), 2),
+            }
+            for r in sky_rows
+        ]
+
+        return {
+            "ok": True,
+            "year": year_clean,
+            "available_years": available_years,
+            "kpis": {
+                "total_hours": total_hours,
+                "total_frames": total_frames,
+                "imaged_targets": imaged_targets,
+                "imaging_nights": imaging_nights,
+                "total_sessions": total_sessions,
+                "avg_hours_per_night": round(total_hours / imaging_nights, 2) if imaging_nights > 0 else 0.0,
+                "longest_night": longest_night,
+            },
+            "filters": filters_breakdown,
+            "types": types_breakdown,
+            "rigs": rigs_breakdown,
+            "monthly": monthly_trend,
+            "top_targets": top_targets,
+            "sky_targets": sky_targets,
+        }
+    finally:
+        db.close()
+
+# ==============================================================================
+# GOODIES SUB-TAB 5: ANNUAL ASTRONOMICAL EVENTS & METEOR SHOWERS
+# ==============================================================================
+
+_METEOR_SHOWERS_CATALOG = [
+    {
+        "name": "Quadrantids",
+        "month": 1,
+        "day": 3,
+        "active": "Dec 28 – Jan 12",
+        "zhr": 110,
+        "radiant": "Boötes (RA 15h 20m, Dec +49°)",
+        "velocity_kms": 41,
+        "parent": "2003 EH1 (Asteroid)",
+        "notes": "Sharp peak lasting ~6 hours; best after midnight from Northern Hemisphere.",
+    },
+    {
+        "name": "Lyrids",
+        "month": 4,
+        "day": 22,
+        "active": "Apr 14 – Apr 30",
+        "zhr": 18,
+        "radiant": "Lyra (RA 18h 04m, Dec +34°)",
+        "velocity_kms": 49,
+        "parent": "C/1861 G1 (Thatcher)",
+        "notes": "Known for occasional bright fireballs and persistent ionized trails.",
+    },
+    {
+        "name": "Eta Aquariids",
+        "month": 5,
+        "day": 6,
+        "active": "Apr 19 – May 28",
+        "zhr": 50,
+        "radiant": "Aquarius (RA 22h 32m, Dec -01°)",
+        "velocity_kms": 66,
+        "parent": "1P/Halley",
+        "notes": "Very fast meteors; low radiant before dawn at mid-northern latitudes.",
+    },
+    {
+        "name": "Southern Delta Aquariids",
+        "month": 7,
+        "day": 30,
+        "active": "Jul 12 – Aug 23",
+        "zhr": 25,
+        "radiant": "Aquarius (RA 22h 40m, Dec -16°)",
+        "velocity_kms": 41,
+        "parent": "96P/Machholz",
+        "notes": "Steady faint-to-medium meteors overlapping early Perseids.",
+    },
+    {
+        "name": "Perseids",
+        "month": 8,
+        "day": 12,
+        "active": "Jul 17 – Aug 24",
+        "zhr": 100,
+        "radiant": "Perseus (RA 03h 12m, Dec +58°)",
+        "velocity_kms": 59,
+        "parent": "109P/Swift-Tuttle",
+        "notes": "Premier summer meteor shower; warm nights and frequent bright fireballs.",
+    },
+    {
+        "name": "Draconids",
+        "month": 10,
+        "day": 8,
+        "active": "Oct 6 – Oct 10",
+        "zhr": 10,
+        "radiant": "Draco (RA 17h 28m, Dec +54°)",
+        "velocity_kms": 20,
+        "parent": "21P/Giacobini-Zinner",
+        "notes": "Best observed in the evening hours; slow-moving meteors.",
+    },
+    {
+        "name": "Orionids",
+        "month": 10,
+        "day": 21,
+        "active": "Oct 2 – Nov 7",
+        "zhr": 20,
+        "radiant": "Orion (RA 06h 20m, Dec +16°)",
+        "velocity_kms": 66,
+        "parent": "1P/Halley",
+        "notes": "Second annual shower from Halley's Comet; broad multi-night plateau.",
+    },
+    {
+        "name": "Southern Taurids",
+        "month": 11,
+        "day": 5,
+        "active": "Sep 10 – Nov 20",
+        "zhr": 5,
+        "radiant": "Taurus (RA 03h 28m, Dec +15°)",
+        "velocity_kms": 27,
+        "parent": "2P/Encke",
+        "notes": "Low rate but famous for slow, brilliant Halloween/November fireballs.",
+    },
+    {
+        "name": "Northern Taurids",
+        "month": 11,
+        "day": 12,
+        "active": "Oct 20 – Dec 10",
+        "zhr": 5,
+        "radiant": "Taurus (RA 03h 52m, Dec +22°)",
+        "velocity_kms": 29,
+        "parent": "2P/Encke",
+        "notes": "Combines with Southern Taurids for fireball-rich widefield captures.",
+    },
+    {
+        "name": "Leonids",
+        "month": 11,
+        "day": 17,
+        "active": "Nov 6 – Nov 30",
+        "zhr": 15,
+        "radiant": "Leo (RA 10h 08m, Dec +22°)",
+        "velocity_kms": 71,
+        "parent": "55P/Tempel-Tuttle",
+        "notes": "Fastest major meteor shower (71 km/s); best after midnight.",
+    },
+    {
+        "name": "Geminids",
+        "month": 12,
+        "day": 14,
+        "active": "Dec 4 – Dec 20",
+        "zhr": 150,
+        "radiant": "Gemini (RA 07h 28m, Dec +33°)",
+        "velocity_kms": 35,
+        "parent": "3200 Phaethon",
+        "notes": "Strongest reliable annual shower; active all night from dusk to dawn.",
+    },
+    {
+        "name": "Ursids",
+        "month": 12,
+        "day": 22,
+        "active": "Dec 17 – Dec 26",
+        "zhr": 10,
+        "radiant": "Ursa Minor (RA 14h 28m, Dec +76°)",
+        "velocity_kms": 33,
+        "parent": "8P/Tuttle",
+        "notes": "Circumpolar radiant near Polaris; coincides with winter solstice.",
+    },
+]
+
+
+def _goodies_solstice_equinox_events(year: int) -> list[dict]:
+    """Compute approximate local dates/times for Equinoxes and Solstices (Meeus Ch. 27)."""
+    Y = (year - 2000.0) / 1000.0
+    jde_bases = [
+        ("Vernal Equinox (Spring)", 2451623.80984 + 365242.37404 * Y + 0.05169 * Y**2 - 0.00411 * Y**3),
+        ("Summer Solstice", 2451716.56767 + 365241.62603 * Y + 0.00325 * Y**2 + 0.00888 * Y**3),
+        ("Autumnal Equinox", 2451810.21715 + 365242.01767 * Y - 0.11575 * Y**2 + 0.00337 * Y**3),
+        ("Winter Solstice", 2451900.05952 + 365242.74049 * Y - 0.06223 * Y**2 - 0.00823 * Y**3),
+    ]
+    terms = [
+        (485, 324.96, 1934.136), (203, 337.23, 32964.467), (199, 342.08, 20.186),
+        (182, 27.85, 445267.112), (156, 73.14, 45036.886), (136, 171.52, 22518.443),
+        (77, 222.54, 65928.934), (74, 296.72, 3034.906), (70, 243.58, 9037.513),
+        (58, 119.81, 33718.147), (52, 297.17, 150.678), (50, 21.02, 2281.226),
+    ]
+
+    local_tz = datetime.now().astimezone().tzinfo or timezone.utc
+
+    out = []
+    for title, jde0 in jde_bases:
+        T = (jde0 - 2451545.0) / 36525.0
+        W = 35999.373 * T - 2.47
+        dL = 1.0 + 0.0334 * math.cos(math.radians(W)) + 0.0007 * math.cos(math.radians(2 * W))
+        S = sum(A * math.cos(math.radians(B + C * T)) for A, B, C in terms)
+        jde = jde0 + (0.00001 * S) / dL
+        unix_ts = (jde - 2440587.5) * 86400.0
+        dt_local = datetime.fromtimestamp(unix_ts, tz=timezone.utc).astimezone(local_tz)
+        tz_abbr = dt_local.tzname() or "Local"
+        out.append({
+            "category": "season",
+            "title": title,
+            "date": dt_local.strftime("%Y-%m-%d"),
+            "time_utc": dt_local.strftime(f"%H:%M {tz_abbr}"),
+            "subtitle": "Astronomical Season Marker (Local Time)",
+            "notes": (
+                "Longest astronomical night of the year — peak deep-sky season."
+                if "Winter" in title
+                else ("Shortest astronomical night at mid-northern latitudes." if "Summer" in title else "Equal day and night (~12h); prime galaxy & Milky Way transition.")
+            ),
+        })
+    return out
+
+
+def _goodies_lunar_extremes(year: int) -> list[dict]:
+    """Detect Supermoons (Full Moons near lunar perigee) and New Moon Dark-Sky weekends."""
+    import math
+    from datetime import timezone
+
+    local_now = datetime.now().astimezone()
+    tz = local_now.tzinfo or timezone.utc
+    start_dt = datetime(year, 1, 1, 23, 30, 0, tzinfo=tz)
+
+    events = []
+    prev_illum = None
+    prev2_illum = None
+    prev_date = None
+    prev_jd = None
+
+    for day_offset in range(367):
+        cur_dt = start_dt + timedelta(days=day_offset)
+        if cur_dt.year > year + 1:
+            break
+        jd = _goodies_dt_to_jd(cur_dt.astimezone(timezone.utc))
+        st = _goodies_moon_state(jd)
+        illum = st["illum"]
+
+        if prev_illum is not None and prev2_illum is not None and prev_date and prev_date.startswith(f"{year:04d}-"):
+            # Local maximum in illumination -> Full Moon
+            if prev_illum >= prev2_illum and prev_illum > illum and prev_illum >= 98.0:
+                T = (prev_jd - 2451545.0) / 36525.0
+                # Moon mean anomaly Mp (0 deg = perigee, 180 deg = apogee)
+                Mp = (134.9633964 + 477198.8675055 * T) % 360.0
+                dist_from_perigee = min(Mp, 360.0 - Mp)
+                if dist_from_perigee <= 32.0:
+                    events.append({
+                        "category": "lunar",
+                        "title": "Supermoon (Full Moon at Perigee)",
+                        "date": prev_date,
+                        "time_utc": "All Night",
+                        "subtitle": f"Illumination {prev_illum:.1f}% • Perigee proximity",
+                        "notes": "Up to ~14% larger apparent diameter and ~30% brighter than an apogee Full Moon.",
+                    })
+                elif dist_from_perigee >= 152.0:
+                    events.append({
+                        "category": "lunar",
+                        "title": "Micromoon (Full Moon at Apogee)",
+                        "date": prev_date,
+                        "time_utc": "All Night",
+                        "subtitle": f"Illumination {prev_illum:.1f}% • Apogee proximity",
+                        "notes": "Full Moon near farthest orbital point from Earth.",
+                    })
+
+        prev2_illum = prev_illum
+        prev_illum = illum
+        prev_date = cur_dt.strftime("%Y-%m-%d")
+        prev_jd = jd
+
+    return events
+
+
+@app.get("/api/goodies/events")
+def api_goodies_events(year: int = Query(default=2026, ge=1990, le=2100)):
+    """Return annual meteor showers, equinoxes/solstices, and notable lunar events with Moon conditions."""
+    from datetime import timezone
+
+    lat, lon, loc_name = _goodies_get_observer()
+    local_now = datetime.now().astimezone()
+    tz = local_now.tzinfo or timezone.utc
+
+    items = []
+
+    # 1. Meteor showers with Moon illumination on peak night
+    for sh in _METEOR_SHOWERS_CATALOG:
+        dt_local = datetime(year, sh["month"], sh["day"], 23, 59, 0, tzinfo=tz)
+        jd = _goodies_dt_to_jd(dt_local.astimezone(timezone.utc))
+        mst = _goodies_moon_state(jd)
+        illum = mst["illum"]
+        if illum <= 20.0:
+            moon_rating = "Favorable Dark Sky"
+            rating_tone = "emerald"
+        elif illum <= 55.0:
+            moon_rating = "Partial Moon Interference"
+            rating_tone = "amber"
+        else:
+            moon_rating = "Bright Moon Interference"
+            rating_tone = "rose"
+
+        items.append({
+            "category": "meteor",
+            "title": f"{sh['name']} Meteor Shower",
+            "date": f"{year:04d}-{sh['month']:02d}-{sh['day']:02d}",
+            "time_utc": f"ZHR ~{sh['zhr']}/hr",
+            "subtitle": f"Active: {sh['active']} • Radiant: {sh['radiant']}",
+            "zhr": sh["zhr"],
+            "velocity_kms": sh["velocity_kms"],
+            "parent": sh["parent"],
+            "moon_illum": illum,
+            "moon_phase": mst["phase_name"],
+            "moon_rating": moon_rating,
+            "rating_tone": rating_tone,
+            "notes": sh["notes"],
+        })
+
+    # 2. Seasons (Equinoxes & Solstices)
+    for ev in _goodies_solstice_equinox_events(year):
+        dt_local = datetime.strptime(ev["date"], "%Y-%m-%d").replace(hour=23, minute=59, tzinfo=tz)
+        mst = _goodies_moon_state(_goodies_dt_to_jd(dt_local.astimezone(timezone.utc)))
+        ev["moon_illum"] = mst["illum"]
+        ev["moon_phase"] = mst["phase_name"]
+        ev["moon_rating"] = f"Moon {mst['illum']:.0f}%"
+        ev["rating_tone"] = "sky"
+        items.append(ev)
+
+    # 3. Supermoons / Micromoons
+    for lev in _goodies_lunar_extremes(year):
+        lev["moon_illum"] = 99.5
+        lev["moon_phase"] = "Full Moon"
+        lev["moon_rating"] = "Full Moon"
+        lev["rating_tone"] = "amber"
+        items.append(lev)
+
+    items.sort(key=lambda x: x["date"])
+
+    return {
+        "ok": True,
+        "year": year,
+        "observer": {"lat": lat, "lon": lon, "name": loc_name},
+        "events": items,
+    }
+
+# ==============================================================================
+# GOODIES SUB-TAB 6: MOSAIC FRAMING & N.I.N.A. EXPORT
+# ==============================================================================
+
+@app.post("/api/goodies/mosaic/export-nina")
+def api_goodies_mosaic_export_nina(body: dict):
+    """Export computed multi-panel mosaic coordinates to a N.I.N.A. Advanced Sequencer JSON file."""
+    body = body or {}
+    target_name = str(body.get("target_name") or "Mosaic_Target").strip()
+    panels = body.get("panels") or []
+    rotation = float(body.get("rotation_deg") or 0.0)
+
+    if not panels:
+        return {"ok": False, "error": "No mosaic panels provided."}
+
+    if not webview.windows:
+        return {"ok": False, "error": "Desktop window not initialized."}
+
+    safe_slug = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in target_name).strip("_") or "Mosaic"
+    default_name = f"NINA_Mosaic_{safe_slug}_{len(panels)}panels.json"
+
+    save_dialog = (
+        webview.FileDialog.SAVE
+        if hasattr(webview, "FileDialog")
+        else webview.SAVE_DIALOG
+    )
+    selected = webview.windows[0].create_file_dialog(
+        save_dialog,
+        save_filename=default_name,
+        file_types=("N.I.N.A. Sequence (*.json)", "All Files (*.*)"),
+    )
+    if not selected:
+        return {"ok": False, "cancelled": True}
+
+    out_path = Path(selected if isinstance(selected, str) else selected[0])
+    if out_path.suffix.lower() != ".json":
+        out_path = out_path.with_suffix(".json")
+
+    nina_targets = []
+    for p in panels:
+        ra_deg = float(p.get("ra_deg") or 0.0)
+        dec_deg = float(p.get("dec_deg") or 0.0)
+        ra_hours_total = (ra_deg % 360.0) / 15.0
+        ra_h = int(ra_hours_total)
+        ra_m = int((ra_hours_total - ra_h) * 60.0)
+        ra_s = round(((ra_hours_total - ra_h) * 60.0 - ra_m) * 60.0, 2)
+
+        dec_sign = -1 if dec_deg < 0 else 1
+        dec_abs = abs(dec_deg)
+        dec_d = int(dec_abs)
+        dec_m = int((dec_abs - dec_d) * 60.0)
+        dec_s = round(((dec_abs - dec_d) * 60.0 - dec_m) * 60.0, 2)
+
+        nina_targets.append({
+            "Name": f"{target_name} - {p.get('label', 'Panel')}",
+            "Coordinates": {
+                "RAHours": ra_h,
+                "RAMinutes": ra_m,
+                "RASeconds": ra_s,
+                "NegativeDec": dec_sign < 0,
+                "DecDegrees": dec_d,
+                "DecMinutes": dec_m,
+                "DecSeconds": dec_s,
+                "Epoch": "J2000",
+            },
+            "Rotation": round(rotation, 1),
+            "RADegrees": round(ra_deg, 6),
+            "DecDegreesDecimal": round(dec_deg, 6),
+        })
+
+    nina_payload = {
+        "Generator": "AstroLogbook Mosaic Framing Planner",
+        "TargetBaseName": target_name,
+        "PanelCount": len(nina_targets),
+        "RotationDeg": round(rotation, 1),
+        "Targets": nina_targets,
+    }
+
+    out_path.write_text(json.dumps(nina_payload, indent=2), encoding="utf-8")
+    return {"ok": True, "path": str(out_path)}
 
 # =============================================================================
 # FITS DEDUPE & ORGANIZER ENDPOINTS (UNIFIED DB)

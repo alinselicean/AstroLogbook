@@ -1220,7 +1220,7 @@ def api_scan_fits():
                 folder,
                 imported,
                 len(auto_skipped),
-)
+            )
             return {
                 "status": "ok",
                 "imported_sessions": imported,
@@ -1230,6 +1230,22 @@ def api_scan_fits():
     finally:
         db.close()
 
+@app.post("/api/sessions/resync-disk")
+def api_resync_sessions_with_disk():
+    """Verify mounted drive labels and soft-delete missing FITS files in scanned_files."""
+    db = get_db()
+    try:
+        res = db.resync_sessions_with_disk(get_drive_volume_label)
+        log.info(
+            "Disk resync finished: checked=%d skipped=%d marked_missing=%d restored=%d",
+            res["checked_sessions"],
+            res["skipped_offline_or_mismatch"],
+            res["marked_missing"],
+            res["restored_found"],
+        )
+        return {"ok": True, **res}
+    finally:
+        db.close()
 
 # =============================================================================
 # PLANNER, CATALOG & EXPORTS (N.I.N.A. .JSON & iCALENDAR .ICS)

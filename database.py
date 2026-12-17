@@ -3,6 +3,7 @@ import re
 import sqlite3
 import shutil
 from models import Session, Target
+import os
 
 WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "AE AURIGAE": ("AE Aurigae Star", "Star"),
@@ -276,7 +277,8 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE scanned_files ADD COLUMN mtime REAL")
         if "session_id" not in sf_cols:
             self.conn.execute("ALTER TABLE scanned_files ADD COLUMN session_id INTEGER")
-
+        if "is_missing" not in sf_cols:
+            self.conn.execute("ALTER TABLE scanned_files ADD COLUMN is_missing INTEGER DEFAULT 0")
         if "size_bytes" in sf_cols:
             self.conn.execute("UPDATE scanned_files SET file_size = size_bytes WHERE file_size IS NULL")
 
@@ -557,6 +559,86 @@ class LogbookDatabase:
                 records,
             )
         self.conn.commit()
+
+    def resync_sessions_with_disk(self, get_label_fn) -> dict:
+        """
+        Checks every session's folder_path against disk, verifying the OS drive_label first.
+        Performs a soft-delete (is_missing = 1) in scanned_files for files removed from Explorer,
+        and restores is_missing = 0 if previously missing files reappear.
+        Never deletes sessions or targets.
+        """
+        sessions = self.conn.execute(
+            """
+            SELECT id, folder_path, drive_label, frame_count
+            FROM sessions
+            WHERE UPPER(COALESCE(source_type, 'FITS')) != 'PLANNED'
+              AND folder_path IS NOT NULL AND TRIM(folder_path) != ''
+            """
+        ).fetchall()
+
+        stats = {
+            "checked_sessions": 0,
+            "skipped_offline_or_mismatch": 0,
+            "marked_missing": 0,
+            "restored_found": 0,
+            "details": [],
+        }
+
+        for s in sessions:
+            sid = int(s["id"])
+            folder = str(s["folder_path"]).strip()
+            expected_label = str(s["drive_label"] or "").strip()
+
+            drive_root = os.path.splitdrive(folder)[0] + "\\"
+            if not os.path.exists(drive_root) or not os.path.isdir(folder):
+                stats["skipped_offline_or_mismatch"] += 1
+                continue
+
+            # Safety guard: verify mounted drive_label matches the one stored in the session
+            if expected_label:
+                current_label = get_label_fn(folder)
+                if not current_label or current_label.lower() != expected_label.lower():
+                    stats["skipped_offline_or_mismatch"] += 1
+                    continue
+
+            stats["checked_sessions"] += 1
+            rows = self.conn.execute(
+                "SELECT file_path, COALESCE(is_missing, 0) AS is_missing FROM scanned_files WHERE session_id = ?",
+                (sid,),
+            ).fetchall()
+
+            s_missing = 0
+            s_restored = 0
+            for r in rows:
+                fp = r["file_path"]
+                was_missing = int(r["is_missing"]) == 1
+                exists_now = Path(fp).is_file()
+
+                if not exists_now and not was_missing:
+                    self.conn.execute(
+                        "UPDATE scanned_files SET is_missing = 1 WHERE file_path = ?",
+                        (fp,),
+                    )
+                    stats["marked_missing"] += 1
+                    s_missing += 1
+                elif exists_now and was_missing:
+                    self.conn.execute(
+                        "UPDATE scanned_files SET is_missing = 0 WHERE file_path = ?",
+                        (fp,),
+                    )
+                    stats["restored_found"] += 1
+                    s_restored += 1
+
+            if s_missing > 0 or s_restored > 0:
+                stats["details"].append({
+                    "session_id": sid,
+                    "folder": folder,
+                    "marked_missing": s_missing,
+                    "restored": s_restored,
+                })
+
+        self.conn.commit()
+        return stats
 
     # =========================================================================
     # RIGS & EQUIPMENT QUERIES
@@ -893,7 +975,9 @@ class LogbookDatabase:
                 s.*,
                 COALESCE(r.name, 'Unassigned Rig') AS rig_name,
                 c.name AS effective_camera_name,
-                c.is_mono AS is_mono
+                c.is_mono AS is_mono,
+                (SELECT COUNT(*) FROM scanned_files sf WHERE sf.session_id = s.id AND COALESCE(sf.is_missing, 0) = 1) AS missing_files_count,
+                (SELECT COUNT(*) FROM scanned_files sf WHERE sf.session_id = s.id) AS tracked_files_count
             FROM sessions s
             LEFT JOIN rigs r ON s.rig_id = r.id
             LEFT JOIN cameras c ON COALESCE(s.camera_id, r.camera_id) = c.id

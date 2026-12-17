@@ -486,8 +486,18 @@
         <div id="split-logbook" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <div id="split-logbook-left" style="width: 42%" class="min-w-[280px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div data-help="logbook_portfolio" class="p-3 border-b border-slate-800/80 flex items-center gap-2">
-              <input id="log-search" oninput="renderPortfolio(true)" type="text" placeholder="Search target (M 31, Trunk, Veil...)"
-                class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/70 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-400" />
+              <div class="relative flex-1 min-w-[200px]">
+                <input id="logbook-search" type="text"
+                  placeholder="Search target (M 31, Trunk, Veil...)"
+                  oninput="onLogbookSearchInput(this)"
+                  class="w-full bg-slate-950/80 border border-slate-700/80 rounded-lg pl-3 pr-7 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400/60" />
+                <button type="button" id="logbook-search-clear"
+                  onclick="clearLogbookSearch()"
+                  title="Clear search"
+                  class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 text-sm leading-none px-1 cursor-pointer">
+                  ×
+                </button>
+              </div>
               <select id="log-sort" onchange="renderPortfolio(true)" title="Sort portfolio targets"
                 class="bg-slate-950/70 border border-slate-700/70 rounded-lg px-2 py-1.5 text-xs focus:outline-none">
                 <option value="newest" selected>Newest first</option>
@@ -505,17 +515,6 @@
                 </svg>
                 <span>Filters</span>
                 <span id="filters-active-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-sky-500 text-slate-950">0</span>
-              </button>
-              <button onclick="enrichPortfolioNames()" title="Auto-fill friendly names & 3-letter object types from catalog"
-                class="px-2.5 py-1.5 rounded-lg text-xs bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 whitespace-nowrap cursor-pointer">
-                ✨ Enrich
-              </button>
-              <button id="btn-refresh-portfolio" onclick="refreshLogbookData()" title="Refresh Portfolio & Sessions from database"
-                class="w-7 h-7 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 active:scale-95 text-sky-300 border border-sky-400/35 flex items-center justify-center shrink-0 transition cursor-pointer">
-                <svg id="icon-refresh-portfolio" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-                  <path d="M21 3v5h-5" />
-                </svg>
               </button>
             </div>
 
@@ -593,7 +592,24 @@
                 class="px-2.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-sky-400/35 font-semibold transition cursor-pointer">
                 Edit Selected
               </button>
-            </div>            
+            </div>
+
+            <!-- Portfolio Actions Bar -->
+            <div class="flex items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-800/80 bg-slate-950/40 shrink-0">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <label for="portfolio-action-select" class="text-[11px] text-slate-400 shrink-0">Select an action</label>
+                <select id="portfolio-action-select"
+                  class="flex-1 min-w-0 bg-slate-950/90 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-sky-400/60 cursor-pointer">
+                  <option value="refresh">🔄 Refresh Logbook from DB</option>
+                  <option value="resync">💾 Resync with Disk</option>
+                  <option value="enrich">✨ Enrich Metadata</option>
+                </select>
+              </div>
+              <button type="button" id="portfolio-action-exec-btn" onclick="executePortfolioAction()"
+                class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 text-xs font-semibold transition cursor-pointer shrink-0">
+                Execute
+              </button>
+            </div>
             <div id="portfolio-list" class="flex-1 overflow-y-auto divide-y divide-slate-800/50"></div>
             <div id="portfolio-pagination" class="px-3 py-2 border-t border-slate-800/80 bg-slate-950/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 shrink-0"></div>
           </div>
@@ -1080,7 +1096,19 @@
         <!-- Split Workspace: Left (Telemetry Chart + Frame Inspector Card + Subframe Table) | Right (STF Preview + Header) -->
         <div id="split-fits" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <!-- Left Pane -->
-          <div id="split-fits-left" style="width: 50%" class="min-w-[340px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
+          <div id="split-fits-left" style="width: 50%" class="relative min-w-[340px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
+            <!-- FITS Inspector Scanning Overlay -->
+            <div id="fits-scan-overlay"
+              class="hidden absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 rounded-2xl">
+              <div class="w-10 h-10 rounded-full border-4 border-slate-700 border-t-sky-400 animate-spin"></div>
+              <div class="text-sm font-semibold text-slate-100">Scanning FITS subframes...</div>
+              <div class="text-xs text-slate-400 font-mono">
+                Elapsed: <span id="fits-scan-elapsed" class="text-sky-300 font-bold">00:00</span>
+                • Computing HFR / FWHM & star stats
+              </div>
+              <div id="fits-scan-folder-lbl" class="text-[11px] text-slate-500 max-w-md truncate px-4"></div>
+            </div>
+
             <!-- 1. Telemetry Graph (HFR, Sky ADU & Quality Score) -->
             <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/60 shrink-0">
               <div class="flex items-center justify-between text-[10px] mb-1">
@@ -2515,6 +2543,17 @@
     </div>
   </div>
 
+  <!-- Global Disk Scan Overlay -->
+  <div id="global-scan-overlay"
+    class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3">
+    <div class="w-11 h-11 rounded-full border-4 border-slate-700 border-t-emerald-400 animate-spin"></div>
+    <div id="global-scan-title" class="text-sm font-semibold text-slate-100">Scanning disk for FITS sessions...</div>
+    <div class="text-xs text-slate-400 font-mono">
+      Elapsed: <span id="global-scan-elapsed" class="text-emerald-300 font-bold">00:00</span>
+      • Please wait
+    </div>
+  </div>
+
   <!-- ======================================================================= -->
   <!-- MODALS (EDIT TARGET, EDIT EQUIPMENT & SETTINGS)                         -->
   <!-- ======================================================================= -->
@@ -3504,7 +3543,23 @@
         };
       });
     }
-    
+
+    function onLogbookSearchInput(inputEl) {
+      const clearBtn = document.getElementById('logbook-search-clear');
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', !inputEl.value.trim());
+      }
+      renderPortfolio(true);
+    }
+
+    function clearLogbookSearch() {
+      const inp = document.getElementById('logbook-search');
+      if (!inp) return;
+      inp.value = '';
+      onLogbookSearchInput(inp);
+      inp.focus();
+    }
+
     async function init() {
       document.getElementById('icon-slot-edit-target').innerHTML = ICON_PENCIL;
       document.getElementById('icon-slot-del-target').innerHTML = ICON_TRASH;
@@ -4354,6 +4409,75 @@
       if (res.ok) {
         alert(`Catalog enrichment complete: updated ${data.updated} target(s).`);
         init();
+      }
+    }
+
+    async function resyncSessionsWithDisk() {
+      setGlobalScanOverlay(true, 'Resyncing sessions with disk...');
+      try {
+        const res = await fetch('/api/sessions/resync-disk', { method: 'POST' });
+        const data = await res.json();
+        if (!data.ok) {
+          alert('Resync failed.');
+          return;
+        }
+        alert(
+          `Disk Resync complete:\n` +
+          `• Checked sessions: ${data.checked_sessions}\n` +
+          `• Skipped (offline / label mismatch): ${data.skipped_offline_or_mismatch}\n` +
+          `• Newly marked missing (soft-deleted): ${data.marked_missing}\n` +
+          `• Restored (found again): ${data.restored_found}`
+        );
+        if (typeof loadBootstrap === 'function') {
+          await loadBootstrap();
+        } else if (typeof refreshLogbookData === 'function') {
+          await refreshLogbookData();
+        }
+      } finally {
+        setGlobalScanOverlay(false);
+      }
+    }
+    
+    async function executePortfolioAction() {
+      const sel = document.getElementById('portfolio-action-select');
+      const btn = document.getElementById('portfolio-action-exec-btn');
+      const action = sel ? sel.value : 'refresh';
+
+      const prevText = btn ? btn.textContent : 'Execute';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Running...';
+      }
+
+      try {
+        if (action === 'refresh') {
+          if (typeof loadBootstrap === 'function') {
+            await loadBootstrap();
+          } else if (typeof refreshLogbookData === 'function') {
+            await refreshLogbookData();
+          }
+        } else if (action === 'resync') {
+          if (typeof resyncSessionsWithDisk === 'function') {
+            await resyncSessionsWithDisk();
+          }
+        } else if (action === 'enrich') {
+          const res = await fetch('/api/targets/enrich', { method: 'POST' });
+          const data = await res.json();
+          alert(`Metadata enrichment complete: updated ${data.updated ?? 0} target(s).`);
+          if (typeof loadBootstrap === 'function') {
+            await loadBootstrap();
+          } else if (typeof refreshLogbookData === 'function') {
+            await refreshLogbookData();
+          }
+        }
+      } catch (err) {
+        console.error('Portfolio action failed:', err);
+        alert('Action failed. Check logs for details.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
       }
     }
 
@@ -5594,7 +5718,7 @@
 
     function renderPortfolio(resetPage = false) {
       if (resetPage) STATE.pagination.portfolio.page = 1;
-      const q = document.getElementById('log-search').value.toLowerCase();
+      const q = (document.getElementById('logbook-search')?.value || '').toLowerCase();
       const pf = STATE.portfolioFilters;
       const sortMode = document.getElementById('log-sort')?.value || 'newest';
       const box = document.getElementById('portfolio-list');
@@ -6700,15 +6824,6 @@
       a.click();
     }
 
-    async function scanFits() {
-      const res = await fetch('/api/scan/pick-and-run', { method: 'POST' });
-      const data = await res.json();
-      if (data.status === 'ok') {
-        alert(`Scan complete!\nImported/updated: ${data.imported_sessions} session(s)\nExcluded/skipped files: ${data.skipped_files}`);
-        init();
-      }
-    }
-
     function openEditTargetModal() {
       const t = STATE.portfolio.find(x => x.id === STATE.selectedTargetId);
       if (!t) return;
@@ -7219,6 +7334,7 @@
       const btn = document.getElementById('btn-fits-scan');
       btn.disabled = true;
       btn.textContent = 'Analyzing...';
+      setFitsScanningUI(true, folder);
 
       try {
         const res = await fetch('/api/fits/scan', {
@@ -7244,6 +7360,7 @@
           document.getElementById('fits-selected-card')?.classList.add('hidden');
         }
       } finally {
+        setFitsScanningUI(false);
         btn.disabled = false;
         btn.textContent = 'Analyze Subframes';
       }
@@ -7609,7 +7726,37 @@
       });
     }
 
-async function toggleFitsManualRef(idx) {
+    let _fitsScanTimer = null;
+    let _fitsScanStartMs = 0;
+
+    function setFitsScanningUI(active, folderPath = '') {
+      const overlay = document.getElementById('fits-scan-overlay');
+      const elapsedEl = document.getElementById('fits-scan-elapsed');
+      const folderLbl = document.getElementById('fits-scan-folder-lbl');
+
+      if (active) {
+        _fitsScanStartMs = Date.now();
+        if (elapsedEl) elapsedEl.textContent = '00:00';
+        if (folderLbl) folderLbl.textContent = folderPath || '';
+        if (overlay) overlay.classList.remove('hidden');
+
+        if (_fitsScanTimer) clearInterval(_fitsScanTimer);
+        _fitsScanTimer = setInterval(() => {
+          const sec = Math.floor((Date.now() - _fitsScanStartMs) / 1000);
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = String(sec % 60).padStart(2, '0');
+          if (elapsedEl) elapsedEl.textContent = `${mm}:${ss}`;
+        }, 500);
+      } else {
+        if (_fitsScanTimer) {
+          clearInterval(_fitsScanTimer);
+          _fitsScanTimer = null;
+        }
+        if (overlay) overlay.classList.add('hidden');
+      }
+    }
+
+    async function toggleFitsManualRef(idx) {
       const f = FITS_STATE.frames[idx];
       if (!f) return;
       if (f.is_rejected) {
@@ -9094,17 +9241,22 @@ async function toggleFitsManualRef(idx) {
         }
         if (!confirm(`Move ${dups.length} duplicate copy/copies of "${orig.filename}" to Quarantine?`)) return;
 
-        const res = await fetch('/api/dedupe/quarantine', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ paths: dups.map(d => d.path) })
-        });
-        const data = await res.json();
-        if (data.ok) {
-          const stRes = await fetch('/api/dedupe/status');
-          const stData = await stRes.json();
-          if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
-          await queryDedupe(false);
+        setGlobalScanOverlay(true, 'Moving duplicate frames of `${orig.filename}` to Quarantine...');
+        try {
+          const res = await fetch('/api/dedupe/quarantine', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paths: dups.map(d => d.path) })
+          });
+          const data = await res.json();
+          if (data.ok) {
+            const stRes = await fetch('/api/dedupe/status');
+            const stData = await stRes.json();
+            if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+            await queryDedupe(false);
+          }
+        } finally {
+          setGlobalScanOverlay(false);
         }
         if (selEl) selEl.value = 'dummy';
         return;
@@ -9113,18 +9265,23 @@ async function toggleFitsManualRef(idx) {
       if (scope === 'filtered_groups') {
         if (!confirm('Move all duplicate copies from the CURRENTLY FILTERED groups to Quarantine?')) return;
         const filters = getDedupeFiltersPayload();
-        const res = await fetch('/api/dedupe/quarantine', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ all_duplicates_filters: filters })
-        });
-        const data = await res.json();
-        if (data.ok) {
-          alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) from filtered groups to Quarantine.`);
-          const stRes = await fetch('/api/dedupe/status');
-          const stData = await stRes.json();
-          if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
-          await queryDedupe(false);
+        setGlobalScanOverlay(true, 'Moving selected duplicate frames to Quarantine...');
+        try {
+              const res = await fetch('/api/dedupe/quarantine', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ all_duplicates_filters: filters })
+              });
+              const data = await res.json();
+              if (data.ok) {
+                alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) from filtered groups to Quarantine.`);
+                const stRes = await fetch('/api/dedupe/status');
+                const stData = await stRes.json();
+                if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+                await queryDedupe(false);
+              }
+        } finally {
+          setGlobalScanOverlay(false);
         }
         if (selEl) selEl.value = 'dummy';
         return;
@@ -9132,18 +9289,23 @@ async function toggleFitsManualRef(idx) {
 
       if (scope === 'all_groups') {
         if (!confirm('⚠️ Move ALL duplicate copies across the ENTIRE SCAN (ignoring active filters) to Quarantine?')) return;
-        const res = await fetch('/api/dedupe/quarantine', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ all_duplicates_filters: {} })
-        });
-        const data = await res.json();
-        if (data.ok) {
-          alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) from all groups to Quarantine.`);
-          const stRes = await fetch('/api/dedupe/status');
-          const stData = await stRes.json();
-          if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
-          await queryDedupe(false);
+        setGlobalScanOverlay(true, 'Moving all duplicate frames from all groups to Quarantine...');
+        try {
+          const res = await fetch('/api/dedupe/quarantine', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ all_duplicates_filters: {} })
+          });
+          const data = await res.json();
+          if (data.ok) {
+            alert(`Moved ${data.moved_count} duplicate(s) (${data.size_label}) from all groups to Quarantine.`);
+            const stRes = await fetch('/api/dedupe/status');
+            const stData = await stRes.json();
+            if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
+            await queryDedupe(false);
+          }
+        } finally {
+          setGlobalScanOverlay(false);
         }
         if (selEl) selEl.value = 'dummy';
       }
@@ -11385,6 +11547,53 @@ async function toggleFitsManualRef(idx) {
       }
     }
 
+    let _globalScanTimer = null;
+    let _globalScanStartMs = 0;
+
+    function setGlobalScanOverlay(active, title = 'Scanning disk for FITS sessions...') {
+      const overlay = document.getElementById('global-scan-overlay');
+      const titleEl = document.getElementById('global-scan-title');
+      const elapsedEl = document.getElementById('global-scan-elapsed');
+
+      if (active) {
+        _globalScanStartMs = Date.now();
+        if (titleEl) titleEl.textContent = title;
+        if (elapsedEl) elapsedEl.textContent = '00:00';
+        if (overlay) overlay.classList.remove('hidden');
+
+        if (_globalScanTimer) clearInterval(_globalScanTimer);
+        _globalScanTimer = setInterval(() => {
+          const sec = Math.floor((Date.now() - _globalScanStartMs) / 1000);
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = String(sec % 60).padStart(2, '0');
+          if (elapsedEl) elapsedEl.textContent = `${mm}:${ss}`;
+        }, 500);
+      } else {
+        if (_globalScanTimer) {
+          clearInterval(_globalScanTimer);
+          _globalScanTimer = null;
+        }
+        if (overlay) overlay.classList.add('hidden');
+      }
+    }
+
+    async function scanFits() {
+      const btn = document.getElementById('btn-top-scan-fits');
+      if (btn) btn.disabled = true;
+      setGlobalScanOverlay(true, 'Scanning FITS folder & importing sessions...');
+      try {
+        const res = await fetch('/api/scan/pick-and-run', { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          alert(`Scan complete!\nImported/updated: ${data.imported_sessions} session(s)\nExcluded/skipped files: ${data.skipped_files}`);
+          init();
+        }
+      } finally {
+        setGlobalScanOverlay(false);
+        if (btn) btn.disabled = false;
+      }
+    }
+    
     window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>

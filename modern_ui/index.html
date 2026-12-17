@@ -518,65 +518,9 @@
               </button>
             </div>
 
-            <!-- COLLAPSIBLE TARGET FILTER PANEL -->
-            <div id="portfolio-filters-panel" class="hidden px-3 py-2.5 border-b border-slate-800/80 bg-slate-950/85 flex flex-col gap-2 text-xs">
-              <div class="grid grid-cols-2 gap-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Status</span>
-                  <select id="flt-pf-status" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                    <option value="All">All Statuses</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Planned">Planned</option>
-                  </select>
-                </label>
-                <label class="flex flex-col gap-1">
-                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Target Type</span>
-                  <select id="flt-pf-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs"></select>
-                </label>
-                <label class="flex flex-col gap-1">
-                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Filter / Band</span>
-                  <select id="flt-pf-filter" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                    <option value="All">All Filters</option>
-                  </select>
-                </label>
-                <label class="flex flex-col gap-1">
-                  <span class="text-[10px] uppercase tracking-wider text-slate-400">Binning</span>
-                  <select id="flt-pf-bin" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
-                    <option value="All">All Binning</option>
-                    <option value="1">1×1</option>
-                    <option value="2">2×2</option>
-                    <option value="3">3×3</option>
-                    <option value="4">4×4</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/70">
-                <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
-                  <span class="text-slate-400">Data:</span>
-                  <select id="flt-pf-data" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                    <option value="All">All Targets</option>
-                    <option value="has_data">Has Data (> 0h)</option>
-                    <option value="no_data">No Data (0h)</option>
-                  </select>
-                </label>
-
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="resetPortfolioFilters()"
-                    class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition cursor-pointer">
-                    Reset
-                  </button>
-                  <button type="button" onclick="applyPortfolioFilters()"
-                    class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition cursor-pointer">
-                    Apply
-                  </button>
-                </div>
-              </div>
-            </div>
-            <!-- PORTFOLIO MULTI-SELECT TOOLBAR -->
-            <div class="px-3 py-1.5 border-b border-slate-800/80 bg-slate-950/60 flex items-center justify-between text-[11px]">
-              <div class="flex items-center gap-1.5">
+            <!-- PORTFOLIO MULTI-SELECT TOOLBAR + ACTIVE FILTER CHIPS -->
+            <div class="px-3 py-1.5 border-b border-slate-800/80 bg-slate-950/60 flex items-center justify-between gap-2 text-[11px]">
+              <div class="flex items-center gap-1.5 shrink-0">
                 <span class="text-slate-400">Select:</span>
                 <button type="button" onclick="selectAllVisibleTargets(true)"
                   class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700/80 font-medium transition cursor-pointer">
@@ -588,8 +532,12 @@
                 </button>
                 <span id="pf-selected-count" class="ml-1 font-mono text-slate-400">0 selected</span>
               </div>
+
+              <!-- Active Filter Chips (shows names only; hover for exact value) -->
+              <div id="pf-active-chips" class="hidden flex-1 min-w-0 flex items-center justify-center gap-1 overflow-x-auto px-1"></div>
+
               <button id="btn-bulk-edit-targets" type="button" onclick="handleTargetBulkOrSingleEdit()" disabled
-                class="px-2.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-sky-400/35 font-semibold transition cursor-pointer">
+                class="px-2.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-sky-300 border border-sky-400/35 font-semibold transition cursor-pointer shrink-0">
                 Edit Selected
               </button>
             </div>
@@ -1935,32 +1883,37 @@
             </button>
           </div>
 
-          <!-- Row 1: 5 KPI Cards -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 shrink-0">
+          <!-- Row 1: 6 KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0">
             <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Integration</div>
-              <div id="pstats-kpi-hours" class="text-xl font-bold font-mono text-sky-300 mt-0.5">0.0h</div>
-              <div id="pstats-kpi-sessions" class="text-[11px] text-slate-400 mt-0.5">0 logged sessions</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Total Integration</div>
+              <div id="pstats-kpi-hours" class="text-xl font-bold font-mono text-sky-300 mt-0.5 text-center">0.0h</div>
+              <div id="pstats-kpi-sessions" class="text-[11px] text-slate-400 mt-0.5 text-center">0 logged sessions</div>
             </div>
             <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Light Frames</div>
-              <div id="pstats-kpi-frames" class="text-xl font-bold font-mono text-emerald-300 mt-0.5">0</div>
-              <div id="pstats-kpi-avg" class="text-[11px] text-slate-400 mt-0.5">Avg 0.0h / night</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Total Light Frames</div>
+              <div id="pstats-kpi-frames" class="text-xl font-bold font-mono text-emerald-300 mt-0.5 text-center">0</div>
+              <div id="pstats-kpi-avg" class="text-[11px] text-slate-400 mt-0.5 text-center">Avg 0.0h / night</div>
             </div>
             <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Imaged Targets</div>
-              <div id="pstats-kpi-targets" class="text-xl font-bold font-mono text-amber-300 mt-0.5">0</div>
-              <div id="pstats-kpi-nights" class="text-[11px] text-slate-400 mt-0.5">Across 0 nights</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Imaged Targets</div>
+              <div id="pstats-kpi-targets" class="text-xl font-bold font-mono text-amber-300 mt-0.5 text-center">0</div>
+              <div id="pstats-kpi-nights" class="text-[11px] text-slate-400 mt-0.5 text-center">Across 0 nights</div>
             </div>
             <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Top Target</div>
-              <div id="pstats-kpi-top-name" class="text-sm font-bold text-slate-100 truncate mt-1">--</div>
-              <div id="pstats-kpi-top-hrs" class="text-[11px] font-mono text-sky-300 mt-0.5">0.0h</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Top Target</div>
+              <div id="pstats-kpi-top-name" class="text-sm font-bold text-slate-100 truncate mt-1 text-center">--</div>
+              <div id="pstats-kpi-top-hrs" class="text-[11px] font-mono text-sky-300 mt-0.5 text-center">0.0h</div>
             </div>
             <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Longest Single Night</div>
-              <div id="pstats-kpi-best-hrs" class="text-xl font-bold font-mono text-purple-300 mt-0.5">0.0h</div>
-              <div id="pstats-kpi-best-date" class="text-[11px] font-mono text-slate-400 mt-0.5">--</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Longest Single Night</div>
+              <div id="pstats-kpi-best-hrs" class="text-xl font-bold font-mono text-purple-300 mt-0.5 text-center">0.0h</div>
+              <div id="pstats-kpi-best-date" class="text-[11px] font-mono text-slate-400 mt-0.5 text-center">--</div>
+            </div>
+            <div class="glass-card rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Archived Sessions</div>
+              <div id="pstats-kpi-arch-cnt" class="text-xl font-bold font-mono text-amber-300 mt-0.5 text-center">0</div>
+              <div id="pstats-kpi-arch-hrs" class="text-[11px] font-mono text-slate-400 mt-0.5 text-center">0.0h kept</div>
             </div>
           </div>
 
@@ -2012,6 +1965,7 @@
                   <span class="flex items-center gap-1 text-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Completed</span>
                   <span class="flex items-center gap-1 text-sky-300"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>In Progress</span>
                   <span class="flex items-center gap-1 text-amber-300"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Planned</span>
+                  <span class="flex items-center gap-1 text-purple-300"><span class="w-2 h-2 rounded-full bg-purple-400 inline-block"></span>Archived</span>
                 </div>
               </div>
               <div class="flex-1 min-h-[195px] relative">
@@ -2558,6 +2512,156 @@
   <!-- MODALS (EDIT TARGET, EDIT EQUIPMENT & SETTINGS)                         -->
   <!-- ======================================================================= -->
   <div id="modal-backdrop" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center">
+    <!-- ARCHIVE SESSION MODAL -->
+    <div id="modal-archive-session" class="hidden glass-card rounded-2xl p-5 w-[460px] max-w-full flex flex-col gap-3.5 text-xs border border-amber-400/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <div>
+          <h3 class="text-sm font-bold text-amber-300">Archive Raw Frames (Keep History)</h3>
+          <p id="arch-s-subtitle" class="text-[11px] font-mono text-slate-400 mt-0.5">--</p>
+        </div>
+        <button type="button" onclick="closeModals()"
+          class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <!-- Loading spinner shown while scanning disk -->
+      <div id="arch-s-loading" class="hidden py-6 flex flex-col items-center justify-center gap-2.5 text-slate-300">
+        <div class="w-6 h-6 rounded-full border-2 border-slate-700 border-t-amber-400 animate-spin"></div>
+        <span class="text-[11px] font-mono text-slate-400">Scanning disk files & calculating size...</span>
+      </div>
+
+      <!-- Content container (hidden while loading) -->
+      <div id="arch-s-content" class="flex flex-col gap-3.5">
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 flex flex-col gap-1.5 text-[11px]">
+          <div class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Kept in Logbook History</div>
+          <div id="arch-s-kept" class="text-slate-200 leading-relaxed">--</div>
+          <div class="text-[10px] text-slate-400">Note appended automatically: <span class="font-mono text-sky-300">[Archived on YYYY-MM-DD HH:MM]</span></div>
+        </div>
+
+        <div class="bg-red-950/20 border border-red-400/35 rounded-xl p-3 flex flex-col gap-1.5 text-[11px]">
+          <div class="text-[10px] uppercase tracking-wider text-red-400 font-bold">Permanently Deleted from Disk</div>
+          <div id="arch-s-delete-info" class="text-slate-200 font-mono">--</div>
+          <div id="arch-s-folder" class="text-[10px] font-mono text-slate-400 truncate" title="">--</div>
+        </div>
+
+        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+          <input id="arch-s-remove-empty" type="checkbox" class="accent-amber-400 cursor-pointer" />
+          <span>Remove folder if completely empty after deleting raw files</span>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800/80">
+        <button type="button" onclick="closeModals()"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">Cancel</button>
+        <button id="btn-confirm-archive" type="button" onclick="confirmArchiveSession()"
+          class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer">
+          Archive & Delete RAWs
+        </button>
+      </div>
+    </div>
+    <!-- PORTFOLIO FILTERS MODAL -->
+    <div id="modal-portfolio-filters" class="hidden glass-card rounded-2xl p-5 w-[500px] max-w-full flex flex-col gap-4 text-xs border border-sky-400/30 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div>
+          <h3 class="text-sm font-bold text-sky-300">Filter Portfolio Targets</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">All active filters are combined with <span class="font-mono text-sky-300">AND</span> logic.</p>
+        </div>
+        <button type="button" onclick="closeModals()"
+          class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <!-- Category 1: Generic -->
+      <div class="flex flex-col gap-2">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/70 pb-1">Generic</span>
+        <div class="grid grid-cols-3 gap-2.5">
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Status</span>
+            <select id="flt-pf-status" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs">
+              <option value="All">All Statuses</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed</option>
+              <option value="Planned">Planned</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Target Type</span>
+            <select id="flt-pf-type" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"></select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Data</span>
+            <select id="flt-pf-data" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs">
+              <option value="All">All Targets</option>
+              <option value="has_data">Has Data (> 0h)</option>
+              <option value="no_data">No Data (0h)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <!-- Category 2: Rig Details -->
+      <div class="flex flex-col gap-2">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/70 pb-1">Rig Details</span>
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Optic / Telescope</span>
+            <select id="flt-pf-optic" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs">
+              <option value="All">All Optics</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Camera</span>
+            <select id="flt-pf-camera" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs">
+              <option value="All">All Cameras</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Filter / Band</span>
+            <select id="flt-pf-filter" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs">
+              <option value="All">All Filters</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[10px] text-slate-400">Binning</span>
+            <select id="flt-pf-bin" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono">
+              <option value="All">All Binning</option>
+              <option value="1">1×1</option>
+              <option value="2">2×2</option>
+              <option value="3">3×3</option>
+              <option value="4">4×4</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <!-- Category 3: Disk Location -->
+      <div class="flex flex-col gap-2">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/70 pb-1">Disk Location</span>
+        <label class="flex flex-col gap-1">
+          <span class="text-[10px] text-slate-400">Folder Path Contains</span>
+          <input id="flt-pf-folder" type="text" placeholder="e.g. Dwarf, RC8, 2024, E:\..."
+            onkeydown="if (event.key === 'Enter') applyPortfolioFilters();"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400/60" />
+        </label>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+        <button type="button" onclick="resetPortfolioFilters()"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition cursor-pointer">
+          Reset All
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeModals()"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition cursor-pointer">
+            Cancel
+          </button>
+          <button type="button" onclick="applyPortfolioFilters()"
+            class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition cursor-pointer">
+            Apply Filters
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- DEDUPE NOTICE / ALERT MODAL (ALWAYS ON TOP OF VIEWPORT) -->
     <div id="modal-dd-notice" class="hidden glass-card rounded-2xl p-5 w-[410px] max-w-full flex flex-col gap-3 text-xs border border-amber-400/40 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -3182,7 +3286,10 @@
         type: 'All',
         filter: 'All',
         bin: 'All',
-        data: 'All'
+        data: 'All',
+        optic: 'All',
+        camera: 'All',
+        folder: ''
       },
       selectedTargetIds: new Set(),
       selectedSessionIds: new Set()
@@ -4682,17 +4789,124 @@
         `;
       const matchedOpt = Array.from(sel.options).find(o => o.value.toLowerCase() === prevVal.toLowerCase());
       sel.value = matchedOpt ? matchedOpt.value : 'All';
+
+      const optSel = document.getElementById('flt-pf-optic');
+      if (optSel) {
+        const prevOpt = STATE.portfolioFilters.optic || 'All';
+        optSel.innerHTML = '<option value="All">All Optics</option>' +
+          (STATE.equipment.optics || []).map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+        optSel.value = prevOpt;
+      }
+
+      const camSel = document.getElementById('flt-pf-camera');
+      if (camSel) {
+        const prevCam = STATE.portfolioFilters.camera || 'All';
+        camSel.innerHTML = '<option value="All">All Cameras</option>' +
+          (STATE.equipment.cameras || []).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        camSel.value = prevCam;
+      }
     }
 
     function togglePortfolioFiltersPanel() {
-      const panel = document.getElementById('portfolio-filters-panel');
-      if (!panel) return;
-      panel.classList.toggle('hidden');
+      const backdrop = document.getElementById('modal-backdrop');
+      const modal = document.getElementById('modal-portfolio-filters');
+      if (!backdrop || !modal) return;
+
+      const f = STATE.portfolioFilters;
+      if (document.getElementById('flt-pf-status')) document.getElementById('flt-pf-status').value = f.status || 'All';
+      if (document.getElementById('flt-pf-type')) document.getElementById('flt-pf-type').value = f.type || 'All';
+      if (document.getElementById('flt-pf-data')) document.getElementById('flt-pf-data').value = f.data || 'All';
+      if (document.getElementById('flt-pf-optic')) document.getElementById('flt-pf-optic').value = f.optic || 'All';
+      if (document.getElementById('flt-pf-camera')) document.getElementById('flt-pf-camera').value = f.camera || 'All';
+      if (document.getElementById('flt-pf-filter')) document.getElementById('flt-pf-filter').value = f.filter || 'All';
+      if (document.getElementById('flt-pf-bin')) document.getElementById('flt-pf-bin').value = f.bin || 'All';
+      if (document.getElementById('flt-pf-folder')) document.getElementById('flt-pf-folder').value = f.folder || '';
+
+      backdrop.classList.remove('hidden');
+      modal.classList.remove('hidden');
+    }
+
+    function syncSelectionAfterFilter() {
+      const visible = STATE.lastFilteredTargets || [];
+      if (visible.length === 0) {
+        STATE.selectedTargetId = null;
+        STATE.currentSessions = [];
+        STATE.selectedSessionIds.clear();
+        hideLogbookPlannedInspector();
+        document.getElementById('detail-title').textContent = 'No matching target';
+        document.getElementById('detail-sub').textContent = 'Adjust or clear your active filters';
+        document.getElementById('detail-badge').textContent = '-';
+        document.getElementById('detail-type-badge')?.classList.add('hidden');
+        document.getElementById('detail-thumb-slot')?.classList.add('hidden');
+        document.getElementById('btn-edit-target')?.classList.add('hidden');
+        document.getElementById('btn-del-target')?.classList.add('hidden');
+        document.getElementById('btn-bulk-sessions-header')?.classList.add('hidden');
+        document.getElementById('filter-breakdown-panel')?.classList.add('hidden');
+        document.getElementById('sessions-select-bar')?.classList.add('hidden');
+        const tbody = document.getElementById('sessions-tbody');
+        if (tbody) tbody.innerHTML = '';
+        return;
+      }
+
+      const f = STATE.portfolioFilters;
+      const hasAnyFilter =
+        (f.status && f.status !== 'All') ||
+        (f.type && f.type !== 'All') ||
+        (f.data && f.data !== 'All') ||
+        (f.optic && f.optic !== 'All') ||
+        (f.camera && f.camera !== 'All') ||
+        (f.filter && f.filter !== 'All') ||
+        (f.bin && f.bin !== 'All') ||
+        Boolean(f.folder && f.folder.trim());
+
+      if (!hasAnyFilter) {
+        selectTarget(visible[0].id);
+        return;
+      }
+
+      selectTarget(visible[0].id);
+    }
+    
+    function clearSinglePortfolioFilter(key) {
+      if (!key) return;
+      STATE.portfolioFilters[key] = (key === 'folder') ? '' : 'All';
+      const elMap = {
+        status: 'flt-pf-status',
+        type: 'flt-pf-type',
+        data: 'flt-pf-data',
+        optic: 'flt-pf-optic',
+        camera: 'flt-pf-camera',
+        filter: 'flt-pf-filter',
+        bin: 'flt-pf-bin',
+        folder: 'flt-pf-folder'
+      };
+      const el = document.getElementById(elMap[key]);
+      if (el) el.value = STATE.portfolioFilters[key];
+      updateFiltersBadgeUi();
+      renderPortfolio(true);
+      syncSelectionAfterFilter();
     }
 
     function updateFiltersBadgeUi() {
       const f = STATE.portfolioFilters;
-      const activeCount = [f.status, f.type, f.filter, f.bin, f.data].filter(v => v && v !== 'All').length;
+      const activeItems = [];
+
+      if (f.status && f.status !== 'All') activeItems.push({ key: 'status', label: 'Status', title: `Status: ${f.status}` });
+      if (f.type && f.type !== 'All') activeItems.push({ key: 'type', label: 'Type', title: `Type: ${f.type}` });
+      if (f.data && f.data !== 'All') activeItems.push({ key: 'data', label: 'Data', title: `Data: ${f.data === 'has_data' ? '> 0h' : '0h'}` });
+      if (f.optic && f.optic !== 'All') {
+        const opt = (STATE.equipment.optics || []).find(o => String(o.id) === String(f.optic));
+        activeItems.push({ key: 'optic', label: 'Optic', title: `Optic: ${opt ? opt.name : f.optic}` });
+      }
+      if (f.camera && f.camera !== 'All') {
+        const cam = (STATE.equipment.cameras || []).find(c => String(c.id) === String(f.camera));
+        activeItems.push({ key: 'camera', label: 'Camera', title: `Camera: ${cam ? cam.name : f.camera}` });
+      }
+      if (f.filter && f.filter !== 'All') activeItems.push({ key: 'filter', label: 'Filter', title: `Filter: ${f.filter.replace(/^(BAND|FLT):/, '')}` });
+      if (f.bin && f.bin !== 'All') activeItems.push({ key: 'bin', label: 'Bin', title: `Binning: ${f.bin}×${f.bin}` });
+      if (f.folder && f.folder.trim()) activeItems.push({ key: 'folder', label: 'Folder', title: `Folder contains: ${f.folder.trim()}` });
+
+      const activeCount = activeItems.length;
       const badge = document.getElementById('filters-active-badge');
       const btn = document.getElementById('btn-toggle-filters');
       if (badge) {
@@ -4704,32 +4918,57 @@
         btn.classList.toggle('bg-sky-500/15', activeCount > 0);
         btn.classList.toggle('text-sky-300', activeCount > 0);
       }
+
+      const chipsWrap = document.getElementById('pf-active-chips');
+      if (chipsWrap) {
+        if (activeCount === 0) {
+          chipsWrap.innerHTML = '';
+          chipsWrap.classList.add('hidden');
+        } else {
+          chipsWrap.innerHTML = activeItems.map(item =>
+            `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/35 text-[10px] font-medium whitespace-nowrap">
+              <button type="button" onclick="togglePortfolioFiltersPanel()" title="${escAttr(item.title)}" class="hover:text-sky-100 cursor-pointer">${item.label}</button>
+              <button type="button" onclick="clearSinglePortfolioFilter('${item.key}')" title="Remove ${item.label} filter" class="text-sky-400/70 hover:text-red-300 font-bold leading-none cursor-pointer">×</button>
+            </span>`
+          ).join('');
+          chipsWrap.classList.remove('hidden');
+        }
+      }
     }
 
     function applyPortfolioFilters() {
       STATE.portfolioFilters = {
         status: document.getElementById('flt-pf-status')?.value || 'All',
         type: document.getElementById('flt-pf-type')?.value || 'All',
+        data: document.getElementById('flt-pf-data')?.value || 'All',
+        optic: document.getElementById('flt-pf-optic')?.value || 'All',
+        camera: document.getElementById('flt-pf-camera')?.value || 'All',
         filter: document.getElementById('flt-pf-filter')?.value || 'All',
         bin: document.getElementById('flt-pf-bin')?.value || 'All',
-        data: document.getElementById('flt-pf-data')?.value || 'All',
+        folder: (document.getElementById('flt-pf-folder')?.value || '').trim(),
       };
       updateFiltersBadgeUi();
-      document.getElementById('portfolio-filters-panel')?.classList.add('hidden');
+      closeModals();
       renderPortfolio(true);
-      if (STATE.selectedTargetId) selectTarget(STATE.selectedTargetId);
+      syncSelectionAfterFilter();
     }
 
     function resetPortfolioFilters() {
-      STATE.portfolioFilters = { status: 'All', type: 'All', filter: 'All', bin: 'All', data: 'All' };
+      STATE.portfolioFilters = {
+        status: 'All', type: 'All', data: 'All',
+        optic: 'All', camera: 'All', filter: 'All', bin: 'All', folder: ''
+      };
       if (document.getElementById('flt-pf-status')) document.getElementById('flt-pf-status').value = 'All';
       if (document.getElementById('flt-pf-type')) document.getElementById('flt-pf-type').value = 'All';
+      if (document.getElementById('flt-pf-data')) document.getElementById('flt-pf-data').value = 'All';
+      if (document.getElementById('flt-pf-optic')) document.getElementById('flt-pf-optic').value = 'All';
+      if (document.getElementById('flt-pf-camera')) document.getElementById('flt-pf-camera').value = 'All';
       if (document.getElementById('flt-pf-filter')) document.getElementById('flt-pf-filter').value = 'All';
       if (document.getElementById('flt-pf-bin')) document.getElementById('flt-pf-bin').value = 'All';
-      if (document.getElementById('flt-pf-data')) document.getElementById('flt-pf-data').value = 'All';
+      if (document.getElementById('flt-pf-folder')) document.getElementById('flt-pf-folder').value = '';
       updateFiltersBadgeUi();
       renderPortfolio(true);
-      if (STATE.selectedTargetId) selectTarget(STATE.selectedTargetId);
+      syncSelectionAfterFilter();
     }
 
     function matchesFilterCriterion(filterName, criterion) {
@@ -4944,6 +5183,7 @@
         const escapedLabel = driveLabel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
         const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
+        const isArchived = String(s.source_type || '').toUpperCase() === 'ARCHIVED';
         const isMatch = !hasScopeFilter || sessionMatches(s);
 
         const tr = document.createElement('tr');
@@ -4973,9 +5213,12 @@
             { label: `Edit Session (${s.session_date} • ${s.filter_name})...`, hint: '2x Click', action: () => openEditSessionModal(s.id) },
             { label: moveLabel, action: () => openMoveSessionsModal(targetSessionIds) }
           ];
-          if (folderPath) {
+          if (folderPath && !isArchived) {
             menuItems.push({ label: 'Analyze with FITS Inspector', action: () => openFitsInspectorForFolder(folderPath) });
             menuItems.push({ label: 'Open Session Folder in Explorer', action: () => openSessionFolder(folderPath, escapedLabel) });
+          }
+          if (!isPlanned && !isArchived) {
+            menuItems.push({ label: 'Archive Raw Frames (Keep History)...', action: () => openArchiveSessionModal(s.id) });
           }
           menuItems.push(
             { separator: true },
@@ -4995,21 +5238,31 @@
           ? ` <span class="ml-1.5 align-middle">${sensorIconOnlyHtml(s.is_mono)}</span>`
           : '';
 
-        const inspectBtnHtml = (!isPlanned && folderPath)
+        const inspectBtnHtml = (!isPlanned && !isArchived && folderPath)
           ? `<button onclick="event.stopPropagation(); openFitsInspectorForFolder('${escapedFolder}')" title="Analyze with FITS Inspector" class="p-1 rounded hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-300 transition">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </button>`
           : '';
-
-        const actionSlotIcon = folderPath
-          ? `${inspectBtnHtml}<button onclick="event.stopPropagation(); openSessionFolder('${escapedFolder}', '${escapedLabel}')" title="Open folder${labelTag}:\n${folderPath}" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          
+          const archiveBtnHtml = (!isPlanned && !isArchived)
+          ? `<button onclick="event.stopPropagation(); openArchiveSessionModal(${s.id})" title="Archive Raw Frames (Keep History)" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
             </button>`
-          : (isPlanned
-              ? `<span title="Planned session — waiting for capture" class="inline-flex items-center justify-center p-1 text-amber-400/85">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>
-                </span>`
-              : '');
+          : '';
+
+        const actionSlotIcon = isArchived
+          ? `<span title="Archived session (raw frames removed, history kept)" class="inline-flex items-center justify-center p-1 text-slate-400">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
+            </span>`
+          : (folderPath
+              ? `${inspectBtnHtml}<button onclick="event.stopPropagation(); openSessionFolder('${escapedFolder}', '${escapedLabel}')" title="Open folder${labelTag}:\n${folderPath}" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </button>`
+              : (isPlanned
+                  ? `<span title="Planned session — waiting for capture" class="inline-flex items-center justify-center p-1 text-amber-400/85">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>
+                    </span>`
+                  : ''));
         tr.innerHTML = `
           <td class="py-2 px-2.5 text-center" onclick="event.stopPropagation()">
             <input type="checkbox" ${STATE.selectedSessionIds.has(s.id) ? 'checked' : ''}
@@ -5027,6 +5280,7 @@
           <td class="py-2 px-3 text-right font-semibold text-amber-300">${(s.total_integration_sec / 3600).toFixed(2)}h</td>
           <td class="py-2 px-2 text-right whitespace-nowrap">
             ${actionSlotIcon}
+            ${archiveBtnHtml}
             <button onclick="event.stopPropagation(); openEditSessionModal(${s.id})" title="Edit Session" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">
               ${ICON_PENCIL}
             </button>
@@ -5144,6 +5398,98 @@
       }
       STATE.selectedTargetId = null;
       init();
+    }
+
+    let ARCHIVE_SESSION_ID = null;
+
+    async function openArchiveSessionModal(sessionId) {
+      ARCHIVE_SESSION_ID = sessionId;
+
+      // Open modal immediately with spinner
+      document.getElementById('arch-s-subtitle').textContent = 'Checking drive and files...';
+      document.getElementById('arch-s-loading').classList.remove('hidden');
+      document.getElementById('arch-s-content').classList.add('hidden');
+      const confirmBtn = document.getElementById('btn-confirm-archive');
+      confirmBtn.disabled = true;
+      confirmBtn.classList.add('opacity-40', 'cursor-not-allowed');
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-archive-session').classList.remove('hidden');
+
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}/archive-preview`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          closeModals();
+          alert(data.error || data.detail || 'Could not prepare archive preview.');
+          return;
+        }
+
+        document.getElementById('arch-s-subtitle').textContent =
+          `${data.canonical_name} • ${data.session_date} • ${data.filter_name}`;
+        document.getElementById('arch-s-kept').textContent =
+          `${data.frame_count} frames × ${data.exposure_sec}s (${data.total_hours.toFixed(2)}h) • ${data.rig_name}`;
+
+        const sizeTxt = data.total_gb >= 1
+          ? `${data.total_gb.toFixed(2)} GB (${data.total_mb.toFixed(1)} MB)`
+          : `${data.total_mb.toFixed(1)} MB`;
+        document.getElementById('arch-s-delete-info').textContent =
+          `${data.existing_files} physical FITS file(s) • ${sizeTxt}`;
+
+        const folderEl = document.getElementById('arch-s-folder');
+        folderEl.textContent = data.folder_path || 'No folder path stored';
+        folderEl.title = data.folder_path || '';
+        document.getElementById('arch-s-remove-empty').checked = false;
+
+        // Hide spinner, show content, enable confirm button
+        document.getElementById('arch-s-loading').classList.add('hidden');
+        document.getElementById('arch-s-content').classList.remove('hidden');
+        confirmBtn.disabled = false;
+        confirmBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+      } catch (err) {
+        closeModals();
+        alert(`Network error while scanning session: ${err.message || err}`);
+      }
+    }
+
+    async function confirmArchiveSession() {
+      if (!ARCHIVE_SESSION_ID) return;
+      const btn = document.getElementById('btn-confirm-archive');
+      const prevTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Archiving...';
+
+      try {
+        const removeEmpty = Boolean(document.getElementById('arch-s-remove-empty').checked);
+        const res = await fetch(`/api/sessions/${ARCHIVE_SESSION_ID}/archive`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ remove_empty_folder: removeEmpty })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          alert(data.error || data.detail || 'Archive failed.');
+          return;
+        }
+        closeModals();
+        const freedTxt = data.freed_gb >= 1 ? `${data.freed_gb.toFixed(2)} GB` : `${data.freed_mb.toFixed(1)} MB`;
+        alert(
+          `Session archived on ${data.archived_date}!\n` +
+          `• Deleted files: ${data.deleted_files}\n` +
+          `• Space freed: ${freedTxt}\n` +
+          (data.folder_removed ? `• Empty folder removed.\n` : '') +
+          (data.errors && data.errors.length ? `• Errors: ${data.errors.length}` : '')
+        );
+        if (typeof refreshLogbookData === 'function') {
+          await refreshLogbookData();
+        } else {
+          init();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevTxt;
+        ARCHIVE_SESSION_ID = null;
+      }
     }
 
     async function deleteSession(sessionId) {
@@ -5731,6 +6077,8 @@
           if (pf.status !== 'All') {
             if (pf.status === 'Planned') {
               if (!isTargetPlanned(t)) return false;
+            } else if (pf.status === 'Archived') {
+              if (!t.has_archived_sessions) return false;
             } else if (t.status !== pf.status) {
               return false;
             }
@@ -5744,6 +6092,17 @@
               matchesFilterCriterion(b.filter_name, pf.filter)
             );
             if (!hasMatchingChannel) return false;
+          }
+          if (pf.optic && pf.optic !== 'All') {
+            if (!(t.optic_ids || []).includes(parseInt(pf.optic, 10))) return false;
+          }
+          if (pf.camera && pf.camera !== 'All') {
+            if (!(t.camera_ids || []).includes(parseInt(pf.camera, 10))) return false;
+          }
+          if (pf.folder && pf.folder.trim()) {
+            const fq = pf.folder.trim().toLowerCase();
+            const hasFolder = (t.folder_paths || []).some(p => (p || '').toLowerCase().includes(fq));
+            if (!hasFolder) return false;
           }
           return `${t.canonical_name} ${t.common_name} ${t.type_acronym}`.toLowerCase().includes(q);
         })
@@ -6977,6 +7336,8 @@
       document.getElementById('modal-bulk-sessions')?.classList.add('hidden');
       document.getElementById('modal-move-sessions')?.classList.add('hidden');
       document.getElementById('modal-dd-notice')?.classList.add('hidden');
+      document.getElementById('modal-portfolio-filters')?.classList.add('hidden');
+      document.getElementById('modal-archive-session')?.classList.add('hidden');
     }
 
     let BULK_TARGET_IDS = [];
@@ -10563,6 +10924,11 @@
       document.getElementById('pstats-kpi-best-hrs').textContent = `${k.longest_night.hours.toFixed(1)}h`;
       document.getElementById('pstats-kpi-best-date').textContent = k.longest_night.date;
 
+      const archCntEl = document.getElementById('pstats-kpi-arch-cnt');
+      const archHrsEl = document.getElementById('pstats-kpi-arch-hrs');
+      if (archCntEl) archCntEl.textContent = String(k.archived_sessions ?? 0);
+      if (archHrsEl) archHrsEl.textContent = `${Number(k.archived_hours ?? 0).toFixed(1)}h kept`;
+
       // 2. Top 10 Targets
       const topBox = document.getElementById('pstats-top-targets');
       const maxTopHrs = top0 && top0.hours > 0 ? top0.hours : 1;
@@ -10791,8 +11157,9 @@
         const py = cy - yNorm * ry;
         const radius = Math.max(3.5, Math.min(11, 3.5 + Math.sqrt(t.hours || 0) * 1.4));
 
-        let fill = '#38bdf8';
-        if (t.status === 'Completed') fill = '#34d399';
+        let fill = '#38bdf8'; // In Progress
+        if (t.has_archived) fill = '#c084fc'; // Archived (purple-400)
+        else if (t.status === 'Completed') fill = '#34d399';
         else if (t.status === 'Planned' || (t.hours || 0) <= 0) fill = '#fbbf24';
 
         // Soft glow

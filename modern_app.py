@@ -1247,6 +1247,42 @@ def api_resync_sessions_with_disk():
     finally:
         db.close()
 
+class ArchiveSessionReq(BaseModel):
+    remove_empty_folder: bool = False
+
+
+@app.get("/api/sessions/{session_id}/archive-preview")
+def api_session_archive_preview(session_id: int):
+    db = get_db()
+    try:
+        return db.get_session_archive_preview(session_id, get_drive_volume_label)
+    finally:
+        db.close()
+
+
+@app.post("/api/sessions/{session_id}/archive")
+def api_archive_session(session_id: int, req: ArchiveSessionReq):
+    db = get_db()
+    try:
+        res = db.archive_session(
+            session_id,
+            get_drive_volume_label,
+            remove_empty_folder=bool(req.remove_empty_folder),
+        )
+        if res.get("ok"):
+            log.info(
+                "Archived session id=%d at %s | deleted=%d files (%.2f GB) | folder_removed=%s | errors=%d",
+                session_id,
+                res.get("archived_date", "-"),
+                res["deleted_files"],
+                res["freed_gb"],
+                res["folder_removed"],
+                len(res.get("errors") or []),
+            )
+        return res
+    finally:
+        db.close()
+
 # =============================================================================
 # PLANNER, CATALOG & EXPORTS (N.I.N.A. .JSON & iCALENDAR .ICS)
 # =============================================================================
@@ -2219,6 +2255,19 @@ def api_goodies_portfolio_stats(year: str = Query(default="ALL")):
         imaging_nights = int(kpi_row["imaging_nights"] or 0)
         total_sessions = int(kpi_row["total_sessions"] or 0)
 
+        arch_row = db.conn.execute(
+            f"""
+            SELECT
+                COUNT(s.id) AS arch_cnt,
+                COALESCE(SUM(s.total_integration_sec), 0) / 3600.0 AS arch_hrs
+            FROM sessions s
+            WHERE {where_sql} AND UPPER(COALESCE(s.source_type, '')) = 'ARCHIVED'
+            """,
+            params,
+        ).fetchone()
+        archived_sessions = int(arch_row["arch_cnt"] or 0)
+        archived_hours = round(float(arch_row["arch_hrs"] or 0.0), 2)
+
         # Longest single night
         best_night_row = db.conn.execute(
             f"""
@@ -2382,7 +2431,8 @@ def api_goodies_portfolio_stats(year: str = Query(default="ALL")):
                 COALESCE(t.status, 'In Progress') AS status,
                 t.ra_deg,
                 t.dec_deg,
-                COALESCE(SUM(CASE WHEN UPPER(COALESCE(s.source_type, 'FITS')) != 'PLANNED' THEN s.total_integration_sec ELSE 0 END), 0) / 3600.0 AS hrs
+                COALESCE(SUM(CASE WHEN UPPER(COALESCE(s.source_type, 'FITS')) != 'PLANNED' THEN s.total_integration_sec ELSE 0 END), 0) / 3600.0 AS hrs,
+                MAX(CASE WHEN UPPER(COALESCE(s.source_type, '')) = 'ARCHIVED' THEN 1 ELSE 0 END) AS has_archived
             FROM targets t
             LEFT JOIN sessions s ON s.target_id = t.id
             WHERE t.ra_deg IS NOT NULL AND t.dec_deg IS NOT NULL
@@ -2400,6 +2450,7 @@ def api_goodies_portfolio_stats(year: str = Query(default="ALL")):
                 "ra_deg": round(float(r["ra_deg"]), 4),
                 "dec_deg": round(float(r["dec_deg"]), 4),
                 "hours": round(float(r["hrs"] or 0.0), 2),
+                "has_archived": bool(r["has_archived"]),
             }
             for r in sky_rows
         ]
@@ -2416,6 +2467,8 @@ def api_goodies_portfolio_stats(year: str = Query(default="ALL")):
                 "total_sessions": total_sessions,
                 "avg_hours_per_night": round(total_hours / imaging_nights, 2) if imaging_nights > 0 else 0.0,
                 "longest_night": longest_night,
+                "archived_sessions": archived_sessions,
+                "archived_hours": archived_hours,
             },
             "filters": filters_breakdown,
             "types": types_breakdown,

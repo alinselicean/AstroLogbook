@@ -571,7 +571,7 @@ class LogbookDatabase:
             """
             SELECT id, folder_path, drive_label, frame_count
             FROM sessions
-            WHERE UPPER(COALESCE(source_type, 'FITS')) != 'PLANNED'
+            WHERE UPPER(COALESCE(source_type, 'FITS')) NOT IN ('PLANNED', 'ARCHIVED')
               AND folder_path IS NOT NULL AND TRIM(folder_path) != ''
             """
         ).fetchall()
@@ -1046,6 +1046,24 @@ class LogbookDatabase:
             ).fetchall()
             binnings = [int(r["b"]) for r in bin_rows]
 
+            eq_rows = self.conn.execute(
+                """
+                SELECT
+                    r.optic_id AS optic_id,
+                    COALESCE(s.camera_id, r.camera_id) AS camera_id,
+                    s.folder_path AS folder_path,
+                    s.source_type as source_type
+                FROM sessions s
+                LEFT JOIN rigs r ON r.id = s.rig_id
+                WHERE s.target_id = ?
+                """,
+                (tid,),
+            ).fetchall()
+            optic_ids = sorted({int(r["optic_id"]) for r in eq_rows if r["optic_id"] is not None})
+            camera_ids = sorted({int(r["camera_id"]) for r in eq_rows if r["camera_id"] is not None})
+            folder_paths = sorted({str(r["folder_path"]).strip() for r in eq_rows if (r["folder_path"] or "").strip()})
+            has_archived_sessions = any(str(r["source_type"] or "").upper() == "ARCHIVED" for r in eq_rows)
+
             breakdown = self.get_target_filter_breakdown(tid)
             total_sec = float(sess_rows["total_sec"] or 0.0)
             total_hours = round(total_sec / 3600.0, 2)
@@ -1081,9 +1099,157 @@ class LogbookDatabase:
                 "hours_by_filter": hours_by_filter,
                 "binnings": binnings,
                 "has_planned_sessions": int(sess_rows["planned_count"] or 0) > 0,
-            })
+                "optic_ids": optic_ids,
+                "camera_ids": camera_ids,
+                "folder_paths": folder_paths,
+                "has_archived_sessions": has_archived_sessions,
+                })
 
         return results
+
+# =========================================================================
+    # ARCHIVE SESSION (KEEP HISTORY, DELETE RAW FITS)
+    # =========================================================================
+    def get_session_archive_preview(self, session_id: int, get_label_fn) -> dict:
+        s = self.conn.execute(
+            """
+            SELECT s.*, t.canonical_name, COALESCE(r.name, 'Unassigned Rig') AS rig_name
+            FROM sessions s
+            JOIN targets t ON t.id = s.target_id
+            LEFT JOIN rigs r ON r.id = s.rig_id
+            WHERE s.id = ?
+            """,
+            (int(session_id),),
+        ).fetchone()
+        if not s:
+            return {"ok": False, "error": "Session not found."}
+
+        src_type = str(s["source_type"] or "FITS").upper()
+        if src_type == "PLANNED":
+            return {"ok": False, "error": "Planned sessions have no raw files to archive."}
+        if src_type == "ARCHIVED":
+            return {"ok": False, "error": "This session is already archived."}
+
+        folder = str(s["folder_path"] or "").strip()
+        expected_label = str(s["drive_label"] or "").strip()
+
+        rows = self.conn.execute(
+            "SELECT file_path FROM scanned_files WHERE session_id = ?",
+            (int(session_id),),
+        ).fetchall()
+
+        if folder:
+            drive_root = os.path.splitdrive(folder)[0] + "\\"
+            if not os.path.exists(drive_root):
+                return {"ok": False, "error": f"Drive {drive_root} is offline."}
+            if expected_label:
+                current_label = get_label_fn(folder)
+                if not current_label or current_label.lower() != expected_label.lower():
+                    return {
+                        "ok": False,
+                        "error": f"Drive label mismatch: expected [{expected_label}], found [{current_label or 'unknown'}].",
+                    }
+
+        existing_files = 0
+        total_bytes = 0
+        for r in rows:
+            p = Path(r["file_path"])
+            if p.is_file():
+                existing_files += 1
+                try:
+                    total_bytes += p.stat().st_size
+                except Exception:
+                    pass
+
+        return {
+            "ok": True,
+            "session_id": int(s["id"]),
+            "canonical_name": s["canonical_name"],
+            "session_date": s["session_date"],
+            "rig_name": s["rig_name"],
+            "filter_name": s["filter_name"] or "No Filter",
+            "frame_count": int(s["frame_count"] or 0),
+            "exposure_sec": float(s["exposure_sec"] or 0.0),
+            "total_hours": round(float(s["total_integration_sec"] or 0.0) / 3600.0, 2),
+            "folder_path": folder,
+            "tracked_count": len(rows),
+            "existing_files": existing_files,
+            "total_bytes": total_bytes,
+            "total_mb": round(total_bytes / (1024 * 1024), 1),
+            "total_gb": round(total_bytes / (1024 ** 3), 2),
+        }
+
+    def archive_session(self, session_id: int, get_label_fn, remove_empty_folder: bool = False) -> dict:
+        from datetime import datetime
+
+        preview = self.get_session_archive_preview(session_id, get_label_fn)
+        if not preview.get("ok"):
+            return preview
+
+        rows = self.conn.execute(
+            "SELECT file_path FROM scanned_files WHERE session_id = ?",
+            (int(session_id),),
+        ).fetchall()
+
+        deleted_files = 0
+        freed_bytes = 0
+        errors = []
+        for r in rows:
+            p = Path(r["file_path"])
+            if not p.is_file():
+                continue
+            try:
+                sz = p.stat().st_size
+                p.unlink()
+                deleted_files += 1
+                freed_bytes += sz
+            except Exception as exc:
+                errors.append(f"{p.name}: {exc}")
+
+        folder_removed = False
+        folder = preview.get("folder_path") or ""
+        if remove_empty_folder and folder:
+            fp = Path(folder)
+            if fp.is_dir():
+                try:
+                    if not any(fp.iterdir()):
+                        fp.rmdir()
+                        folder_removed = True
+                except Exception:
+                    pass
+
+        # Append archive date to notes
+        today_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+        archive_tag = f"[Archived on {today_str}]"
+        cur_row = self.conn.execute(
+            "SELECT COALESCE(notes, '') AS notes FROM sessions WHERE id = ?",
+            (int(session_id),),
+        ).fetchone()
+        old_notes = (cur_row["notes"] or "").strip() if cur_row else ""
+        new_notes = f"{old_notes}\n{archive_tag}".strip() if old_notes else archive_tag
+
+        # Freeze session as ARCHIVED and clear scanned_files rows
+        self.conn.execute(
+            "UPDATE sessions SET source_type = 'ARCHIVED', notes = ? WHERE id = ?",
+            (new_notes, int(session_id)),
+        )
+        self.conn.execute(
+            "DELETE FROM scanned_files WHERE session_id = ?",
+            (int(session_id),),
+        )
+        self.conn.commit()
+
+        return {
+            "ok": True,
+            "session_id": int(session_id),
+            "deleted_files": deleted_files,
+            "freed_bytes": freed_bytes,
+            "freed_gb": round(freed_bytes / (1024 ** 3), 2),
+            "freed_mb": round(freed_bytes / (1024 * 1024), 1),
+            "folder_removed": folder_removed,
+            "archived_date": today_str,
+            "errors": errors,
+        }
 
     def close(self):
         self.conn.close()

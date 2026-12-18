@@ -321,7 +321,16 @@ def api_bootstrap():
         ).fetchone()[0]
         total_hours = round(sum(p["total_hours"] for p in portfolio), 2)
         total_frames = sum(p["total_frames"] for p in portfolio)
+        arch_row = db.conn.execute("""
+            SELECT
+                COUNT(*) AS cnt,
+                COALESCE(SUM(total_integration_sec), 0) / 3600.0 AS hours
+            FROM sessions
+            WHERE UPPER(COALESCE(source_type, '')) = 'ARCHIVED'
+        """).fetchone()
 
+        archived_sessions_count = int(arch_row["cnt"] or 0)
+        archived_sessions_hours = round(float(arch_row["hours"] or 0.0), 1)
         return {
             "config": config_mgr.data,
             "stats": {
@@ -331,6 +340,8 @@ def api_bootstrap():
                 "rigs_count": len(profiles),
                 "local_catalog_count": len(local_entries),
                 "unique_overrides_count": int(unique_overrides_count or 0),
+                "archived_sessions_count": archived_sessions_count,
+                "archived_sessions_hours": archived_sessions_hours,
             },
             "portfolio": portfolio,
             "rigs": profiles,

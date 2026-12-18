@@ -348,11 +348,22 @@
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-slate-950/50 border border-slate-800/80 rounded-xl py-1.5 px-2">
             <div class="text-[9px] text-slate-400 uppercase">Min Temp</div>
-            <div id="weather-temp" class="text-xs font-bold text-amber-300 mt-0.5">-- °C</div>
+            <div id="weather-temp" class="text-xs font-bold text-amber-300 font-mono mt-0.5">-- °C</div>
           </div>
           <div class="bg-slate-950/50 border border-slate-800/80 rounded-xl py-1.5 px-2">
             <div class="text-[9px] text-slate-400 uppercase">Max Wind</div>
-            <div id="weather-wind" class="text-xs font-bold text-emerald-300 mt-0.5">-- km/h</div>
+            <div id="weather-wind" class="text-xs font-bold text-emerald-300 font-mono mt-0.5">-- km/h</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-slate-950/50 border border-slate-800/80 rounded-xl py-1.5 px-2">
+            <div class="text-[9px] text-slate-400 uppercase">Gusts / Dir</div>
+            <div id="weather-gusts" class="text-[11px] font-bold text-amber-300 font-mono mt-0.5">-- km/h</div>
+          </div>
+          <div class="bg-slate-950/50 border border-slate-800/80 rounded-xl py-1.5 px-2">
+            <div class="text-[9px] text-slate-400 uppercase">Precip</div>
+            <div id="weather-precip" class="text-[11px] font-bold text-sky-300 font-mono mt-0.5">--% • -- mm</div>
           </div>
         </div>
 
@@ -444,42 +455,60 @@
       <!-- TAB 1: SESSION LOGBOOK                                              -->
       <!-- =================================================================== -->
       <main id="view-logbook" class="flex-1 flex flex-col gap-3 overflow-hidden">
-        <section class="grid grid-cols-5 gap-3 shrink-0">
-          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Integration</div>
-              <div id="kpi-hours" class="text-lg font-bold text-sky-300">0.0 h</div>
+        <section class="grid grid-cols-6 gap-3 shrink-0">
+          <div class="glass-card rounded-xl px-4 py-2 text-center">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Total Integration</span>
+              <span class="text-sky-400/70 text-xs">⏱</span>
             </div>
-            <span class="text-sky-400/50 text-lg">⏱</span>
+            <div id="kpi-hours" class="text-lg font-bold text-sky-300 mt-0.5">0.0 h</div>
           </div>
-          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Logged Sub-Frames</div>
-              <div id="kpi-frames" class="text-lg font-bold text-slate-100">0</div>
+
+          <div class="glass-card rounded-xl px-4 py-2 text-center">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Logged Sub-Frames</span>
+              <span class="text-slate-400/70 text-xs">🎞</span>
             </div>
-            <span class="text-slate-400/50 text-lg">🎞</span>
+            <div id="kpi-frames" class="text-lg font-bold text-slate-100 mt-0.5">0</div>
           </div>
-          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Portfolio Targets</div>
-              <div id="kpi-targets" class="text-lg font-bold text-amber-300">0</div>
+
+          <div class="glass-card rounded-xl px-4 py-2 text-center">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Portfolio Targets</span>
+              <span class="text-amber-400/70 text-xs">✨</span>
             </div>
-            <span class="text-amber-400/50 text-lg">✨</span>
+            <div id="kpi-targets" class="text-lg font-bold text-amber-300 mt-0.5">0</div>
           </div>
-          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between">
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Configured Rigs</div>
-              <div id="kpi-rigs" class="text-lg font-bold text-purple-300">0</div>
+
+          <div class="glass-card rounded-xl px-4 py-2 text-center">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Configured Rigs</span>
+              <span class="text-purple-400/70 text-xs">⚙</span>
             </div>
-            <span class="text-purple-400/50 text-lg">⚙</span>
+            <div id="kpi-rigs" class="text-lg font-bold text-purple-300 mt-0.5">0</div>
           </div>
+
           <div onclick="jumpToDedupeUniqueOverrides()" title="Click to inspect & manage Unique Overrides in FITS Dedupe"
-            class="glass-card rounded-xl px-4 py-2 flex items-center justify-between cursor-pointer hover:border-indigo-400/50 transition">
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Unique Overrides</div>
-              <div id="kpi-unique-overrides" class="text-lg font-bold text-indigo-300 font-mono">0</div>
+            class="glass-card rounded-xl px-4 py-2 text-center cursor-pointer hover:border-indigo-400/50 transition">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Unique Overrides</span>
+              <span class="text-indigo-400/75 text-xs">🛡️</span>
             </div>
-            <span class="text-indigo-400/60 text-lg">🛡️</span>
+            <div id="kpi-unique-overrides" class="text-lg font-bold text-indigo-300 font-mono mt-0.5">0</div>
+          </div>
+
+          <div onclick="STATE.portfolioFilters.status='Archived'; updateFiltersBadgeUi(); renderPortfolio(true); syncSelectionAfterFilter();"
+            title="Click to filter Logbook targets with Archived sessions"
+            class="glass-card rounded-xl px-4 py-2 text-center cursor-pointer hover:border-purple-400/50 transition">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Archived Sessions</span>
+              <span class="text-purple-400/75 text-xs">📦</span>
+            </div>
+            <div class="text-lg font-bold text-purple-300 font-mono mt-0.5 flex items-baseline justify-center gap-1.5">
+              <span id="kpi-archived">0</span>
+              <span class="text-slate-600 text-sm">•</span>
+              <span id="kpi-archived-hrs" class="text-sm font-semibold text-slate-300">0.0h</span>
+            </div>
           </div>
         </section>
 
@@ -1885,35 +1914,58 @@
 
           <!-- Row 1: 6 KPI Cards -->
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0">
-            <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Total Integration</div>
-              <div id="pstats-kpi-hours" class="text-xl font-bold font-mono text-sky-300 mt-0.5 text-center">0.0h</div>
-              <div id="pstats-kpi-sessions" class="text-[11px] text-slate-400 mt-0.5 text-center">0 logged sessions</div>
+            <div class="glass-card rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Total Integration</span>
+                <span class="text-sky-400/70 text-xs">⏱</span>
+              </div>
+              <div id="pstats-kpi-hours" class="text-xl font-bold font-mono text-sky-300 mt-0.5">0.0h</div>
+              <div id="pstats-kpi-sessions" class="text-[11px] text-slate-400 mt-0.5">0 logged sessions</div>
             </div>
-            <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Total Light Frames</div>
-              <div id="pstats-kpi-frames" class="text-xl font-bold font-mono text-emerald-300 mt-0.5 text-center">0</div>
-              <div id="pstats-kpi-avg" class="text-[11px] text-slate-400 mt-0.5 text-center">Avg 0.0h / night</div>
+
+            <div class="glass-card rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Total Light Frames</span>
+                <span class="text-emerald-400/70 text-xs">🎞</span>
+              </div>
+              <div id="pstats-kpi-frames" class="text-xl font-bold font-mono text-emerald-300 mt-0.5">0</div>
+              <div id="pstats-kpi-avg" class="text-[11px] text-slate-400 mt-0.5">Avg 0.0h / night</div>
             </div>
-            <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Imaged Targets</div>
-              <div id="pstats-kpi-targets" class="text-xl font-bold font-mono text-amber-300 mt-0.5 text-center">0</div>
-              <div id="pstats-kpi-nights" class="text-[11px] text-slate-400 mt-0.5 text-center">Across 0 nights</div>
+
+            <div class="glass-card rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Imaged Targets</span>
+                <span class="text-amber-400/70 text-xs">✨</span>
+              </div>
+              <div id="pstats-kpi-targets" class="text-xl font-bold font-mono text-amber-300 mt-0.5">0</div>
+              <div id="pstats-kpi-nights" class="text-[11px] text-slate-400 mt-0.5">Across 0 nights</div>
             </div>
-            <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Top Target</div>
-              <div id="pstats-kpi-top-name" class="text-sm font-bold text-slate-100 truncate mt-1 text-center">--</div>
-              <div id="pstats-kpi-top-hrs" class="text-[11px] font-mono text-sky-300 mt-0.5 text-center">0.0h</div>
+
+            <div class="glass-card rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Top Target</span>
+                <span class="text-sky-400/70 text-xs">🏆</span>
+              </div>
+              <div id="pstats-kpi-top-name" class="text-sm font-bold text-slate-100 truncate mt-1">--</div>
+              <div id="pstats-kpi-top-hrs" class="text-[11px] font-mono text-sky-300 mt-0.5">0.0h</div>
             </div>
-            <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Longest Single Night</div>
-              <div id="pstats-kpi-best-hrs" class="text-xl font-bold font-mono text-purple-300 mt-0.5 text-center">0.0h</div>
-              <div id="pstats-kpi-best-date" class="text-[11px] font-mono text-slate-400 mt-0.5 text-center">--</div>
+
+            <div class="glass-card rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Longest Single Night</span>
+                <span class="text-purple-400/70 text-xs">🌙</span>
+              </div>
+              <div id="pstats-kpi-best-hrs" class="text-xl font-bold font-mono text-purple-300 mt-0.5">0.0h</div>
+              <div id="pstats-kpi-best-date" class="text-[11px] font-mono text-slate-400 mt-0.5">--</div>
             </div>
-            <div class="glass-card rounded-xl p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400 text-center">Archived Sessions</div>
-              <div id="pstats-kpi-arch-cnt" class="text-xl font-bold font-mono text-amber-300 mt-0.5 text-center">0</div>
-              <div id="pstats-kpi-arch-hrs" class="text-[11px] font-mono text-slate-400 mt-0.5 text-center">0.0h kept</div>
+
+            <div class="glass-card rounded-xl p-3 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Archived Sessions</span>
+                <span class="text-purple-400/75 text-xs">📦</span>
+              </div>
+              <div id="pstats-kpi-arch-cnt" class="text-xl font-bold font-mono text-purple-300 mt-0.5">0</div>
+              <div id="pstats-kpi-arch-hrs" class="text-[11px] font-mono text-slate-400 mt-0.5">0.0h kept</div>
             </div>
           </div>
 
@@ -2966,6 +3018,13 @@
         <span class="text-slate-400">Exclude Folder Keywords (comma-separated)</span>
         <input id="set-excl" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
       </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-400">Unit System (Weather & Temperatures)</span>
+        <select id="set-units" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 cursor-pointer">
+          <option value="metric">Metric (°C, km/h, mm)</option>
+          <option value="imperial">Imperial (°F, mph, in)</option>
+        </select>
+      </label>
       <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
         <div>
           <div class="text-slate-300 font-semibold">DSS2 Sky Thumbnail Cache</div>
@@ -3262,7 +3321,37 @@
   </div>
 
   <script>
-  let STATE = {
+    const UNIT_SYS = {
+      get() { return localStorage.getItem('astro_units') || 'metric'; },
+      isImp() { return this.get() === 'imperial'; },
+      temp(c, dec = 1) {
+        if (c === null || c === undefined) return '--';
+        return this.isImp()
+          ? `${(c * 9 / 5 + 32).toFixed(dec)} °F`
+          : `${Number(c).toFixed(dec)} °C`;
+      },
+      deltaTemp(dc, dec = 1) {
+        if (dc === null || dc === undefined) return '--';
+        // For Dew Margin (ΔT), just multiply with 1.8
+        return this.isImp()
+          ? `+${(dc * 1.8).toFixed(dec)} °F`
+          : `+${Number(dc).toFixed(dec)} °C`;
+      },
+      wind(kmh) {
+        if (kmh === null || kmh === undefined) return '--';
+        return this.isImp()
+          ? `${Math.round(kmh * 0.621371)} mph`
+          : `${Math.round(kmh)} km/h`;
+      },
+      precip(mm) {
+        if (mm === null || mm === undefined) return '--';
+        return this.isImp()
+          ? `${(mm * 0.0393701).toFixed(2)} in`
+          : `${Number(mm).toFixed(1)} mm`;
+      }
+    };
+
+    let STATE = {
       config: {},
       stats: {},
       portfolio: [],
@@ -3601,7 +3690,7 @@
     }
 
     function initResizablePanels() {
-      const defaults = { logbook: 42, planner: 52, fits: 50, dedupe: 50, quarantine: 58 };
+      const defaults = { logbook: 50, planner: 52, fits: 50, dedupe: 50, quarantine: 58 };
 
       Object.keys(defaults).forEach(key => {
         const leftPane = document.getElementById(`split-${key}-left`);
@@ -3701,6 +3790,10 @@
       document.getElementById('kpi-frames').textContent = data.stats.total_frames.toLocaleString();
       document.getElementById('kpi-targets').textContent = data.stats.targets_count;
       document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
+      const kpiArch = document.getElementById('kpi-archived');
+      if (kpiArch) kpiArch.textContent = (data.stats.archived_sessions_count ?? 0).toLocaleString();
+      const kpiArchHrs = document.getElementById('kpi-archived-hrs');
+      if (kpiArchHrs) kpiArchHrs.textContent = `${Number(data.stats.archived_sessions_hours ?? 0).toFixed(1)}h kept`;
 
       document.getElementById('plan-lat').value = data.config.obs_lat ?? 46.57;
       document.getElementById('plan-lon').value = data.config.obs_lon ?? 23.79;
@@ -3848,17 +3941,41 @@
       const dewRiskEl = document.getElementById('weather-dew-risk');
       const humTxtEl = document.getElementById('weather-hum-txt');
       const mIllum = m ? (m.illum_pct ?? 0) : 0;
+      const tempEl = document.getElementById('weather-temp');
+      if (tempEl) tempEl.textContent = UNIT_SYS.temp(dayItem.min_temp_c);
+      const windEl = document.getElementById('weather-wind');
+      if (windEl) windEl.textContent = UNIT_SYS.wind(dayItem.max_wind_kmh);
 
       if (dayItem && dayItem.available) {
         document.getElementById('weather-icon').innerHTML = getNightSkyIconHtml(dayItem.cloud_pct, mIllum, 24);
         document.getElementById('weather-title').textContent = dayItem.sky_label;
         document.getElementById('weather-cloud-txt').textContent = `Cloud Cover: ${dayItem.cloud_pct}%`;
         document.getElementById('weather-cloud-bar').style.width = `${dayItem.cloud_pct}%`;
-        document.getElementById('weather-temp').textContent = `${dayItem.min_temp_c} °C`;
-        document.getElementById('weather-wind').textContent = `${dayItem.max_wind_kmh} km/h`;
+        document.getElementById('weather-temp').textContent = `${UNIT_SYS.temp(dayItem.min_temp_c)}`;
+        document.getElementById('weather-wind').textContent = `${UNIT_SYS.wind(dayItem.max_wind_kmh)}`;
+        const gustsEl = document.getElementById('weather-gusts');
+        if (gustsEl) {
+          gustsEl.textContent = (dayItem.max_gust_kmh !== null && dayItem.max_gust_kmh !== undefined)
+            ? `${UNIT_SYS.wind(dayItem.max_gust_kmh)} (${dayItem.wind_dir_label || '--'})`
+            : '--';
+        }
+
+        const precipEl = document.getElementById('weather-precip');
+        if (precipEl) {
+          if (dayItem.max_precip_prob !== null && dayItem.max_precip_prob !== undefined) {
+            const pProb = dayItem.max_precip_prob;
+            precipEl.textContent = `${pProb}% • ${UNIT_SYS.precip(dayItem.total_precip_mm ?? 0)}`;
+            precipEl.className = pProb >= 30
+              ? 'text-[11px] font-bold text-red-400 font-mono mt-0.5'
+              : 'text-[11px] font-bold text-sky-300 font-mono mt-0.5';
+          } else {
+            precipEl.textContent = '--';
+            precipEl.className = 'text-[11px] font-bold text-slate-400 font-mono mt-0.5';
+          }
+        }
 
         if (dayItem.dew_margin_c !== null && dayItem.dew_margin_c !== undefined) {
-          dewBadge.textContent = `+${dayItem.dew_margin_c} °C`;
+          dewBadge.textContent = `${UNIT_SYS.deltaTemp(dayItem.dew_margin_c)}`;
           dewRiskEl.textContent = dayItem.dew_risk;
           humTxtEl.textContent = (dayItem.max_humidity_pct !== null && dayItem.max_humidity_pct !== undefined)
             ? `Max RH: ${dayItem.max_humidity_pct}%`
@@ -3881,6 +3998,10 @@
         document.getElementById('weather-cloud-bar').style.width = '0%';
         document.getElementById('weather-temp').textContent = '-- °C';
         document.getElementById('weather-wind').textContent = '-- km/h';
+        const gustsEl = document.getElementById('weather-gusts');
+        if (gustsEl) gustsEl.textContent = '--';
+        const precipEl = document.getElementById('weather-precip');
+        if (precipEl) precipEl.textContent = '--';
         dewBadge.textContent = '-- °C';
         dewRiskEl.textContent = 'Offline';
         humTxtEl.textContent = 'RH: N/A';
@@ -3995,8 +4116,9 @@
 
       const lat = parseFloat(document.getElementById('plan-lat').value || '46.57');
       const lon = parseFloat(document.getElementById('plan-lon').value || '23.79');
+      const tzLabel = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
       document.getElementById('outlook-modal-subtitle').textContent =
-        `Observatory (${lat.toFixed(2)}°, ${lon.toFixed(2)}°) • Nocturnal Sky Window (18:00–05:00 UTC)`;
+        `Observatory (${lat.toFixed(2)}°, ${lon.toFixed(2)}°) • Nocturnal Sky Window (18:00–05:00 ${tzLabel})`;
 
       if (!OUTLOOK_7D.length) {
         grid.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400">No forecast data loaded yet.</div>`;
@@ -4022,14 +4144,15 @@
                   ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35 text-[10px] font-bold">MARGINAL</span>`
                   : `<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/35 text-[10px] font-bold">CLOUDY</span>`));
 
-        const skyIcon = !d.available ? '🛰️' : (clouds <= 20 ? '✨' : (clouds <= 50 ? '⛅' : '☁️'));
         const s = d.seeing || {};
         const m = d.moon || {};
         const skyIconHtml = !d.available
           ? '<span class="text-base">🛰️</span>'
           : getNightSkyIconHtml(clouds, m.illum_pct ?? 0, 18);
 
-          const ns = d.night_summary || {};
+        const ns = d.night_summary || {};
+        const darkStart = ns.dark_start_local || ns.dark_start_utc || '--';
+        const darkEnd = ns.dark_end_local || ns.dark_end_utc || '--';
 
         const seeingHtml = s.available
           ? `<div class="flex justify-between"><span>Seeing:</span><b class="text-sky-300">${s.seeing_arcsec}</b></div>
@@ -4053,9 +4176,17 @@
                   <span class="truncate">${d.available ? d.sky_label : 'Unavailable'}</span>
                 </div>
                 <div class="flex justify-between text-slate-300"><span>Clouds:</span><b class="font-mono text-sky-300">${d.available ? clouds + '%' : '--'}</b></div>
-                <div class="flex justify-between text-slate-300"><span>Min Temp:</span><b class="font-mono text-amber-300">${d.available ? d.min_temp_c + '°C' : '--'}</b></div>
-                <div class="flex justify-between text-slate-300"><span>Max Wind:</span><b class="font-mono text-emerald-300">${d.available ? wind + ' km/h' : '--'}</b></div>
-                <div class="flex justify-between text-slate-300"><span>Dew ΔT:</span><b class="font-mono">${d.available && d.dew_margin_c !== null ? '+' + d.dew_margin_c + '°C' : '--'}</b></div>
+                <div class="flex justify-between text-slate-300"><span>Min Temp:</span><b class="font-mono text-amber-300">${d.available ? UNIT_SYS.temp(d.min_temp_c) : '--'}</b></div>
+                <div class="flex justify-between text-slate-300"><span>Max Wind:</span><b class="font-mono text-emerald-300">${d.available ? UNIT_SYS.wind(wind) : '--'}</b></div>
+                <div class="flex justify-between text-slate-300"><span>Dew ΔT:</span><b class="font-mono">${d.available && d.dew_margin_c !== null ? UNIT_SYS.deltaTemp(d.dew_margin_c) : '--'}</b></div>
+                <div class="flex justify-between text-slate-300">
+                  <span>Gusts / Dir:</span>
+                  <b class="font-mono text-amber-300">${d.available && d.max_gust_kmh !== null && d.max_gust_kmh !== undefined ? `${UNIT_SYS.wind(d.max_gust_kmh)} (${d.wind_dir_label || '--'})` : '--'}</b>
+                </div>
+                <div class="flex justify-between text-slate-300">
+                  <span>Precip:</span>
+                  <b class="font-mono ${d.available && (d.max_precip_prob ?? 0) >= 30 ? 'text-red-400' : 'text-sky-300'}">${d.available && d.max_precip_prob !== null && d.max_precip_prob !== undefined ? `${d.max_precip_prob}% (${UNIT_SYS.precip(d.total_precip_mm ?? 0)})` : '--'}</b>
+                </div>
               </div>
 
               <!-- Seeing Block -->
@@ -4070,7 +4201,7 @@
                 <div class="flex justify-between text-slate-300"><span>Moon:</span><b class="font-mono text-amber-200">${m.illum_pct !== undefined ? m.illum_pct.toFixed(0) + '%' : '--'}</b></div>
                 <div class="text-[10px] text-slate-400 truncate">${m.phase_name || ''}</div>
                 <div class="flex justify-between text-slate-300"><span>Dark:</span><b class="font-mono text-amber-300">${ns.dark_hours !== undefined ? ns.dark_hours.toFixed(1) + 'h' : '--'}</b></div>
-                <div class="text-[10px] font-mono text-slate-400">${ns.dark_start_utc || '--'} → ${ns.dark_end_utc || '--'}</div>
+                <div class="text-[10px] font-mono text-slate-400">${darkStart} → ${darkEnd}</div>
               </div>
             </div>
 
@@ -4614,6 +4745,10 @@
       document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
       const kpiUniq = document.getElementById('kpi-unique-overrides');
       if (kpiUniq) kpiUniq.textContent = (data.stats.unique_overrides_count ?? 0).toLocaleString();
+      const kpiArch = document.getElementById('kpi-archived');
+      if (kpiArch) kpiArch.textContent = (data.stats.archived_sessions_count ?? 0).toLocaleString();
+      const kpiArchHrs = document.getElementById('kpi-archived-hrs');
+      if (kpiArchHrs) kpiArchHrs.textContent = `${Number(data.stats.archived_sessions_hours ?? 0).toFixed(1)}h kept`;
 
       populateTargetTypeDropdowns();
       populatePortfolioFilterDropdown();
@@ -7295,6 +7430,9 @@
     }
 
     function openSettingsModal() {
+      const unitsEl = document.getElementById('set-units');
+      if (unitsEl) unitsEl.value = UNIT_SYS.get();
+
       document.getElementById('set-lat').value = STATE.config.obs_lat ?? 0;
       document.getElementById('set-lon').value = STATE.config.obs_lon ?? 0;
       document.getElementById('set-alt').value = STATE.config.min_altitude_deg ?? 25;
@@ -7345,6 +7483,10 @@
     }
 
     async function saveSettingsModal() {
+      const unitsEl = document.getElementById('set-units');
+      if (unitsEl) {
+        localStorage.setItem('astro_units', unitsEl.value);
+      }
       await fetch('/api/settings', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -7357,6 +7499,14 @@
       });
       closeModals();
       init();
+
+      // Re-render weather displays immediately with the new unit system
+      if (typeof OUTLOOK_7D !== 'undefined' && OUTLOOK_7D.length) {
+        _renderSingleDayToSidebar(OUTLOOK_7D[OUTLOOK_IDX], null, null);
+      }
+      if (!document.getElementById('night-outlook-modal')?.classList.contains('hidden')) {
+        openNightOutlookModal();
+      }
     }
 
     function closeModals() {

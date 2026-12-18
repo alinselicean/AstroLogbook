@@ -2,3 +2,12 @@
 # Optional future dependencies for Multi-Rig Target Planner:
 # astropy
 # numpy
+fastapi
+uvicorn
+pydantic
+pywebview
+numpy
+astropy
+Pillow
+sep
+certifi

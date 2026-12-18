@@ -78,7 +78,36 @@ CATALOG_PATH = APP_DIR / "openngc.csv"
 UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
 ICON_PATH = BUNDLE_DIR / "astrologbook.ico"
 
-app = FastAPI(title="AstroLogbook 1:1 Modern Engine")
+def _resolve_app_version() -> str:
+    # 1. Bundled or downloaded release VERSION file
+    version_file = BUNDLE_DIR / "VERSION"
+    if version_file.exists():
+        txt = version_file.read_text(encoding="utf-8").strip()
+        if txt:
+            return txt.lstrip("v")
+
+    # 2. Local git repository fallback (dev mode)
+    if not getattr(sys, "frozen", False):
+        try:
+            tag = subprocess.check_output(
+                ["git", "describe", "--tags", "--abbrev=0"],
+                cwd=str(APP_DIR),
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=2,
+            ).strip()
+            if tag:
+                return tag.lstrip("v")
+        except Exception:
+            pass
+
+    return "dev"
+
+
+APP_VERSION = _resolve_app_version()
+
+app = FastAPI(title="AstroLogbook 1:1 Modern Engine", version=APP_VERSION)
+
 @app.middleware("http")
 async def log_requests_middleware(request: Request, call_next):
     t0 = time.perf_counter()
@@ -332,6 +361,7 @@ def api_bootstrap():
         archived_sessions_count = int(arch_row["cnt"] or 0)
         archived_sessions_hours = round(float(arch_row["hours"] or 0.0), 1)
         return {
+            "app_version": APP_VERSION,
             "config": config_mgr.data,
             "stats": {
                 "targets_count": len(portfolio),
@@ -1226,18 +1256,18 @@ def api_scan_fits():
             db.mark_files_scanned([(p, sz, mt, sid) for (p, sz, mt) in d.files])
             imported += 1
 
-            log.info(
-                "FITS scan finished on '%s': imported=%d sessions, skipped=%d files",
-                folder,
-                imported,
-                len(auto_skipped),
-            )
-            return {
-                "status": "ok",
-                "imported_sessions": imported,
-                "skipped_files": len(auto_skipped),
-                "scanned_folder": folder,
-            }
+        log.info(
+            "FITS scan finished on '%s': imported=%d sessions, skipped=%d files",
+            folder,
+            imported,
+            len(auto_skipped),
+        )
+        return {
+            "status": "ok",
+            "imported_sessions": imported,
+            "skipped_files": len(auto_skipped),
+            "scanned_folder": folder,
+        }
     finally:
         db.close()
 
@@ -3005,14 +3035,6 @@ def api_dedupe_export_csv(body: dict):
     out_path.write_bytes(("\ufeff" + csv_text).encode("utf-8"))
     dedupe_engine.log_event("EXPORT", f"Exported duplicates CSV to \"{out_path}\" (only_multi_master={only_mm})")
     return {"ok": True, "path": str(out_path)}
-
-@app.get("/api/dedupe/status")
-def api_dedupe_status():
-    return {
-        "config": dedupe_engine.config,
-        "scan": dedupe_engine.scan_state,
-        "quarantine": dedupe_engine.get_quarantine_summary(),
-    }
 
 
 @app.get("/api/dedupe/quarantine/list")

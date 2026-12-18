@@ -202,6 +202,7 @@
       <div>
         <div data-help="topbar" class="flex items-center gap-2">
           <h1 class="text-sm font-bold tracking-wide text-sky-300">Astro Session Logbook & Multi-Rig Planner</h1>
+          <span id="app-version-badge" class="hidden px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/35"></span>
         </div>
         <p class="text-[11px] text-slate-400">1:1 Desktop Engine • OSC & Mono (SHO/LRGB) Framing Assistant</p>
       </div>
@@ -437,11 +438,11 @@
           <div class="flex items-center justify-between text-[11px] font-mono text-slate-200 pt-0.5">
             <div>
               <div class="text-[9px] text-slate-500 uppercase">Dusk End</div>
-              <span id="darkness-start">--:-- UTC</span>
+              <span id="darkness-start">--:--</span>
             </div>
             <div class="text-right">
               <div class="text-[9px] text-slate-500 uppercase">Dawn Start</div>
-              <span id="darkness-end">--:-- UTC</span>
+              <span id="darkness-end">--:--</span>
             </div>
           </div>
         </div>
@@ -3769,6 +3770,11 @@
       }
       const res = await fetch('/api/bootstrap');
       const data = await res.json();
+      const verBadge = document.getElementById('app-version-badge');
+      if (verBadge && data.app_version) {
+        verBadge.textContent = data.app_version === 'dev' ? 'dev' : `v${data.app_version}`;
+        verBadge.classList.remove('hidden');
+      }
       const knownIds = new Set(STATE.rigs.map(r => r.rig_id));
       STATE.config = data.config;
       STATE.stats = data.stats;
@@ -3941,10 +3947,6 @@
       const dewRiskEl = document.getElementById('weather-dew-risk');
       const humTxtEl = document.getElementById('weather-hum-txt');
       const mIllum = m ? (m.illum_pct ?? 0) : 0;
-      const tempEl = document.getElementById('weather-temp');
-      if (tempEl) tempEl.textContent = UNIT_SYS.temp(dayItem.min_temp_c);
-      const windEl = document.getElementById('weather-wind');
-      if (windEl) windEl.textContent = UNIT_SYS.wind(dayItem.max_wind_kmh);
 
       if (dayItem && dayItem.available) {
         document.getElementById('weather-icon').innerHTML = getNightSkyIconHtml(dayItem.cloud_pct, mIllum, 24);

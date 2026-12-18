@@ -1,0 +1,50 @@
+name: Build & Release AstroLogbook
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate VERSION file from Git tag
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "$VERSION" > VERSION
+          echo "Release version: $VERSION"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build EXE with PyInstaller
+        shell: cmd
+        run: |
+          pyinstaller --noconfirm --onefile --windowed ^
+            --name "AstroLogbook" ^
+            --add-data "modern_ui;modern_ui" ^
+            --add-data "VERSION;." ^
+            --icon "astrologbook.ico" ^
+            --add-data "astrologbook.ico;." ^
+            modern_app.py
+
+      - name: Upload artifact to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/AstroLogbook.exe

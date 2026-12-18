@@ -514,6 +514,13 @@ def fetch_astro_seeing_forecast(night_date_str: str, lat: float, lon: float) -> 
     return _extract_seeing_for_night(night_date_str, init_dt, series)
 
 
+def _deg_to_compass(deg: float | None) -> str | None:
+    if deg is None:
+        return None
+    dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    return dirs[int((deg + 22.5) // 45) % 8]
+
+
 def _summarize_single_night_weather(
     night_dt: datetime,
     times: list,
@@ -525,12 +532,23 @@ def _summarize_single_night_weather(
     seeing_info: dict,
     lat: float,
     lon: float,
+    gusts: list | None = None,
+    wind_dirs: list | None = None,
+    precip_probs: list | None = None,
+    precips: list | None = None,
 ) -> dict:
     d_str = night_dt.strftime("%Y-%m-%d")
     next_d_str = (night_dt + timedelta(days=1)).strftime("%Y-%m-%d")
 
+    gusts = gusts or []
+    wind_dirs = wind_dirs or []
+    precip_probs = precip_probs or []
+    precips = precips or []
+
     night_clouds, night_temps, night_winds, night_hums, dew_spreads = [], [], [], [], []
+    night_gusts, night_dirs, night_p_probs, night_precips = [], [], [], []
     hourly_cloud_map: dict[str, int] = {}
+
     for idx, t_str in enumerate(times):
         if (t_str.startswith(d_str) and int(t_str[11:13]) >= 18) or (
             t_str.startswith(next_d_str) and int(t_str[11:13]) <= 5
@@ -540,6 +558,10 @@ def _summarize_single_night_weather(
             w_val = winds[idx] if idx < len(winds) else None
             h_val = hums[idx] if idx < len(hums) else None
             d_val = dews[idx] if idx < len(dews) else None
+            g_val = gusts[idx] if idx < len(gusts) else None
+            wd_val = wind_dirs[idx] if idx < len(wind_dirs) else None
+            pp_val = precip_probs[idx] if idx < len(precip_probs) else None
+            pr_val = precips[idx] if idx < len(precips) else None
 
             if c_val is not None:
                 night_clouds.append(float(c_val))
@@ -552,6 +574,14 @@ def _summarize_single_night_weather(
                 night_hums.append(float(h_val))
             if tmp_val is not None and d_val is not None:
                 dew_spreads.append(float(tmp_val) - float(d_val))
+            if g_val is not None:
+                night_gusts.append(float(g_val))
+            if wd_val is not None:
+                night_dirs.append(float(wd_val))
+            if pp_val is not None:
+                night_p_probs.append(float(pp_val))
+            if pr_val is not None:
+                night_precips.append(float(pr_val))
 
     ns = get_night_summary(d_str, lat, lon)
     moon_obj = {
@@ -581,8 +611,15 @@ def _summarize_single_night_weather(
     avg_cloud = round(sum(night_clouds) / len(night_clouds))
     min_temp = round(min(night_temps), 1) if night_temps else None
     max_wind = round(max(night_winds)) if night_winds else None
+    max_gust = round(max(night_gusts)) if night_gusts else None
     max_hum = round(max(night_hums)) if night_hums else None
     min_dew_margin = round(min(dew_spreads), 1) if dew_spreads else None
+    max_precip_prob = round(max(night_p_probs)) if night_p_probs else None
+    total_precip_mm = round(sum(night_precips), 1) if night_precips else None
+
+    # Direcția dominantă (cea mai frecventă din cele 8 sectoare de busolă)
+    compass_list = [_deg_to_compass(d) for d in night_dirs if d is not None]
+    wind_dir_label = max(set(compass_list), key=compass_list.count) if compass_list else None
 
     if min_dew_margin is None:
         dew_risk = "Unknown"
@@ -610,15 +647,18 @@ def _summarize_single_night_weather(
         "cloud_pct": avg_cloud,
         "min_temp_c": min_temp,
         "max_wind_kmh": max_wind,
+        "max_gust_kmh": max_gust,
+        "wind_dir_label": wind_dir_label,
         "max_humidity_pct": max_hum,
         "dew_margin_c": min_dew_margin,
         "dew_risk": dew_risk,
+        "max_precip_prob": max_precip_prob,
+        "total_precip_mm": total_precip_mm,
         "seeing": seeing_info,
         "moon": moon_obj,
         "night_summary": dark_obj,
         "hourly_clouds": hourly_cloud_map,
     }
-
 
 def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float, days: int = 7) -> dict:
     try:
@@ -627,7 +667,7 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float, da
         params = urllib.parse.urlencode({
             "latitude": round(lat, 4),
             "longitude": round(lon, 4),
-            "hourly": "cloud_cover,temperature_2m,wind_speed_10m,relative_humidity_2m,dew_point_2m",
+            "hourly": "cloud_cover,temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,precipitation_probability,precipitation",
             "start_date": dt_start.strftime("%Y-%m-%d"),
             "end_date": dt_end.strftime("%Y-%m-%d"),
             "timezone": "auto",
@@ -644,6 +684,10 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float, da
         winds = hourly.get("wind_speed_10m", [])
         hums = hourly.get("relative_humidity_2m", [])
         dews = hourly.get("dew_point_2m", [])
+        gusts = hourly.get("wind_gusts_10m", [])
+        wind_dirs = hourly.get("wind_direction_10m", [])
+        precip_probs = hourly.get("precipitation_probability", [])
+        precips = hourly.get("precipitation", [])
 
         st_init, st_series = _fetch_7timer_series(lat, lon)
 
@@ -653,7 +697,11 @@ def fetch_night_weather_forecast(night_date_str: str, lat: float, lon: float, da
             cur_str = cur_dt.strftime("%Y-%m-%d")
             seeing_obj = _extract_seeing_for_night(cur_str, st_init, st_series)
             day_report = _summarize_single_night_weather(
-                cur_dt, times, clouds, temps, winds, hums, dews, seeing_obj, lat, lon
+                cur_dt, times, clouds, temps, winds, hums, dews, seeing_obj, lat, lon,
+                gusts=gusts,
+                wind_dirs=wind_dirs,
+                precip_probs=precip_probs,
+                precips=precips,
             )
             outlook_7d.append(day_report)
 

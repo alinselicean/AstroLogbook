@@ -3267,6 +3267,7 @@
       stats: {},
       portfolio: [],
       selectedTargetId: null,
+      activeSessionId: null,
       rigs: [],
       activeRigIds: new Set(),
       equipment: { optics: [], cameras: [], filters: [] },
@@ -5186,12 +5187,27 @@
         const isArchived = String(s.source_type || '').toUpperCase() === 'ARCHIVED';
         const isMatch = !hasScopeFilter || sessionMatches(s);
 
+        const isActive = (s.id === STATE.activeSessionId);
+
         const tr = document.createElement('tr');
+        tr.dataset.sessionId = String(s.id);
+        tr.dataset.isPlanned = isPlanned ? '1' : '0';
+        tr.dataset.isArchived = isArchived ? '1' : '0';
+
         const dimCls = (hasScopeFilter && !isMatch) ? 'opacity-45 hover:opacity-90' : '';
         const matchRingCls = (hasScopeFilter && isMatch && !isPlanned) ? 'bg-sky-500/[0.06]' : '';
-        tr.className = isPlanned
-          ? `bg-amber-500/[0.06] hover:bg-amber-500/[0.12] border-l-2 border-amber-400/75 cursor-pointer transition ${dimCls}`
-          : `${matchRingCls} hover:bg-slate-800/40 cursor-pointer transition ${dimCls}`;
+
+        if (isActive && isPlanned) {
+          tr.className = `bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24] cursor-pointer transition`;
+        } else if (isActive && isArchived) {
+          tr.className = `bg-purple-500/20 shadow-[inset_3px_0_0_0_#c084fc] cursor-pointer transition`;
+        } else if (isActive) {
+          tr.className = `bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8] cursor-pointer transition`;
+        } else {
+          tr.className = isPlanned
+            ? `bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)] cursor-pointer transition ${dimCls}`
+            : `${matchRingCls} hover:bg-slate-800/40 cursor-pointer transition ${dimCls}`;
+        }
 
         const baseTitle = folderPath
           ? `Folder${labelTag}: ${folderPath}`
@@ -5214,7 +5230,7 @@
             { label: moveLabel, action: () => openMoveSessionsModal(targetSessionIds) }
           ];
           if (folderPath && !isArchived) {
-            menuItems.push({ label: 'Analyze with FITS Inspector', action: () => openFitsInspectorForFolder(folderPath) });
+            menuItems.push({ label: 'Analyze with FITS Inspector', action: () => { onLogbookSessionClick(s); openFitsInspectorForFolder(folderPath); } });
             menuItems.push({ label: 'Open Session Folder in Explorer', action: () => openSessionFolder(folderPath, escapedLabel) });
           }
           if (!isPlanned && !isArchived) {
@@ -5239,8 +5255,7 @@
           : '';
 
         const inspectBtnHtml = (!isPlanned && !isArchived && folderPath)
-          ? `<button onclick="event.stopPropagation(); openFitsInspectorForFolder('${escapedFolder}')" title="Analyze with FITS Inspector" class="p-1 rounded hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-300 transition">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          ? `<button onclick="event.stopPropagation(); onLogbookSessionClick({ id: ${s.id}, source_type: '${s.source_type || 'FITS'}' }); openFitsInspectorForFolder('${escapedFolder}')" title="Analyze with FITS Inspector" class="p-1 rounded hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-300 transition">              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </button>`
           : '';
           
@@ -6576,6 +6591,24 @@
     }
 
     async function onLogbookSessionClick(s) {
+      STATE.activeSessionId = s.id;
+      document.querySelectorAll('#sessions-tbody tr[data-session-id]').forEach(row => {
+        const isAct = Number(row.dataset.sessionId) === s.id;
+        const rowPlanned = row.dataset.isPlanned === '1';
+        const rowArchived = row.dataset.isArchived === '1';
+        if (isAct && rowPlanned) {
+          row.className = 'bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24] cursor-pointer transition';
+        } else if (isAct && rowArchived) {
+          row.className = 'bg-purple-500/20 shadow-[inset_3px_0_0_0_#c084fc] cursor-pointer transition';
+        } else if (isAct) {
+          row.className = 'bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8] cursor-pointer transition';
+        } else {
+          row.className = rowPlanned
+            ? 'bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)] cursor-pointer transition'
+            : 'hover:bg-slate-800/40 cursor-pointer transition';
+        }
+      });
+      
       const isPlanned = String(s.source_type || '').toUpperCase() === 'PLANNED';
       const panel = document.getElementById('logbook-planned-inspector');
       if (!panel) return;

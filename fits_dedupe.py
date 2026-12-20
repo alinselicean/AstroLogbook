@@ -363,7 +363,9 @@ class FitsDedupeEngine:
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_date ON dedupe_frames(date_obs)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_size ON dedupe_frames(size_bytes)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_folders_path ON dedupe_folders(path)")
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_sf_filepath_nocase ON scanned_files(file_path COLLATE NOCASE)")
+            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='scanned_files'")
+            if cur.fetchone():
+                cur.execute("CREATE INDEX IF NOT EXISTS idx_sf_filepath_nocase ON scanned_files(file_path COLLATE NOCASE)")
 
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS quarantine_items (

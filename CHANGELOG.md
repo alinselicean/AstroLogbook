@@ -2,6 +2,12 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.0.4] - 2026-12-20
+Fixed fresh installl sqlite init bug (scanned_files table missing).
+
+## [1.0.1 - 1.0.3] - 2026-12-18
+Minor glitches with the v1 release pipeline.
+
 ## [1.0.0] - 2026-12-18
 
 ### 🎉 Highlights

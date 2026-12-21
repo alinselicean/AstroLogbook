@@ -1304,8 +1304,29 @@ def api_evaluate_night(req: PlanRequest):
         config_mgr.save({"obs_lat": req.lat, "obs_lon": req.lon, "min_altitude_deg": req.min_alt})
         all_rigs = [compute_rig_optical_profile(r) for r in db.get_rigs_full_specs()]
         selected_rigs = [r for r in all_rigs if not req.rig_ids or r.rig_id in req.rig_ids]
+
+        night_info = get_night_summary(req.night_date, req.lat, req.lon)
+        moon_details = _compute_moon_phase_details(req.night_date, req.lon)
+        weather_details = fetch_night_weather_forecast(req.night_date, req.lat, req.lon)
+
         if not selected_rigs:
-            raise HTTPException(status_code=400, detail="No active rigs selected.")
+            log.info(
+                "Planner evaluated night=%s with no active rigs (returning sidebar ephemeris/weather only)",
+                req.night_date,
+            )
+            return {
+                "night_summary": {
+                    "dark_start_utc": night_info["dark_start_utc"],
+                    "dark_end_utc": night_info["dark_end_utc"],
+                    "dark_hours": night_info["dark_hours"],
+                    "moon_illum_pct": night_info["moon_illum_pct"],
+                },
+                "moon": moon_details,
+                "weather": weather_details,
+                "total_candidates": 0,
+                "targets": [],
+                "lookup": {},
+            }
 
         if req.source == "local":
             base_catalog = load_openngc_catalog(CATALOG_PATH)
@@ -1316,9 +1337,6 @@ def api_evaluate_night(req: PlanRequest):
 
         portfolio = db.get_portfolio_summary()
         candidates = build_candidate_pool(base_catalog, portfolio)
-        night_info = get_night_summary(req.night_date, req.lat, req.lon)
-        moon_details = _compute_moon_phase_details(req.night_date, req.lon)
-        weather_details = fetch_night_weather_forecast(req.night_date, req.lat, req.lon)
 
         unified, lookup = evaluate_all_visible_targets(
             rigs=selected_rigs,

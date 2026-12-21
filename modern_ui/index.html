@@ -514,7 +514,7 @@
         </section>
 
         <div id="split-logbook" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
-          <div id="split-logbook-left" style="width: 42%" class="min-w-[280px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
+          <div id="split-logbook-left" style="width: 50%" class="min-w-[280px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div data-help="logbook_portfolio" class="p-3 border-b border-slate-800/80 flex items-center gap-2">
               <div class="relative flex-1 min-w-[200px]">
                 <input id="logbook-search" type="text"
@@ -679,6 +679,7 @@
                     <th class="py-2 px-3 text-center">Frames</th>
                     <th class="py-2 px-3 text-center">Exp</th>
                     <th class="py-2 px-3 text-center">Gain</th>
+                    <th class="py-2 px-2 text-center">Temp</th>
                     <th class="py-2 px-3 text-right">Integration</th>
                     <th class="py-2 px-2 text-right"></th>
                   </tr>
@@ -3690,17 +3691,73 @@
       return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
     }
 
+    function saveSplitWidthToConfig(key, pct) {
+      if (!STATE.config) STATE.config = {};
+      if (!STATE.config.split_widths) STATE.config.split_widths = {};
+      STATE.config.split_widths[key] = pct;
+
+      fetch('/api/ui-prefs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ split_widths: { [key]: pct } })
+      }).catch(() => {});
+    }
+
     function initResizablePanels() {
       const defaults = { logbook: 50, planner: 52, fits: 50, dedupe: 50, quarantine: 58 };
+      const savedMap = (STATE.config && STATE.config.split_widths) ? STATE.config.split_widths : {};
 
       Object.keys(defaults).forEach(key => {
         const leftPane = document.getElementById(`split-${key}-left`);
-        const saved = localStorage.getItem(`astro_split_${key}`);
-        if (leftPane && saved) {
-          const pct = Math.max(24, Math.min(76, parseFloat(saved)));
-          if (!Number.isNaN(pct)) leftPane.style.width = `${pct}%`;
+        const rawVal = savedMap[key];
+        const pct = rawVal !== undefined
+          ? Math.max(24, Math.min(76, parseFloat(rawVal)))
+          : defaults[key];
+        if (leftPane && !Number.isNaN(pct)) {
+          leftPane.style.width = `${pct}%`;
         }
       });
+
+      document.querySelectorAll('.split-resizer').forEach(bar => {
+        const key = bar.dataset.split;
+        const container = document.getElementById(`split-${key}`);
+        const leftPane = document.getElementById(`split-${key}-left`);
+        if (!container || !leftPane) return;
+
+        bar.ondblclick = () => {
+          const defPct = defaults[key];
+          leftPane.style.width = `${defPct}%`;
+          saveSplitWidthToConfig(key, defPct);
+        };
+
+        bar.onmousedown = (e) => {
+          e.preventDefault();
+          bar.classList.add('dragging');
+          document.body.style.cursor = 'col-resize';
+          const rect = container.getBoundingClientRect();
+
+          const onMove = (ev) => {
+            const relX = ev.clientX - rect.left;
+            const pct = Math.max(24, Math.min(76, (relX / rect.width) * 100));
+            leftPane.style.width = `${pct.toFixed(1)}%`;
+          };
+
+          const onUp = () => {
+            bar.classList.remove('dragging');
+            document.body.style.cursor = '';
+            const curPct = parseFloat(leftPane.style.width);
+            if (!Number.isNaN(curPct)) {
+              saveSplitWidthToConfig(key, Number(curPct.toFixed(1)));
+            }
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        };
+      });
+    }
 
       document.querySelectorAll('.split-resizer').forEach(bar => {
         const key = bar.dataset.split;
@@ -3740,7 +3797,6 @@
           window.addEventListener('mouseup', onUp);
         };
       });
-    }
 
     function onLogbookSearchInput(inputEl) {
       const clearBtn = document.getElementById('logbook-search-clear');
@@ -3762,7 +3818,6 @@
       document.getElementById('icon-slot-edit-target').innerHTML = ICON_PENCIL;
       document.getElementById('icon-slot-del-target').innerHTML = ICON_TRASH;
 
-      initResizablePanels();
       initContextualHelp();
 
       if (!document.getElementById('plan-date').value) {
@@ -3777,6 +3832,7 @@
       }
       const knownIds = new Set(STATE.rigs.map(r => r.rig_id));
       STATE.config = data.config;
+      initResizablePanels();
       STATE.stats = data.stats;
       STATE.portfolio = data.portfolio;
       STATE.rigs = data.rigs;
@@ -4171,8 +4227,28 @@
               </div>
               <div class="text-[11px] font-mono text-slate-400">${d.day_short} • ${d.date}</div>
 
+              <!-- Moon & Dark Block (first) -->
+              <div class="mt-1 p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1.5 text-[11px]">
+                <div class="text-[9px] font-bold uppercase tracking-wider text-amber-400">Moon & Darkness</div>
+                <div class="flex items-center gap-2">
+                  <canvas id="outlook-moon-canvas-${idx}" width="38" height="38" class="w-[38px] h-[38px] rounded-full shrink-0"></canvas>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex justify-between text-slate-300">
+                      <span>Moon:</span>
+                      <b class="font-mono text-amber-200">${m.illum_pct !== undefined ? m.illum_pct.toFixed(0) + '%' : '--'}</b>
+                    </div>
+                    <div class="text-[10px] text-slate-400 truncate">${m.phase_name || ''}</div>
+                  </div>
+                </div>
+                <div class="flex justify-between text-slate-300 pt-0.5 border-t border-slate-800/70">
+                  <span>Dark:</span>
+                  <b class="font-mono text-amber-300">${ns.dark_hours !== undefined ? ns.dark_hours.toFixed(1) + 'h' : '--'}</b>
+                </div>
+                <div class="text-[10px] font-mono text-slate-400">${darkStart} → ${darkEnd}</div>
+              </div>
+
               <!-- Weather Block -->
-              <div class="mt-1 p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
+              <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
                 <div class="flex items-center gap-1.5 font-bold text-slate-100">
                   <span class="text-base">${skyIconHtml}</span>
                   <span class="truncate">${d.available ? d.sky_label : 'Unavailable'}</span>
@@ -4196,15 +4272,6 @@
                 <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-400">Seeing & Sky</div>
                 ${seeingHtml}
               </div>
-
-              <!-- Moon & Dark Block -->
-              <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/90 flex flex-col gap-1 text-[11px]">
-                <div class="text-[9px] font-bold uppercase tracking-wider text-amber-400">Moon & Darkness</div>
-                <div class="flex justify-between text-slate-300"><span>Moon:</span><b class="font-mono text-amber-200">${m.illum_pct !== undefined ? m.illum_pct.toFixed(0) + '%' : '--'}</b></div>
-                <div class="text-[10px] text-slate-400 truncate">${m.phase_name || ''}</div>
-                <div class="flex justify-between text-slate-300"><span>Dark:</span><b class="font-mono text-amber-300">${ns.dark_hours !== undefined ? ns.dark_hours.toFixed(1) + 'h' : '--'}</b></div>
-                <div class="text-[10px] font-mono text-slate-400">${darkStart} → ${darkEnd}</div>
-              </div>
             </div>
 
             <button type="button" onclick="event.stopPropagation(); loadNightIntoPlanner('${d.date}');"
@@ -4215,6 +4282,15 @@
         `;
       }).join('');
 
+      OUTLOOK_7D.forEach((d, idx) => {
+        const m = d.moon || {};
+        drawMoonOnCanvas(
+          document.getElementById(`outlook-moon-canvas-${idx}`),
+          m.illum_pct ?? 0,
+          m.is_waxing !== false
+        );
+      });
+      
       modal.classList.remove('hidden');
     }
 
@@ -4503,9 +4579,10 @@
             ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition'
             : 'px-4 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
         }
-        if (tab === 'dedupe' && !DEDUPE_STATE.initialized) initDedupeTab();
-        if (tab === 'goodies' && !GOODIES_STATE.initialized) initGoodiesTab();
       });
+
+      if (tab === 'dedupe' && !DEDUPE_STATE.initialized) initDedupeTab();
+      if (tab === 'goodies' && !GOODIES_STATE.initialized) initGoodiesTab();
 
       const scanBtn = document.getElementById('btn-top-scan-fits');
       if (scanBtn) {
@@ -4543,20 +4620,22 @@
     // =========================================================================
     // GRAPHIC MOON PHASE RENDERER
     // =========================================================================
-    function drawMoonGraphic(illumPct, isWaxing) {
-      const canvas = document.getElementById('moon-canvas');
+    function drawMoonOnCanvas(canvas, illumPct, isWaxing) {
+      if (!canvas) return;
       const ctx = canvas.getContext('2d');
       const w = canvas.width, h = canvas.height;
-      const cx = w / 2, cy = h / 2, r = (w / 2) - 6;
+      const cx = w / 2, cy = h / 2;
+      const pad = Math.max(2, Math.round(w * 0.055));
+      const r = (w / 2) - pad;
 
       ctx.clearRect(0, 0, w, h);
 
-      const glow = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r + 6);
+      const glow = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r + pad);
       glow.addColorStop(0, 'rgba(254, 243, 199, 0.16)');
       glow.addColorStop(1, 'rgba(254, 243, 199, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r + pad, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.beginPath();
@@ -4564,10 +4643,10 @@
       ctx.fillStyle = '#111827';
       ctx.fill();
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = Math.max(1, w * 0.014);
       ctx.stroke();
 
-      const f = Math.max(0, Math.min(1, illumPct / 100));
+      const f = Math.max(0, Math.min(1, (Number(illumPct) || 0) / 100));
       if (f <= 0.01) return;
 
       ctx.save();
@@ -4575,7 +4654,7 @@
       ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
       ctx.clip();
 
-      const surfGrad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, 4, cx, cy, r);
+      const surfGrad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.08, cx, cy, r);
       surfGrad.addColorStop(0, '#fffbeb');
       surfGrad.addColorStop(0.7, '#fde68a');
       surfGrad.addColorStop(1, '#d97706');
@@ -4597,6 +4676,7 @@
 
       ctx.globalCompositeOperation = 'source-atop';
       ctx.fillStyle = 'rgba(120, 113, 108, 0.18)';
+      const scale = r / 50;
       [
         [-16, -14, 16, 11],
         [10, -18, 14, 12],
@@ -4604,11 +4684,15 @@
         [18, 8, 11, 14]
       ].forEach(([dx, dy, mw, mh]) => {
         ctx.beginPath();
-        ctx.ellipse(cx + dx, cy + dy, mw, mh, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(cx + dx * scale, cy + dy * scale, mw * scale, mh * scale, 0.3, 0, Math.PI * 2);
         ctx.fill();
       });
 
       ctx.restore();
+    }
+
+    function drawMoonGraphic(illumPct, isWaxing) {
+      drawMoonOnCanvas(document.getElementById('moon-canvas'), illumPct, isWaxing);
     }
 
     // =========================================================================
@@ -5382,6 +5466,9 @@
 
         const calibStr = formatCalibMaskDisplay(s.calib_mask);
         const gainStr = (s.gain !== null && s.gain !== undefined) ? `${s.gain}` : '-';
+        const tempStr = (s.sensor_temp !== null && s.sensor_temp !== undefined)
+          ? UNIT_SYS.temp(s.sensor_temp, 0)
+          : '-';
         const binVal = s.binning || 1;
         const binBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] ${binVal > 1 ? 'bg-amber-500/15 text-amber-300 border border-amber-400/30 font-bold' : 'bg-slate-800/80 text-slate-300'}">${binVal}×${binVal}</span>`;
         const camOverrideTag = (s.camera_id && s.effective_camera_name)
@@ -5429,6 +5516,7 @@
           <td class="py-2 px-3 text-center">${s.frame_count}</td>
           <td class="py-2 px-3 text-center">${s.exposure_sec}s</td>
           <td class="py-2 px-3 text-center font-mono text-[11px] text-slate-400">${gainStr}</td>
+          <td class="py-2 px-2 text-center font-mono text-[11px] text-sky-300/90">${tempStr}</td>
           <td class="py-2 px-3 text-right font-semibold text-amber-300">${(s.total_integration_sec / 3600).toFixed(2)}h</td>
           <td class="py-2 px-2 text-right whitespace-nowrap">
             ${actionSlotIcon}
@@ -12147,6 +12235,31 @@
     }
     
     window.addEventListener('DOMContentLoaded', init);
-  </script>
+
+    // Global ESC key handler to close any open modal or lightbox
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+
+      const closeIfVisible = (id, fnName) => {
+        const el = document.getElementById(id);
+        if (el && !el.classList.contains('hidden')) {
+          if (typeof window[fnName] === 'function') window[fnName]();
+          else el.classList.add('hidden');
+          return true;
+        }
+        return false;
+      };
+
+      if (closeIfVisible('sky-lightbox-modal', 'closeSkyLightbox')) return;
+      if (closeIfVisible('dedupe-compare-modal', 'closeDedupeCompareModal')) return;
+      if (closeIfVisible('fits-fullscreen-modal', 'closeFitsFullscreenModal')) return;
+      if (closeIfVisible('fits-tilt-modal', 'closeFitsTiltModal')) return;
+      if (closeIfVisible('night-outlook-modal', 'closeNightOutlookModal')) return;
+      if (closeIfVisible('planner-export-modal', 'closePlannerExportModal')) return;
+      if (closeIfVisible('moon-day-modal', 'closeMoonDayModal')) return;
+      if (closeIfVisible('modal-backdrop', 'closeModals')) return;
+    });
+
+</script>
 </body>
 </html>

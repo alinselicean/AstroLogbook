@@ -2634,6 +2634,8 @@
               <option value="Completed">Completed</option>
               <option value="Planned">Planned</option>
               <option value="Archived">Archived</option>
+              <option value="New">Newly Imported (last 24h)</option>
+              <option value="Updated">Newly Updated (last 24h)</option>
             </select>
           </label>
           <label class="flex flex-col gap-1">
@@ -2817,6 +2819,26 @@
             class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
         </label>
       </div>
+
+      <div class="grid grid-cols-12 gap-2">
+        <label class="col-span-9 flex flex-col gap-1">
+          <span class="text-slate-400">Session Folder Path (for relocated data)</span>
+          <div class="flex gap-1.5">
+            <input id="edit-s-folder" type="text" placeholder="e.g. D:\Astro\M31\Light"
+              class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-[11px]" />
+            <button type="button" onclick="browseEditSessionFolder()"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer shrink-0">
+              Browse...
+            </button>
+          </div>
+        </label>
+        <label class="col-span-3 flex flex-col gap-1">
+          <span class="text-slate-400">Drive Label</span>
+          <input id="edit-s-drive-label" type="text" placeholder="Auto"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-[11px]" />
+        </label>
+      </div>
+
       <label class="flex flex-col gap-1">
         <span class="text-slate-400">Session Notes</span>
         <textarea id="edit-s-notes" rows="2" placeholder="Optional notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
@@ -3608,6 +3630,8 @@
       document.getElementById('edit-s-gain').value = (s.gain !== null && s.gain !== undefined) ? s.gain : '';
       document.getElementById('edit-s-binning').value = String(s.binning || 1);
       document.getElementById('edit-s-rotation').value = s.rotation_angle ?? '';
+      document.getElementById('edit-s-folder').value = s.folder_path || '';
+      document.getElementById('edit-s-drive-label').value = s.drive_label || '';
       document.getElementById('edit-s-notes').value = s.notes || '';
 
       document.getElementById('modal-backdrop').classList.remove('hidden');
@@ -3655,6 +3679,8 @@
         gain: gainRaw !== '' ? parseInt(gainRaw, 10) : null,
         binning: parseInt(document.getElementById('edit-s-binning').value || '1', 10),
         rotation_angle: rotRaw !== '' ? parseFloat(rotRaw) : null,
+        folder_path: document.getElementById('edit-s-folder').value.trim(),
+        drive_label: document.getElementById('edit-s-drive-label').value.trim(),
         notes: document.getElementById('edit-s-notes').value
       };
 
@@ -3672,6 +3698,21 @@
       }
     }
 
+    function getSessionFreshnessBadgeHtml(s) {
+      const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const impMs = s.import_datetime ? Date.parse(s.import_datetime) : NaN;
+      const modMs = s.last_mod_datetime ? Date.parse(s.last_mod_datetime) : NaN;
+
+      if (!Number.isNaN(impMs) && (now - impMs) >= 0 && (now - impMs) <= ONE_DAY_MS) {
+        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" title="Imported: ${s.import_datetime}">NEW</span>`;
+      }
+      if (!Number.isNaN(modMs) && (now - modMs) >= 0 && (now - modMs) <= ONE_DAY_MS) {
+        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40" title="Last modified: ${s.last_mod_datetime}">UPD</span>`;
+      }
+      return '';
+    }
+    
     function sensorBadgeHtml(isMono) {
       if (Boolean(isMono)) {
         return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-200 align-middle" title="Monochrome Sensor"><svg width="12" height="12" viewBox="0 0 12 12" style="display:inline-block;flex-shrink:0;border-radius:2px;border:1px solid #64748b;"><polygon points="0,0 12,0 0,12" fill="#f8fafc"/><polygon points="12,0 12,12 0,12" fill="#0f172a"/></svg></span>`;
@@ -3842,7 +3883,7 @@
 
       let hasNewRig = false;
       STATE.rigs.forEach(r => {
-        if (!knownIds.has(r.rig_id)) {
+        if (!knownIds.has(r.rig_id) && r.is_active !== false) {
           STATE.activeRigIds.add(r.rig_id);
           hasNewRig = true;
         }
@@ -5508,7 +5549,7 @@
               onchange="toggleSessionSelection(${s.id}, this.checked)"
               class="accent-sky-400 cursor-pointer" />
           </td>
-          <td class="py-2 px-3 font-mono text-slate-300">${s.session_date}</td>
+          <td class="py-2 px-3 font-mono text-slate-300 whitespace-nowrap">${s.session_date}${getSessionFreshnessBadgeHtml(s)}</td>
           <td class="py-2 px-3 text-slate-200">${s.rig_name || 'Unassigned Rig'}${camOverrideTag}${rigSensorBadge}</td>
           <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">${s.filter_name || '-'}</span></td>
           <td class="py-2 px-2 text-center">${binBadge}</td>
@@ -5760,8 +5801,12 @@
         `<option value="${f.id}">${f.name.toLowerCase() === 'no filter' ? 'No Filter (Bare Sensor / DSLR)' : f.name}</option>`
       ).join('');
 
-      document.getElementById('rigs-tbody').innerHTML = STATE.rigs.map(r => `
-        <tr ondblclick="openEditEquip('rigs', ${r.rig_id})" class="hover:bg-slate-800/40 cursor-pointer">
+      document.getElementById('rigs-tbody').innerHTML = STATE.rigs.map(r => {
+        const isAct = r.is_active !== false;
+        const actBtn = `<button onclick="toggleRigActive(${r.rig_id}, ${!isAct})" title="${isAct ? 'Deactivate Rig (hide from Planner)' : 'Activate Rig'}"
+          class="px-2 py-0.5 mr-1 rounded font-mono text-[10px] font-bold border transition cursor-pointer ${isAct ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35 hover:bg-emerald-500/25' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-emerald-300'}">${isAct ? 'ACTIVE' : 'HIDDEN'}</button>`;
+        return `
+        <tr ondblclick="openEditEquip('rigs', ${r.rig_id})" class="hover:bg-slate-800/40 cursor-pointer ${isAct ? '' : 'opacity-55'}">
           <td class="py-2 px-3 font-bold text-slate-100">
             <span class="mr-2 align-middle">${r.rig_name}</span>${sensorBadgeHtml(r.is_mono)}
           </td>
@@ -5772,11 +5817,13 @@
           <td class="py-2 px-3 text-center text-sky-300">${r.pixel_scale_arcsec}"/px</td>
           <td class="py-2 px-3 text-center text-amber-300">${r.fov_w_arcmin}' × ${r.fov_h_arcmin}'</td>
           <td class="py-2 px-3 text-right whitespace-nowrap">
+            ${actBtn}
             <button onclick="openEditEquip('rigs', ${r.rig_id})" title="Edit Rig" class="p-1.5 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
             <button onclick="delEquip('rigs', ${r.rig_id})" title="Delete Rig" class="p-1.5 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
 
       document.getElementById('optics-list').innerHTML = STATE.equipment.optics.map(o => `
         <div ondblclick="openEditEquip('optics', ${o.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
@@ -5810,6 +5857,24 @@
           </span>
         </div>
       `).join('');
+    }
+
+    async function toggleRigActive(rigId, nextActive) {
+      const res = await fetch(`/api/equipment/rigs/${rigId}/active`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: Boolean(nextActive) })
+      });
+      if (res.ok) {
+        const rig = STATE.rigs.find(r => r.rig_id === rigId);
+        if (rig) rig.is_active = Boolean(nextActive);
+
+        if (!nextActive) STATE.activeRigIds.delete(rigId);
+        else STATE.activeRigIds.add(rigId);
+
+        renderEquipmentTab();
+        renderPlannerRigsStrip();
+      }
     }
 
     function openEditEquip(kind, id) {
@@ -6032,12 +6097,13 @@
         countEl.textContent = `(${STATE.activeRigIds.size}/${STATE.rigs.length})`;
       }
 
+      const activeRigs = STATE.rigs.filter(r => r.is_active !== false);
       if (!STATE.rigs.length) {
         strip.innerHTML = `<div class="px-2.5 py-2 text-[11px] text-slate-500">No rigs configured yet.</div>`;
         return;
       }
 
-      strip.innerHTML = STATE.rigs.map(r => {
+      strip.innerHTML = activeRigs.map(r => {
         const isChecked = STATE.activeRigIds.has(r.rig_id);
         const shortFlt = abbreviateFilterName(r.filter_name);
         const fullTip = `${r.rig_name} • ${r.camera_name} • ${r.filter_name} (${r.fov_w_arcmin}'×${r.fov_h_arcmin}')`;
@@ -6046,7 +6112,7 @@
             class="flex items-center justify-between gap-2 px-2.5 py-1 cursor-pointer transition select-none ${isChecked ? 'bg-sky-500/15 text-slate-100' : 'hover:bg-slate-800/50 text-slate-400'}">
             <div class="flex items-center gap-2 min-w-0">
               <input type="checkbox" ${isChecked ? 'checked' : ''}
-                onchange="toggleActiveRig(${r.rig_id}, this.checked)"
+                onchange="toggleActiveRig(${r.rig_id}, this.checked, this)"
                 class="accent-sky-400 shrink-0 cursor-pointer" />
               <span class="font-semibold truncate">${r.rig_name}</span>
             </div>
@@ -6060,10 +6126,24 @@
       }).join('');
     }
 
-    function toggleActiveRig(rigId, checked) {
+    function toggleActiveRig(rigId, checked, checkboxEl) {
       if (checked) STATE.activeRigIds.add(rigId);
       else STATE.activeRigIds.delete(rigId);
-      renderPlannerRigsStrip();
+
+      const countEl = document.getElementById('active-rigs-count');
+      if (countEl) {
+        countEl.textContent = `(${STATE.activeRigIds.size}/${STATE.rigs.length})`;
+      }
+
+      if (checkboxEl) {
+        const label = checkboxEl.closest('label');
+        if (label) {
+          label.classList.toggle('bg-sky-500/15', checked);
+          label.classList.toggle('text-slate-100', checked);
+          label.classList.toggle('hover:bg-slate-800/50', !checked);
+          label.classList.toggle('text-slate-400', !checked);
+        }
+      }
     }
 
     function selectAllPlannerRigs(selectAll) {
@@ -6319,6 +6399,10 @@
               if (!isTargetPlanned(t)) return false;
             } else if (pf.status === 'Archived') {
               if (!t.has_archived_sessions) return false;
+            } else if (pf.status === 'New') {
+              if (getFreshnessKind(t.import_datetime, t.last_mod_datetime) !== 'new') return false;
+            } else if (pf.status === 'Updated') {
+              if (getFreshnessKind(t.import_datetime, t.last_mod_datetime) !== 'updated') return false;
             } else if (t.status !== pf.status) {
               return false;
             }
@@ -6401,6 +6485,15 @@
                 : 'bg-slate-800/90 text-slate-300 border-slate-700');
           const statusBadge = `<span class="px-1.5 py-0.2 rounded text-[10px] font-medium border ${statusCls} shrink-0">${t.status}</span>`;
 
+          const targetFreshnessBadge = getSessionFreshnessBadgeHtml({
+            import_datetime: t.import_datetime,
+            last_mod_datetime: t.last_mod_datetime
+          });
+
+          const plnBadge = (hasPlan && t.status !== 'Planned')
+            ? ` <span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/35 shrink-0" title="Has planned session(s) queued">PLN</span>`
+            : '';
+
           const thumbOverlay = hasPlan
             ? `<div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-950/85 text-amber-300 border border-amber-400/40 text-[9px] font-bold" title="Has planned session(s)">${hourglassSvg}</div>`
             : '';
@@ -6418,7 +6511,7 @@
             checked: isChecked,
             onCheckInline: `toggleTargetSelection(${t.id}, this.checked)`,
             thumbOverlayHtml: thumbOverlay,
-            headerRightBadgeHtml: statusBadge,
+            headerRightBadgeHtml: `${targetFreshnessBadge}${plnBadge} ${statusBadge}`,
             pillsHtml: [hoursPill, binPills, filterPills].filter(Boolean).join(' '),
             rightSlotHtml: null,
             tooltip: (t.notes && t.notes.trim()) ? `Notes: ${t.notes.trim()}` : '',
@@ -11780,6 +11873,16 @@
       }
     }
 
+    async function browseEditSessionFolder() {
+      const inp = document.getElementById('edit-s-folder');
+      const cur = (inp?.value || '').trim();
+      const res = await fetch(`/api/fits/browse?initial_dir=${encodeURIComponent(cur)}`);
+      const data = await res.json().catch(() => ({}));
+      if (data.folder && inp) {
+        inp.value = data.folder;
+      }
+    }
+    
     // =========================================================================
     // GOODIES SUB-TAB 6: MOSAIC FRAMING & N.I.N.A. EXPORT
     // =========================================================================
@@ -11917,6 +12020,32 @@
         ra_deg: (((ra * rad2deg) % 360) + 360) % 360,
         dec_deg: Math.max(-90, Math.min(90, dec * rad2deg)),
       };
+    }
+
+    function getFreshnessKind(importDt, modDt) {
+      const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const impMs = importDt ? Date.parse(importDt) : NaN;
+      const modMs = modDt ? Date.parse(modDt) : NaN;
+
+      if (!Number.isNaN(impMs) && (now - impMs) >= 0 && (now - impMs) <= ONE_DAY_MS) {
+        return 'new';
+      }
+      if (!Number.isNaN(modMs) && (now - modMs) >= 0 && (now - modMs) <= ONE_DAY_MS) {
+        return 'updated';
+      }
+      return null;
+    }
+
+    function getSessionFreshnessBadgeHtml(s) {
+      const kind = getFreshnessKind(s.import_datetime, s.last_mod_datetime);
+      if (kind === 'new') {
+        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" title="Imported: ${s.import_datetime}">NEW</span>`;
+      }
+      if (kind === 'updated') {
+        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40" title="Last modified: ${s.last_mod_datetime}">UPD</span>`;
+      }
+      return '';
     }
 
     function syncMosaicRotation(val) {

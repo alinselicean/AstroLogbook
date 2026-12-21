@@ -186,6 +186,7 @@ class SessionUpdateReq(BaseModel):
     gain: int | None = None
     binning: int = 1
     rotation_angle: float | None = None
+    folder_path: str | None = None
     drive_label: str = ""
     notes: str = ""
 
@@ -214,6 +215,7 @@ class RigReq(BaseModel):
     optic_id: int
     camera_id: int
     filter_id: int
+    is_active: bool = True
 
 
 class SettingsReq(BaseModel):
@@ -300,8 +302,11 @@ def api_bootstrap():
         local_entries = load_openngc_catalog(CATALOG_PATH)
         db.enrich_targets_from_catalog(local_entries)
         portfolio = db.get_portfolio_summary()
-        rigs_raw = db.get_rigs_full_specs()
-        profiles = [compute_rig_optical_profile(r).__dict__ for r in rigs_raw]
+        rigs_raw = db.get_rigs_full_specs(include_inactive=True)
+        profiles = [
+            {**compute_rig_optical_profile(r).__dict__, "is_active": bool(r.get("is_active", 1))}
+            for r in rigs_raw
+        ]
 
         optics = [dict(r) for r in db.conn.execute("SELECT * FROM optics ORDER BY name").fetchall()]
         cameras = [dict(r) for r in db.conn.execute("SELECT * FROM cameras ORDER BY name").fetchall()]
@@ -328,7 +333,7 @@ def api_bootstrap():
                 "targets_count": len(portfolio),
                 "total_hours": total_hours,
                 "total_frames": total_frames,
-                "rigs_count": len(profiles),
+                "rigs_count": sum(1 for p in profiles if p["is_active"]),
                 "local_catalog_count": len(local_entries),
                 "unique_overrides_count": int(unique_overrides_count or 0),
                 "archived_sessions_count": archived_sessions_count,
@@ -531,6 +536,7 @@ def api_bulk_update_targets(req: BulkTargetUpdateReq):
 
     updates = []
     params = []
+    
     db = get_db()
     try:
         if req.target_type is not None:
@@ -547,6 +553,8 @@ def api_bulk_update_targets(req: BulkTargetUpdateReq):
         if not updates:
             return {"status": "ok", "updated": 0}
 
+        updates.append("last_mod_datetime = ?")
+        params.append(datetime.now().isoformat(timespec="seconds"))
         placeholders = ",".join("?" for _ in ids)
         sql = f"UPDATE targets SET {', '.join(updates)} WHERE id IN ({placeholders})"
         db.conn.execute(sql, (*params, *ids))
@@ -619,6 +627,9 @@ def api_bulk_update_sessions(req: BulkSessionUpdateReq):
     db = get_db()
     try:
         placeholders = ",".join("?" for _ in ids)
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        updates.append("last_mod_datetime = ?")
+        params.append(now_iso)
         sql = f"UPDATE sessions SET {', '.join(updates)} WHERE id IN ({placeholders})"
         db.conn.execute(sql, (*params, *ids))
 
@@ -628,6 +639,12 @@ def api_bulk_update_sessions(req: BulkSessionUpdateReq):
                 ids,
             )
 
+        t_rows = db.conn.execute(
+            f"SELECT DISTINCT target_id FROM sessions WHERE id IN ({placeholders})",
+            ids,
+        ).fetchall()
+        for tr in t_rows:
+            db.touch_target_mod(int(tr["target_id"]), now_iso, auto_commit=False)
         db.conn.commit()
         return {"status": "ok", "updated": len(ids)}
     finally:
@@ -653,6 +670,8 @@ def api_move_sessions(req: MoveSessionsReq):
             f"UPDATE sessions SET target_id = ? WHERE id IN ({placeholders})",
             (int(req.dest_target_id), *ids),
         )
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        db.touch_target_mod(int(req.dest_target_id), now_iso, auto_commit=False)
         db.conn.commit()
         return {
             "status": "ok",
@@ -859,10 +878,12 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
         mag_val = round(float(req.mag), 2) if req.mag is not None else None
         ra_val = round(float(req.ra_deg), 6) if req.ra_deg is not None else None
         dec_val = round(float(req.dec_deg), 6) if req.dec_deg is not None else None
+        now_iso = datetime.now().isoformat(timespec="seconds")
         db.conn.execute(
             """
             UPDATE targets
-            SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?, mag = ?, status = ?, notes = ?
+            SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?,
+                mag = ?, status = ?, notes = ?, last_mod_datetime = ?
             WHERE id = ?
             """,
             (
@@ -874,6 +895,7 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
                 mag_val,
                 req.status.strip(),
                 req.notes.strip(),
+                now_iso,
                 target_id,
             ),
         )
@@ -910,29 +932,71 @@ def api_update_session(session_id: int, req: SessionUpdateReq):
     try:
         total_sec = round(max(0, req.frame_count) * max(0.0, req.exposure_sec), 2)
         rot_val = round(float(req.rotation_angle), 2) if req.rotation_angle is not None else None
-        db.conn.execute(
-            """
-            UPDATE sessions
-            SET session_date = ?, rig_id = ?, camera_id = ?, filter_name = ?, calib_mask = ?,
-                frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?, rotation_angle = ?, notes = ?
-            WHERE id = ?
-            """,
-            (
-                req.session_date.strip(),
-                req.rig_id,
-                req.camera_id,
-                req.filter_name.strip() or "No Filter",
-                int(req.calib_mask),
-                int(req.frame_count),
-                float(req.exposure_sec),
-                total_sec,
-                req.gain,
-                max(1, int(req.binning or 1)),
-                rot_val,
-                req.notes.strip(),
-                session_id,
-            ),
-        )
+        now_iso = datetime.now().isoformat(timespec="seconds")
+
+        folder_val = req.folder_path.strip() if req.folder_path is not None else None
+        drive_label_val = req.drive_label.strip()
+        if folder_val and not drive_label_val:
+            drive_label_val = get_drive_volume_label(folder_val)
+
+        if folder_val is not None:
+            db.conn.execute(
+                """
+                UPDATE sessions
+                SET session_date = ?, rig_id = ?, camera_id = ?, filter_name = ?, calib_mask = ?,
+                    frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?,
+                    rotation_angle = ?, folder_path = ?, drive_label = ?, notes = ?, last_mod_datetime = ?
+                WHERE id = ?
+                """,
+                (
+                    req.session_date.strip(),
+                    req.rig_id,
+                    req.camera_id,
+                    req.filter_name.strip() or "No Filter",
+                    int(req.calib_mask),
+                    int(req.frame_count),
+                    float(req.exposure_sec),
+                    total_sec,
+                    req.gain,
+                    max(1, int(req.binning or 1)),
+                    rot_val,
+                    folder_val,
+                    drive_label_val,
+                    req.notes.strip(),
+                    now_iso,
+                    session_id,
+                ),
+            )
+        else:
+            db.conn.execute(
+                """
+                UPDATE sessions
+                SET session_date = ?, rig_id = ?, camera_id = ?, filter_name = ?, calib_mask = ?,
+                    frame_count = ?, exposure_sec = ?, total_integration_sec = ?, gain = ?, binning = ?,
+                    rotation_angle = ?, notes = ?, last_mod_datetime = ?
+                WHERE id = ?
+                """,
+                (
+                    req.session_date.strip(),
+                    req.rig_id,
+                    req.camera_id,
+                    req.filter_name.strip() or "No Filter",
+                    int(req.calib_mask),
+                    int(req.frame_count),
+                    float(req.exposure_sec),
+                    total_sec,
+                    req.gain,
+                    max(1, int(req.binning or 1)),
+                    rot_val,
+                    req.notes.strip(),
+                    now_iso,
+                    session_id,
+                ),
+            )
+
+        row = db.conn.execute("SELECT target_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        if row:
+            db.touch_target_mod(int(row["target_id"]), now_iso, auto_commit=False)
         db.conn.commit()
         return {"status": "ok"}
     finally:
@@ -1022,14 +1086,24 @@ def api_edit_rig(rig_id: int, req: RigReq):
     db = get_db()
     try:
         db.conn.execute(
-            "UPDATE rigs SET name = ?, optic_id = ?, camera_id = ?, filter_id = ? WHERE id = ?",
-            (req.name.strip(), req.optic_id, req.camera_id, req.filter_id, rig_id),
+            "UPDATE rigs SET name = ?, optic_id = ?, camera_id = ?, filter_id = ?, is_active = ? WHERE id = ?",
+            (req.name.strip(), req.optic_id, req.camera_id, req.filter_id, 1 if req.is_active else 0, rig_id),
         )
         db.conn.commit()
         return {"status": "ok"}
     finally:
         db.close()
 
+@router.patch("/api/equipment/rigs/{rig_id}/active")
+def api_toggle_rig_active(rig_id: int, body: dict):
+    is_active = 1 if bool((body or {}).get("is_active", True)) else 0
+    db = get_db()
+    try:
+        db.conn.execute("UPDATE rigs SET is_active = ? WHERE id = ?", (is_active, rig_id))
+        db.conn.commit()
+        return {"status": "ok", "rig_id": rig_id, "is_active": bool(is_active)}
+    finally:
+        db.close()
 
 @router.delete("/api/equipment/optics/{item_id}")
 def api_del_optic(item_id: int):
@@ -1108,8 +1182,8 @@ def api_add_rig(req: RigReq):
     db = get_db()
     try:
         db.conn.execute(
-            "INSERT INTO rigs (name, optic_id, camera_id, filter_id) VALUES (?, ?, ?, ?)",
-            (req.name.strip(), req.optic_id, req.camera_id, req.filter_id),
+            "INSERT INTO rigs (name, optic_id, camera_id, filter_id, is_active) VALUES (?, ?, ?, ?, ?)",
+            (req.name.strip(), req.optic_id, req.camera_id, req.filter_id, 1 if req.is_active else 0),
         )
         db.conn.commit()
         return {"status": "ok"}

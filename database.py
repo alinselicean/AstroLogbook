@@ -4,6 +4,7 @@ import sqlite3
 import shutil
 from models import Session, Target
 import os
+from datetime import datetime, timezone, timedelta
 
 WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "AE AURIGAE": ("AE Aurigae Star", "Star"),
@@ -203,6 +204,7 @@ class LogbookDatabase:
                 optic_id INTEGER NOT NULL,
                 camera_id INTEGER NOT NULL,
                 filter_id INTEGER NULL,
+                is_active integer default 1,
                 FOREIGN KEY (optic_id) REFERENCES optics(id) ON DELETE RESTRICT,
                 FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT,
                 FOREIGN KEY (filter_id) REFERENCES filters(id) ON DELETE RESTRICT
@@ -218,7 +220,9 @@ class LogbookDatabase:
                 mag REAL,
                 major_arcmin REAL,
                 status TEXT DEFAULT 'In Progress',
-                notes TEXT DEFAULT ''
+                notes TEXT DEFAULT '',
+                import_datetime TEXT,
+                last_mod_datetime TEXT
             );
 
             CREATE TABLE IF NOT EXISTS sessions (
@@ -240,6 +244,8 @@ class LogbookDatabase:
                 folder_path TEXT DEFAULT '',
                 drive_label TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
+                import_datetime TEXT,
+                last_mod_datetime TEXT,
                 FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE RESTRICT,
                 FOREIGN KEY (rig_id) REFERENCES rigs(id) ON DELETE RESTRICT,
                 FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT
@@ -336,6 +342,13 @@ class LogbookDatabase:
         # ----------------------------------------------------------------
         # INCREMENTAL COLUMN MIGRATIONS (LOGBOOK)
         # ----------------------------------------------------------------
+        rig_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(rigs)").fetchall()
+        }
+        if "is_active" not in rig_cols:
+            self.conn.execute("ALTER TABLE rigs ADD COLUMN is_active INTEGER DEFAULT 1")
+
         tgt_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(targets)").fetchall()
@@ -344,6 +357,10 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE targets ADD COLUMN mag REAL")
         if "major_arcmin" not in tgt_cols:
             self.conn.execute("ALTER TABLE targets ADD COLUMN major_arcmin REAL")
+        if "import_datetime" not in tgt_cols:
+            self.conn.execute("ALTER TABLE targets ADD COLUMN import_datetime TEXT")
+        if "last_mod_datetime" not in tgt_cols:
+            self.conn.execute("ALTER TABLE targets ADD COLUMN last_mod_datetime TEXT")
 
         sess_cols = {
             row["name"]
@@ -355,6 +372,10 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN binning INTEGER DEFAULT 1")
         if "camera_id" not in sess_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN camera_id INTEGER REFERENCES cameras(id) ON DELETE RESTRICT")
+        if "import_datetime" not in sess_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN import_datetime TEXT")
+        if "last_mod_datetime" not in sess_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN last_mod_datetime TEXT")
 
         sf_cols = {
             row["name"]
@@ -421,6 +442,36 @@ class LogbookDatabase:
             "DELETE FROM scanned_files WHERE session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions)"
         )
         self.conn.commit()
+
+        # Backfills section
+        # Backfill target freshness from existing sessions (keeps reads simple, no JOIN needed)
+        self.conn.execute(
+            """
+            UPDATE targets
+            SET
+                import_datetime = (
+                    SELECT MAX(s.import_datetime)
+                    FROM sessions s
+                    WHERE s.target_id = targets.id AND s.import_datetime IS NOT NULL
+                ),
+                last_mod_datetime = (
+                    SELECT MAX(s.last_mod_datetime)
+                    FROM sessions s
+                    WHERE s.target_id = targets.id AND s.last_mod_datetime IS NOT NULL
+                )
+            WHERE
+                import_datetime IS NULL
+                OR last_mod_datetime IS NULL
+                OR import_datetime < COALESCE(
+                    (SELECT MAX(s.import_datetime) FROM sessions s WHERE s.target_id = targets.id),
+                    ''
+                )
+                OR last_mod_datetime < COALESCE(
+                    (SELECT MAX(s.last_mod_datetime) FROM sessions s WHERE s.target_id = targets.id),
+                    ''
+                )
+            """
+        )
 
         # Run one-time DB schema upgrade to enforce ON DELETE RESTRICT on existing databases
         self._migrate_fk_restrict_schema()
@@ -780,22 +831,27 @@ class LogbookDatabase:
     def get_rigs_detailed(self) -> list[dict]:
         rows = self.conn.execute(
             """
-            SELECT r.id, r.name, c.id AS camera_id, c.name AS camera_name, c.is_mono, o.focal_length_mm, o.reducer_factor, f.name AS filter_name
+            SELECT r.id, r.name, COALESCE(r.is_active, 1) AS is_active,
+                   c.id AS camera_id, c.name AS camera_name, c.is_mono,
+                   o.focal_length_mm, o.reducer_factor, f.name AS filter_name
             FROM rigs r
             JOIN cameras c ON r.camera_id = c.id
             JOIN optics o ON r.optic_id = o.id
             JOIN filters f ON r.filter_id = f.id
+            WHERE COALESCE(r.is_active, 1) = 1
             ORDER BY r.name
             """
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def get_rigs_full_specs(self) -> list[dict]:
+    def get_rigs_full_specs(self, include_inactive: bool = False) -> list[dict]:
+        where_sql = "" if include_inactive else "WHERE COALESCE(r.is_active, 1) = 1"
         rows = self.conn.execute(
-            """
+            f"""
             SELECT
                 r.id,
                 r.name,
+                COALESCE(r.is_active, 1) AS is_active,
                 c.id AS camera_id,
                 COALESCE(c.name, 'Unknown Camera') AS camera_name,
                 COALESCE(c.sensor_width_px, 3000) AS sensor_width_px,
@@ -814,7 +870,8 @@ class LogbookDatabase:
             LEFT JOIN cameras c ON r.camera_id = c.id
             LEFT JOIN optics o ON r.optic_id = o.id
             LEFT JOIN filters f ON r.filter_id = f.id
-            ORDER BY r.name
+            {where_sql}
+            ORDER BY COALESCE(r.is_active, 1) DESC, r.name
             """
         ).fetchall()
         return [dict(r) for r in rows]
@@ -969,13 +1026,18 @@ class LogbookDatabase:
         else:
             init_common, init_type = "", "Unknown"
 
+        now_iso = datetime.now().isoformat(timespec="seconds")
         cur = self.conn.execute(
             """
-            INSERT INTO targets (canonical_name, common_name, target_type, ra_deg, dec_deg, mag, major_arcmin, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO targets (
+                canonical_name, common_name, target_type, ra_deg, dec_deg,
+                mag, major_arcmin, status, import_datetime, last_mod_datetime
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (clean, init_common, init_type, ra_deg, dec_deg, mag, major_arcmin, default_status),
+            (clean, init_common, init_type, ra_deg, dec_deg, mag, major_arcmin, default_status, now_iso, now_iso),
         )
+
         self.conn.commit()
         return Target(
             id=cur.lastrowid,
@@ -987,13 +1049,27 @@ class LogbookDatabase:
             status=default_status,
         )
 
+    def touch_target_mod(self, target_id: int, now_iso: str | None = None, auto_commit: bool = False):
+        """Stamp last_mod_datetime directly on a target record using local time."""
+        if not target_id:
+            return
+        if now_iso is None:
+            now_iso = datetime.now().isoformat(timespec="seconds")
+        self.conn.execute(
+            "UPDATE targets SET last_mod_datetime = ? WHERE id = ?",
+            (now_iso, int(target_id)),
+        )
+        if auto_commit:
+            self.conn.commit()
+
     def save_target(self, t: Target):
+        now_iso = datetime.now().isoformat(timespec="seconds")
         t.target_type = self.ensure_target_type(t.target_type, auto_commit=False)
         self.conn.execute(
             """
             UPDATE targets
             SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?,
-                mag = ?, major_arcmin = ?, status = ?, notes = ?
+                mag = ?, major_arcmin = ?, status = ?, notes = ?, last_mod_datetime = ?
             WHERE id = ?
             """,
             (
@@ -1006,6 +1082,7 @@ class LogbookDatabase:
                 t.major_arcmin,
                 t.status,
                 t.notes,
+                now_iso,
                 t.id,
             ),
         )
@@ -1036,15 +1113,19 @@ class LogbookDatabase:
         return dict(row) if row else None
 
     def save_session(self, s: Session) -> int:
+        from datetime import datetime, timezone
+        now_iso = datetime.now().isoformat(timespec="seconds")
         safe_bin = max(1, int(getattr(s, "binning", 1) or 1))
         cam_id = getattr(s, "camera_id", None)
         if s.id is not None:
+            self.touch_target_mod(s.target_id, now_iso, auto_commit=False)
             self.conn.execute(
                 """
                 UPDATE sessions
                 SET target_id = ?, rig_id = ?, camera_id = ?, session_date = ?, filter_name = ?, calib_mask = ?,
                     frame_count = ?, exposure_sec = ?, total_integration_sec = ?, rotation_angle = ?,
-                    gain = ?, binning = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?, notes = ?
+                    gain = ?, binning = ?, sensor_temp = ?, source_type = ?, folder_path = ?, drive_label = ?,
+                    notes = ?, last_mod_datetime = ?
                 WHERE id = ?
                 """,
                 (
@@ -1065,19 +1146,22 @@ class LogbookDatabase:
                     s.folder_path,
                     s.drive_label,
                     s.notes,
+                    now_iso,
                     s.id,
                 ),
             )
             self.conn.commit()
             return s.id
 
+        self.touch_target_mod(s.target_id, now_iso, auto_commit=False)
         cur = self.conn.execute(
             """
             INSERT INTO sessions (
                 target_id, rig_id, camera_id, session_date, filter_name, calib_mask,
                 frame_count, exposure_sec, total_integration_sec, rotation_angle,
-                gain, binning, sensor_temp, source_type, folder_path, drive_label, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                gain, binning, sensor_temp, source_type, folder_path, drive_label,
+                notes, import_datetime, last_mod_datetime
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 s.target_id,
@@ -1097,7 +1181,13 @@ class LogbookDatabase:
                 s.folder_path,
                 s.drive_label,
                 s.notes,
+                now_iso,
+                now_iso,
             ),
+        )
+        self.conn.execute(
+            "UPDATE targets SET import_datetime = ?, last_mod_datetime = ? WHERE id = ?",
+            (now_iso, now_iso, int(s.target_id)),
         )
         self.conn.commit()
         return cur.lastrowid
@@ -1237,6 +1327,8 @@ class LogbookDatabase:
                 "camera_ids": camera_ids,
                 "folder_paths": folder_paths,
                 "has_archived_sessions": has_archived_sessions,
+                "import_datetime": t["import_datetime"],
+                "last_mod_datetime": t["last_mod_datetime"],
             })
 
         return results

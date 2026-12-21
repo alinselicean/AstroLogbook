@@ -6,6 +6,7 @@
 config.json
 openngc.csv
 AstroLogbook.exe
+*.bak
 
 # Python bytecode & virtual environments
 __pycache__/

@@ -1134,6 +1134,22 @@ def api_del_rig(rig_id: int):
 # =============================================================================
 # SETTINGS, LOCATION & FITS SCANNER
 # =============================================================================
+class UiPrefsReq(BaseModel):
+    split_widths: dict[str, float] | None = None
+
+
+@router.post("/api/ui-prefs")
+def api_save_ui_prefs(req: UiPrefsReq):
+    if req.split_widths is not None:
+        current = dict(config_mgr.data.get("split_widths") or {})
+        for k, v in req.split_widths.items():
+            try:
+                current[str(k)] = round(max(24.0, min(76.0, float(v))), 1)
+            except (TypeError, ValueError):
+                continue
+        config_mgr.save({"split_widths": current})
+    return {"status": "ok", "split_widths": config_mgr.data.get("split_widths") or {}}
+
 @router.post("/api/settings")
 def api_save_settings(req: SettingsReq):
     config_mgr.save({

@@ -10,7 +10,7 @@ A fast, **100% local & privacy-first** desktop application for astrophotographer
 
 No Python setup or command line required:
 
-1. Go to the **[Releases](../../releases)** page and download the latest Windows executable (`AstroLogbook.exe`).
+1. Go to the **[Releases](https://github.com/alinselicean/AstroLogbook/releases)** page and download the latest Windows executable (`AstroLogbook.exe`).
 2. Place `AstroLogbook.exe` in a dedicated folder (e.g., `C:\Astro\AstroLogbook\`) — the app automatically creates `astro_logbook.db` and `config.json` alongside it.
 3. Launch `AstroLogbook.exe`, set your observatory coordinates in **Settings...**, configure your gear in **Equipment & Rigs**, and click **+ Scan FITS Folder** to index your archive.
 4. Click **Help** in the top-right bar at any time to open the full **[User Manual (GitHub Wiki)](../../wiki)**.

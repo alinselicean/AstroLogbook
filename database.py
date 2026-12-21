@@ -69,6 +69,19 @@ EXOPLANET_RE = re.compile(
 )
 
 
+def connect_db(db_path: Path, check_same_thread: bool = False) -> sqlite3.Connection:
+    """
+    Single centralized SQLite connection factory used by all modules.
+    Ensures consistent WAL mode, timeout, row_factory, and foreign_keys settings.
+    """
+    conn = sqlite3.connect(str(db_path), timeout=30.0, check_same_thread=check_same_thread)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
 def get_filter_badge_color(filter_name: str) -> str:
     """Returns a wavelength-accurate badge color for common astronomical filters."""
     key = (filter_name or "").strip().upper()
@@ -148,14 +161,19 @@ def _normalize_lookup_key(name: str) -> str:
 class LogbookDatabase:
     def __init__(self, db_path: Path):
         self.db_path = db_path
-        self.conn = sqlite3.connect(str(db_path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys = ON;")
+        self.conn = connect_db(db_path, check_same_thread=False)
         self._init_schema()
 
     def _init_schema(self):
+        """
+        Single source of truth for ALL SQLite tables, migrations, and indexes
+        (both Logbook core tables and FITS Dedupe / Quarantine tables).
+        """
         self.conn.executescript(
             """
+            -- ================================================================
+            -- LOGBOOK CORE TABLES
+            -- ================================================================
             CREATE TABLE IF NOT EXISTS optics (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
@@ -241,19 +259,91 @@ class LogbookDatabase:
                 acronym TEXT NOT NULL,
                 filter_group_label TEXT NOT NULL,
                 sort_order INTEGER DEFAULT 100
-            );            
+            );
+
+            -- ================================================================
+            -- FITS DEDUPE & QUARANTINE TABLES
+            -- ================================================================
+            CREATE TABLE IF NOT EXISTS dedupe_unique_paths (
+                path TEXT PRIMARY KEY,
+                marked_at TEXT NOT NULL
+            );
+
+            DROP TABLE IF EXISTS dedupe_hash_cache;
+
+            CREATE TABLE IF NOT EXISTS dedupe_file_cache (
+                path TEXT PRIMARY KEY,
+                size_bytes INTEGER NOT NULL,
+                mtime REAL NOT NULL,
+                imagetyp TEXT,
+                object_name TEXT,
+                date_obs TEXT,
+                exptime REAL,
+                focal_len REAL,
+                filter_name TEXT,
+                gain REAL,
+                ccd_temp INTEGER,
+                last_seen_at REAL NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS dedupe_frames (
+                id INTEGER PRIMARY KEY,
+                path TEXT,
+                filename TEXT,
+                size_bytes INTEGER,
+                mtime REAL,
+                size_mb REAL,
+                imagetyp TEXT,
+                object_name TEXT,
+                date_obs TEXT,
+                exptime REAL,
+                focal_len REAL,
+                filter_name TEXT,
+                gain REAL,
+                ccd_temp INTEGER
+            );
+
+            CREATE TABLE IF NOT EXISTS dedupe_folders (
+                id INTEGER PRIMARY KEY,
+                path TEXT,
+                folder_name TEXT,
+                mod_date TEXT,
+                file_count INTEGER DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS dedupe_group_overrides (
+                group_key TEXT PRIMARY KEY,
+                original_frame_id INTEGER
+            );
+
+            CREATE TABLE IF NOT EXISTS dedupe_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS quarantine_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                is_folder INTEGER NOT NULL DEFAULT 0,
+                source_path TEXT NOT NULL,
+                quarantine_path TEXT NOT NULL UNIQUE,
+                quarantined_at TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                file_count INTEGER NOT NULL DEFAULT 1
+            );
             """
         )
 
+        # ----------------------------------------------------------------
+        # INCREMENTAL COLUMN MIGRATIONS (LOGBOOK)
+        # ----------------------------------------------------------------
         tgt_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(targets)").fetchall()
         }
         if "mag" not in tgt_cols:
             self.conn.execute("ALTER TABLE targets ADD COLUMN mag REAL")
-
         if "major_arcmin" not in tgt_cols:
-                self.conn.execute("ALTER TABLE targets ADD COLUMN major_arcmin REAL")
+            self.conn.execute("ALTER TABLE targets ADD COLUMN major_arcmin REAL")
 
         sess_cols = {
             row["name"]
@@ -266,7 +356,6 @@ class LogbookDatabase:
         if "camera_id" not in sess_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN camera_id INTEGER REFERENCES cameras(id) ON DELETE RESTRICT")
 
-        # Auto-migrate legacy scanned_files schema if columns are missing
         sf_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(scanned_files)").fetchall()
@@ -281,6 +370,51 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE scanned_files ADD COLUMN is_missing INTEGER DEFAULT 0")
         if "size_bytes" in sf_cols:
             self.conn.execute("UPDATE scanned_files SET file_size = size_bytes WHERE file_size IS NULL")
+
+        # ----------------------------------------------------------------
+        # INCREMENTAL COLUMN MIGRATIONS (DEDUPE & QUARANTINE)
+        # ----------------------------------------------------------------
+        cache_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(dedupe_file_cache)").fetchall()
+        }
+        if "last_seen_at" not in cache_cols:
+            self.conn.execute("ALTER TABLE dedupe_file_cache ADD COLUMN last_seen_at REAL NOT NULL DEFAULT 0")
+
+        for idx_row in self.conn.execute("PRAGMA index_list(dedupe_frames)").fetchall():
+            idx_name = idx_row["name"]
+            idx_cols = [c["name"] for c in self.conn.execute(f"PRAGMA index_info('{idx_name}')").fetchall()]
+            if "file_hash" in idx_cols:
+                self.conn.execute(f"DROP INDEX IF EXISTS '{idx_name}'")
+
+        df_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(dedupe_frames)").fetchall()
+        }
+        if "file_hash" in df_cols:
+            self.conn.execute("ALTER TABLE dedupe_frames DROP COLUMN file_hash")
+
+        q_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(quarantine_items)").fetchall()
+        }
+        if "file_hash" in q_cols:
+            self.conn.execute("ALTER TABLE quarantine_items DROP COLUMN file_hash")
+
+        # ----------------------------------------------------------------
+        # INDEXES (ALWAYS AFTER ALL TABLES & COLUMNS EXIST)
+        # ----------------------------------------------------------------
+        self.conn.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_sf_filepath_nocase ON scanned_files(file_path COLLATE NOCASE);
+            CREATE INDEX IF NOT EXISTS idx_dedupe_cache_seen ON dedupe_file_cache(last_seen_at);
+            CREATE INDEX IF NOT EXISTS idx_dd_frames_path ON dedupe_frames(path);
+            CREATE INDEX IF NOT EXISTS idx_dd_frames_date ON dedupe_frames(date_obs);
+            CREATE INDEX IF NOT EXISTS idx_dd_frames_size ON dedupe_frames(size_bytes);
+            CREATE INDEX IF NOT EXISTS idx_dd_folders_path ON dedupe_folders(path);
+            CREATE INDEX IF NOT EXISTS idx_q_items_qpath ON quarantine_items(quarantine_path);
+            """
+        )
 
         # Purge orphaned scan entries (skipped files or files whose session was deleted)
         self.conn.execute(
@@ -525,10 +659,10 @@ class LogbookDatabase:
         self.conn.commit()
 
     def get_target_types(self) -> list[dict]:
-            rows = self.conn.execute(
-                "SELECT id, name, acronym, filter_group_label, sort_order FROM target_types ORDER BY sort_order ASC, name ASC"
-            ).fetchall()
-            return [dict(r) for r in rows]
+        rows = self.conn.execute(
+            "SELECT id, name, acronym, filter_group_label, sort_order FROM target_types ORDER BY sort_order ASC, name ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     # =========================================================================
     # SCANNED FILES INDEX
@@ -887,7 +1021,7 @@ class LogbookDatabase:
         gain: int | None = None,
         binning: int = 1,
     ) -> dict | None:
-        safe_bin = max(1, int(binning or 1 ))
+        safe_bin = max(1, int(binning or 1))
         row = self.conn.execute(
             """
             SELECT * FROM sessions
@@ -1021,9 +1155,9 @@ class LogbookDatabase:
         targets = self.conn.execute("SELECT * FROM targets ORDER BY canonical_name").fetchall()
         results: list[dict] = []
         type_map = {
-                    row["name"].lower(): row["acronym"]
-                    for row in self.conn.execute("SELECT name, acronym FROM target_types").fetchall()
-                }
+            row["name"].lower(): row["acronym"]
+            for row in self.conn.execute("SELECT name, acronym FROM target_types").fetchall()
+        }
 
         for t in targets:
             tid = t["id"]
@@ -1103,11 +1237,11 @@ class LogbookDatabase:
                 "camera_ids": camera_ids,
                 "folder_paths": folder_paths,
                 "has_archived_sessions": has_archived_sessions,
-                })
+            })
 
         return results
 
-# =========================================================================
+    # =========================================================================
     # ARCHIVE SESSION (KEEP HISTORY, DELETE RAW FITS)
     # =========================================================================
     def get_session_archive_preview(self, session_id: int, get_label_fn) -> dict:

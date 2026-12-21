@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-
+from database import connect_db
 from logger import get_logger
 
 log = get_logger("dedupe")
@@ -185,7 +185,6 @@ class FitsDedupeEngine:
             "cache_retention_days": 90,
         }
         self._load_config()
-        self._init_db()
 
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -279,130 +278,7 @@ class FitsDedupeEngine:
             return f"Failed to read log: {exc}"
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
-
-    def _init_db(self):
-        conn = self._connect()
-        try:
-            cur = conn.cursor()
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dedupe_unique_paths (
-                    path TEXT PRIMARY KEY,
-                    marked_at TEXT NOT NULL
-                )
-            """)
-            cur.execute("DROP TABLE IF EXISTS dedupe_hash_cache")
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dedupe_file_cache (
-                    path TEXT PRIMARY KEY,
-                    size_bytes INTEGER NOT NULL,
-                    mtime REAL NOT NULL,
-                    imagetyp TEXT,
-                    object_name TEXT,
-                    date_obs TEXT,
-                    exptime REAL,
-                    focal_len REAL,
-                    filter_name TEXT,
-                    gain REAL,
-                    ccd_temp INTEGER,
-                    last_seen_at REAL NOT NULL DEFAULT 0
-                )
-            """)
-            cache_cols = {
-                row["name"]
-                for row in cur.execute("PRAGMA table_info(dedupe_file_cache)").fetchall()
-            }
-            if "last_seen_at" not in cache_cols:
-                cur.execute("ALTER TABLE dedupe_file_cache ADD COLUMN last_seen_at REAL NOT NULL DEFAULT 0")
-
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_dedupe_cache_seen ON dedupe_file_cache(last_seen_at)")
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dedupe_frames (
-                    id INTEGER PRIMARY KEY,
-                    path TEXT,
-                    filename TEXT,
-                    size_bytes INTEGER,
-                    mtime REAL,
-                    size_mb REAL,
-                    imagetyp TEXT,
-                    object_name TEXT,
-                    date_obs TEXT,
-                    exptime REAL,
-                    focal_len REAL,
-                    filter_name TEXT,
-                    gain REAL,
-                    ccd_temp INTEGER
-                )
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dedupe_folders (
-                    id INTEGER PRIMARY KEY,
-                    path TEXT,
-                    folder_name TEXT,
-                    mod_date TEXT,
-                    file_count INTEGER DEFAULT 0
-                )
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dedupe_group_overrides (
-                    group_key TEXT PRIMARY KEY,
-                    original_frame_id INTEGER
-                )
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dedupe_meta (
-                    key TEXT PRIMARY KEY,
-                    value TEXT
-                )
-            """)
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_path ON dedupe_frames(path)")
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_date ON dedupe_frames(date_obs)")
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_frames_size ON dedupe_frames(size_bytes)")
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_dd_folders_path ON dedupe_folders(path)")
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='scanned_files'")
-            if cur.fetchone():
-                cur.execute("CREATE INDEX IF NOT EXISTS idx_sf_filepath_nocase ON scanned_files(file_path COLLATE NOCASE)")
-
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS quarantine_items (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    is_folder INTEGER NOT NULL DEFAULT 0,
-                    source_path TEXT NOT NULL,
-                    quarantine_path TEXT NOT NULL UNIQUE,
-                    quarantined_at TEXT NOT NULL,
-                    size_bytes INTEGER NOT NULL DEFAULT 0,
-                    file_count INTEGER NOT NULL DEFAULT 1
-                )
-            """)
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_q_items_qpath ON quarantine_items(quarantine_path)")
-
-            for idx_row in cur.execute("PRAGMA index_list(dedupe_frames)").fetchall():
-                idx_name = idx_row["name"]
-                idx_cols = [c["name"] for c in cur.execute(f"PRAGMA index_info('{idx_name}')").fetchall()]
-                if "file_hash" in idx_cols:
-                    cur.execute(f"DROP INDEX IF EXISTS '{idx_name}'")
-
-            df_cols = {
-                row["name"]
-                for row in cur.execute("PRAGMA table_info(dedupe_frames)").fetchall()
-            }
-            if "file_hash" in df_cols:
-                cur.execute("ALTER TABLE dedupe_frames DROP COLUMN file_hash")
-
-            q_cols = {
-                row["name"]
-                for row in cur.execute("PRAGMA table_info(quarantine_items)").fetchall()
-            }
-            if "file_hash" in q_cols:
-                cur.execute("ALTER TABLE quarantine_items DROP COLUMN file_hash")
-
-            conn.commit()
-        finally:
-            conn.close()
+        return connect_db(self.db_path, check_same_thread=True)
 
     def _load_meta_state(self):
         conn = self._connect()

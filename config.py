@@ -10,6 +10,12 @@ DEFAULT_CONFIG = {
     "min_altitude_deg": 25.0,
     "min_total_exposure_min": 0.0,
     "exclude_keywords": ["dark", "flat", "bias", "calib", "master", "reject", "bad", "trash", "test"],
+    "dedupe": {
+        "last_scan_dir": "",
+        "quarantine_dir": "",
+        "library_dirs": [],
+        "cache_retention_days": 90,
+    },
 }
 
 

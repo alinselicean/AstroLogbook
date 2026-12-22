@@ -1,7 +1,3 @@
-# Standard library only (Python 3.10+)
-# Optional future dependencies for Multi-Rig Target Planner:
-# astropy
-# numpy
 fastapi
 uvicorn
 pydantic
@@ -11,3 +7,4 @@ astropy
 Pillow
 sep
 certifi
+python-multipart

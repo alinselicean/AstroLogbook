@@ -70,7 +70,7 @@ _boot_db.close()
 
 # 2. Initialize application managers
 config_mgr = ConfigManager(CONFIG_PATH)
-dedupe_engine = FitsDedupeEngine(APP_DIR, DB_PATH)
+dedupe_engine = FitsDedupeEngine(APP_DIR, DB_PATH, config_mgr=config_mgr)
 
 # 3. Configure FastAPI and register routes from api_routes.py
 app = FastAPI(title="AstroLogbook 1:1 Modern Engine", version=APP_VERSION)

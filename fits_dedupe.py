@@ -172,10 +172,11 @@ class FitsDedupeEngine:
     - Synchronizes scanned_files and session frame_count/total_integration_sec on cleanup.
     """
 
-    def __init__(self, app_dir: Path, db_path: Path):
+    def __init__(self, app_dir: Path, db_path: Path, config_mgr=None):
         self.app_dir = app_dir
         self.db_path = db_path
-        self.cfg_path = app_dir / "fits_dedupe_config.json"
+        self.config_mgr = config_mgr
+        self.legacy_cfg_path = app_dir / "fits_dedupe_config.json"
         self.log_path = app_dir / "logs" / "astrologbook.log"
 
         self.config = {
@@ -201,14 +202,7 @@ class FitsDedupeEngine:
         }
         self._load_meta_state()
 
-    def _load_config(self):
-        if self.cfg_path.exists():
-            try:
-                data = json.loads(self.cfg_path.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    self.config.update(data)
-            except Exception:
-                pass
+    def _normalize_config(self):
         for k in ("last_scan_dir", "quarantine_dir"):
             if self.config.get(k):
                 self.config[k] = normalize_path(self.config[k])
@@ -225,39 +219,56 @@ class FitsDedupeEngine:
         else:
             self.config["library_dirs"] = []
 
+    def _load_config(self):
+        loaded = None
+        if self.config_mgr is not None:
+            dedupe_cfg = self.config_mgr.data.get("dedupe")
+            if isinstance(dedupe_cfg, dict) and (
+                dedupe_cfg.get("last_scan_dir")
+                or dedupe_cfg.get("quarantine_dir")
+                or dedupe_cfg.get("library_dirs")
+            ):
+                loaded = dedupe_cfg
+
+        # One-time migration from legacy fits_dedupe_config.json
+        if loaded is None and self.legacy_cfg_path.exists():
+            try:
+                legacy_data = json.loads(self.legacy_cfg_path.read_text(encoding="utf-8"))
+                if isinstance(legacy_data, dict):
+                    loaded = legacy_data
+                    self.config.update(loaded)
+                    self._normalize_config()
+                    if self.config_mgr is not None:
+                        self.config_mgr.save({"dedupe": dict(self.config)})
+                    self.legacy_cfg_path.rename(self.legacy_cfg_path.with_suffix(".json.bak"))
+                    log.info("Migrated legacy fits_dedupe_config.json into config.json")
+                    return
+            except Exception as exc:
+                log.warning("Failed to migrate legacy fits_dedupe_config.json: %s", exc)
+
+        if isinstance(loaded, dict):
+            self.config.update(loaded)
+        if not self.config.get("quarantine_dir"):
+            self.config["quarantine_dir"] = normalize_path(str(self.app_dir / "_Quarantine_Duplicates"))
+        self._normalize_config()
+
     def save_config(self, updates: dict) -> dict:
         if "last_scan_dir" in updates:
             self.config["last_scan_dir"] = normalize_path(updates["last_scan_dir"])
         if "quarantine_dir" in updates and str(updates["quarantine_dir"]).strip():
             self.config["quarantine_dir"] = normalize_path(updates["quarantine_dir"])
         if "library_dirs" in updates and isinstance(updates["library_dirs"], list):
-            cleaned = []
-            seen = set()
-            for item in updates["library_dirs"]:
-                np = normalize_path(str(item))
-                if np and os.path.normcase(np) not in seen:
-                    seen.add(os.path.normcase(np))
-                    cleaned.append(np)
-            self.config["library_dirs"] = cleaned
+            self.config["library_dirs"] = updates["library_dirs"]
         if "cache_retention_days" in updates:
             try:
                 self.config["cache_retention_days"] = max(0, int(updates["cache_retention_days"]))
             except (TypeError, ValueError):
                 pass
 
-        self.cfg_path.write_text(json.dumps(self.config, indent=2), encoding="utf-8")
+        self._normalize_config()
+        if self.config_mgr is not None:
+            self.config_mgr.save({"dedupe": dict(self.config)})
         return self.config
-
-    def _is_in_library(self, file_path: str) -> bool:
-        libs = self.config.get("library_dirs") or []
-        if not libs or not file_path:
-            return False
-        norm_file = os.path.normcase(os.path.abspath(normalize_path(file_path)))
-        for lib in libs:
-            norm_lib = os.path.normcase(os.path.abspath(normalize_path(lib)))
-            if norm_file == norm_lib or norm_file.startswith(norm_lib + os.sep):
-                return True
-        return False
 
     def log_event(self, action: str, summary: str, details: list[str] | None = None):
         if action == "ERROR":

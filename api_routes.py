@@ -10,8 +10,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+import shutil
+
+from io import BytesIO
+from PIL import Image
+
+from fastapi import File, UploadFile, APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse, Response, RedirectResponse
 from pydantic import BaseModel
 import webview
 
@@ -60,7 +65,7 @@ UI_INDEX_PATH: Path = Path(".")
 APP_VERSION: str = "dev"
 config_mgr = None
 dedupe_engine = None
-
+THUMB_CACHE_DIR = APP_DIR / "thumbnails_cache"
 
 def init_routes(
     *,
@@ -91,6 +96,45 @@ def init_routes(
 
 def get_db() -> LogbookDatabase:
     return LogbookDatabase(DB_PATH)
+
+
+def _custom_thumb_path(target_id: int) -> Path:
+    THUMB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    return THUMB_CACHE_DIR / f"custom_{target_id}.jpg"
+
+
+@router.post("/api/targets/{target_id}/thumbnail")
+async def api_upload_target_thumbnail(target_id: int, file: UploadFile = File(...)):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Only image files are allowed.")
+
+    raw = await file.read()
+    try:
+        img = Image.open(BytesIO(raw)).convert("RGB")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid or unsupported image file.")
+
+    img.thumbnail((512, 512))
+    dest = _custom_thumb_path(target_id)
+    img.save(dest, format="JPEG", quality=88, optimize=True)
+    return {"ok": True, "url": f"/api/targets/{target_id}/thumbnail"}
+
+
+@router.get("/api/targets/{target_id}/thumbnail")
+def api_get_target_thumbnail(target_id: int, ra: float | None = None, dec: float | None = None, fov: float = 0.75, size: int = 160):
+    custom_path = _custom_thumb_path(target_id)
+    if custom_path.is_file():
+        return Response(content=custom_path.read_bytes(), media_type="image/jpeg")
+    if ra is not None and dec is not None:
+        return RedirectResponse(url=f"/api/sky-thumbnail?ra={ra:.4f}&dec={dec:.4f}&fov={fov:.2f}&size={size}")
+    raise HTTPException(status_code=404, detail="No thumbnail available.")
+
+@router.delete("/api/targets/{target_id}/thumbnail")
+def api_delete_target_thumbnail(target_id: int):
+    dest = _custom_thumb_path(target_id)
+    if dest.exists():
+        dest.unlink()
+    return {"ok": True}
 
 def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
     base_dt = datetime.strptime(night_date_str, "%Y-%m-%d").replace(hour=12, minute=0)

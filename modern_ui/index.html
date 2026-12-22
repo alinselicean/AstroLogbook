@@ -611,6 +611,18 @@
                     class="hidden px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 text-[11px] font-semibold transition cursor-pointer">
                     Bulk Edit Sessions
                   </button>
+                  <input id="customThumbInput" type="file" accept="image/*" class="hidden" onchange="uploadCustomThumb(this)" />
+                  <button id="btn-set-thumb" type="button" onclick="document.getElementById('customThumbInput').click()"
+                    title="Set custom thumbnail for this target"
+                    class="hidden px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 text-[11px] font-medium transition cursor-pointer">
+                    Set thumb
+                  </button>
+                  <button id="btn-reset-thumb" type="button" onclick="resetCustomThumb()"
+                    title="Reset custom thumbnail back to DSS2 sky preview"
+                    class="hidden px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 border border-slate-700 text-[11px] font-medium transition cursor-pointer">
+                    Reset
+                  </button>
+
                   <button id="btn-edit-target" onclick="openEditTargetModal()" title="Edit Target Details"
                     class="hidden p-1.5 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 transition">
                     <span id="icon-slot-edit-target"></span>
@@ -5106,6 +5118,8 @@
         document.getElementById('btn-bulk-sessions-header')?.classList.add('hidden');
         document.getElementById('filter-breakdown-panel')?.classList.add('hidden');
         document.getElementById('sessions-select-bar')?.classList.add('hidden');
+        document.getElementById('btn-set-thumb')?.classList.add('hidden');
+        document.getElementById('btn-reset-thumb')?.classList.add('hidden');
         const tbody = document.getElementById('sessions-tbody');
         if (tbody) tbody.innerHTML = '';
         return;
@@ -5295,6 +5309,8 @@
 
       document.getElementById('btn-edit-target').classList.remove('hidden');
       document.getElementById('btn-del-target').classList.remove('hidden');
+      document.getElementById('btn-set-thumb')?.classList.remove('hidden');
+      document.getElementById('btn-reset-thumb')?.classList.remove('hidden');
 
       const typeBadge = document.getElementById('detail-type-badge');
       typeBadge.textContent = t.type_acronym || 'DSO';
@@ -5305,21 +5321,21 @@
       if (thumbSlot) {
         const hasCoords = (t.ra_deg !== null && t.ra_deg !== undefined && t.dec_deg !== null && t.dec_deg !== undefined);
         const adaptiveFov = computeAdaptiveFovDeg(t.major_arcmin).toFixed(2);
+  
         const thumbUrl = hasCoords
-          ? `/api/sky-thumbnail?ra=${Number(t.ra_deg).toFixed(4)}&dec=${Number(t.dec_deg).toFixed(4)}&fov=${adaptiveFov}&size=160`
-          : '';
+          ? `/api/targets/${targetId}/thumbnail?ra=${Number(t.ra_deg).toFixed(4)}&dec=${Number(t.dec_deg).toFixed(4)}&fov=${adaptiveFov}&size=160&t=${Date.now()}`
+          : `/api/targets/${targetId}/thumbnail?t=${Date.now()}`;
+          
         const fallbackHtml = `
           <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-[#081224] to-slate-950 text-slate-500 select-none">
             <span class="font-mono text-[11px] font-bold text-indigo-300/80">${t.type_acronym || 'DSO'}</span>
             <span class="text-[8px] uppercase tracking-wider text-slate-600 mt-0.5">${hasCoords ? 'DSS2' : 'No Coords'}</span>
           </div>
         `;
-        const imgHtml = hasCoords
-          ? `<img src="${thumbUrl}" alt="${escAttr(t.canonical_name)}"
+        const imgHtml = `<img src="${thumbUrl}" alt="${escAttr(t.canonical_name)}"
                onload="this.classList.remove('opacity-0'); this.nextElementSibling?.classList.add('hidden');"
                onerror="this.remove();"
-               class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`
-          : '';
+               class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`;
         thumbSlot.innerHTML = `${imgHtml}${fallbackHtml}`;
         thumbSlot.classList.remove('hidden');
 
@@ -6316,10 +6332,13 @@
 
       const hasCoords = (m.ra !== null && m.ra !== undefined && m.dec !== null && m.dec !== undefined);
       const fovDeg = m.fovDeg || 0.85;
-      const thumbUrl = hasCoords
-        ? `/api/sky-thumbnail?ra=${Number(m.ra).toFixed(4)}&dec=${Number(m.dec).toFixed(4)}&fov=${Number(fovDeg).toFixed(2)}&size=160`
-        : '';
-
+      const thumbUrl = m.id
+        ? (hasCoords
+            ? `/api/targets/${m.id}/thumbnail?ra=${Number(m.ra).toFixed(4)}&dec=${Number(m.dec).toFixed(4)}&fov=${Number(fovDeg).toFixed(2)}&size=160&t=${Date.now()}`
+            : `/api/targets/${m.id}/thumbnail?t=${Date.now()}`)
+        : (hasCoords
+            ? `/api/sky-thumbnail?ra=${Number(m.ra).toFixed(4)}&dec=${Number(m.dec).toFixed(4)}&fov=${Number(fovDeg).toFixed(2)}&size=160`
+            : '');
       const thumbClickAttr = hasCoords
         ? `onclick="event.stopPropagation(); openSkyLightbox('${escAttr(m.subtitle ? `${m.title} — ${m.subtitle}` : m.title)}', ${Number(m.ra)}, ${Number(m.dec)}, ${Number(fovDeg)})" title="Click to view large DSS2 sky image"`
         : '';
@@ -6331,12 +6350,10 @@
       </div>
       `;
 
-      const imgHtml = hasCoords
-        ? `<img data-sky-src="${thumbUrl}" alt="${escAttr(m.title)}"
+      const imgHtml = `<img data-sky-src="${thumbUrl}" alt="${escAttr(m.title)}"
              onload="this.classList.remove('opacity-0'); this.nextElementSibling?.classList.add('hidden');"
              onerror="this.remove();"
-             class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`
-        : '';
+             class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`;
 
       const overlayHtml = m.thumbOverlayHtml || '';
       const checkboxHtml = m.showCheckbox
@@ -6499,6 +6516,7 @@
             : '';
 
           const cardEl = buildAstroCardElement({
+            id: t.id,
             title: t.canonical_name,
             subtitle: t.common_name,
             targetType: t.target_type,
@@ -12344,6 +12362,36 @@
         }
         if (overlay) overlay.classList.add('hidden');
       }
+    }
+
+    async function uploadCustomThumb(input) {
+      const file = input.files?.[0];
+      const targetId = STATE.selectedTargetId;
+      if (!file || !targetId) return;
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch(`/api/targets/${targetId}/thumbnail`, {
+        method: 'POST',
+        body: formData,
+      });
+      input.value = '';
+
+      if (!res.ok) {
+        alert('Failed to upload thumbnail.');
+        return;
+      }
+      selectTarget(targetId);
+      renderPortfolio(false);
+    }
+
+    async function resetCustomThumb() {
+      const targetId = STATE.selectedTargetId;
+      if (!targetId) return;
+      await fetch(`/api/targets/${targetId}/thumbnail`, { method: 'DELETE' });
+      selectTarget(targetId);
+      renderPortfolio(false);
     }
 
     async function scanFits() {

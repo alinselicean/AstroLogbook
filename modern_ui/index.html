@@ -456,7 +456,7 @@
       <!-- TAB 1: SESSION LOGBOOK                                              -->
       <!-- =================================================================== -->
       <main id="view-logbook" class="flex-1 flex flex-col gap-3 overflow-hidden">
-        <section class="grid grid-cols-6 gap-3 shrink-0">
+        <section class="grid grid-cols-7 gap-3 shrink-0">
           <div class="glass-card rounded-xl px-4 py-2 text-center">
             <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
               <span>Total Integration</span>
@@ -510,6 +510,19 @@
               <span class="text-slate-600 text-sm">•</span>
               <span id="kpi-archived-hrs" class="text-sm font-semibold text-slate-300">0.0h</span>
             </div>
+          </div>
+          <div id="kpi-card-calib-logbook"
+            onclick="switchLogbookSubTab('calib')"
+            title="Open Calibration Libraries"
+            class="glass-card rounded-xl px-3 py-2 flex flex-col justify-center gap-1.5 cursor-pointer hover:border-emerald-400/50 transition">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+              <span>Calibration Libs</span>
+              <span class="text-emerald-400/75 text-xs">🧰</span>
+            </div>
+            <div id="kpi-calib-lb-types" class="flex flex-wrap items-center justify-center gap-1 text-[10px] font-mono">
+              <span class="text-slate-500">--</span>
+            </div>
+            <div class="border-t border-slate-800/80 pt-1 flex flex-wrap items-center justify-center gap-1 text-[10px] font-mono" id="kpi-calib-lb-issues"></div>
           </div>
         </section>
 
@@ -2079,7 +2092,7 @@
           </div>
 
           <!-- Row 1: 6 KPI Cards -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 shrink-0">
             <div class="glass-card rounded-xl p-3 text-center">
               <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
                 <span>Total Integration</span>
@@ -2132,6 +2145,19 @@
               </div>
               <div id="pstats-kpi-arch-cnt" class="text-xl font-bold font-mono text-purple-300 mt-0.5">0</div>
               <div id="pstats-kpi-arch-hrs" class="text-[11px] font-mono text-slate-400 mt-0.5">0.0h kept</div>
+            </div>
+            <div id="kpi-card-calib-pstats"
+              onclick="switchTab('logbook'); switchLogbookSubTab('calib');"
+              title="Open Calibration Libraries"
+              class="glass-card rounded-xl px-3 py-2 flex flex-col justify-center gap-1.5 cursor-pointer hover:border-emerald-400/50 transition">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
+                <span>Calibration Libs</span>
+                <span class="text-emerald-400/75 text-xs">🧰</span>
+              </div>
+              <div id="kpi-calib-ps-types" class="flex flex-wrap items-center justify-center gap-1 text-[10px] font-mono">
+                <span class="text-slate-500">--</span>
+              </div>
+              <div class="border-t border-slate-800/80 pt-1 flex flex-wrap items-center justify-center gap-1 text-[10px] font-mono" id="kpi-calib-ps-issues"></div>
             </div>
           </div>
 
@@ -4114,7 +4140,9 @@
       renderPortfolio();
       renderEquipmentTab();
       renderPlannerRigsStrip();
-      renderCalibLibrariesTable();
+      if (typeof loadCalibLibraries === 'function') {
+        loadCalibLibraries();
+      }
 
       if (STATE.portfolio.length > 0) {
         const firstDisplayedId = (STATE.lastFilteredTargets && STATE.lastFilteredTargets.length > 0)
@@ -4132,6 +4160,8 @@
         refreshGlobalNightSidebar(false);
       }
       setTheme(localStorage.getItem('astro_ui_theme') || 'default', false);
+
+      renderCalibKpiCard(data.calib_summary, 'lb');
     }
 
     async function refreshGlobalNightSidebar(resetToSystemToday = false) {
@@ -11515,6 +11545,7 @@
     async function loadPortfolioStats(year = 'ALL') {
       const res = await fetch(`/api/goodies/portfolio-stats?year=${encodeURIComponent(year)}`);
       const data = await res.json();
+      renderCalibKpiCard(data.calib_summary, 'ps');
       if (!data.ok) return;
 
       PORTFOLIO_STATS_STATE.loaded = true;
@@ -13348,6 +13379,65 @@
           btn.textContent = prevTxt;
         }
       }
+    }
+
+    function openCalibLibWithStatus(status) {
+      switchTab('logbook');
+      switchLogbookSubTab('calib');
+      const sel = document.getElementById('calib-flt-status');
+      if (sel) {
+        sel.value = status;
+        if (typeof renderCalibLibrariesTable === 'function') renderCalibLibrariesTable();
+      }
+    }
+
+    function renderCalibKpiCard(summary, prefix) {
+      const typesEl = document.getElementById(`kpi-calib-${prefix}-types`);
+      const issuesEl = document.getElementById(`kpi-calib-${prefix}-issues`);
+      if (!typesEl || !issuesEl) return;
+
+      if (!summary) {
+        typesEl.innerHTML = '<span class="text-slate-500">--</span>';
+        issuesEl.innerHTML = '';
+        return;
+      }
+
+      const shortLabel = {
+        'DARK': ['D', 'bg-sky-500/15 text-sky-300 border-sky-400/35'],
+        'FLAT': ['F', 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'],
+        'BIAS': ['B', 'bg-amber-500/15 text-amber-300 border-amber-400/35'],
+        'DARK-FLAT': ['DF', 'bg-purple-500/15 text-purple-300 border-purple-400/35'],
+        'DARKFLAT': ['DF', 'bg-purple-500/15 text-purple-300 border-purple-400/35'],
+      };
+
+      const byType = summary.active_by_type || {};
+      const ordered = ['DARK', 'FLAT', 'BIAS', 'DARK-FLAT'];
+      const extraKeys = Object.keys(byType).filter(k => !ordered.includes(k));
+      const keys = [...ordered.filter(k => byType[k] > 0), ...extraKeys];
+
+      if (keys.length === 0) {
+        typesEl.innerHTML = '<span class="text-slate-500">0 sets</span>';
+      } else {
+        typesEl.innerHTML = keys.map(k => {
+          const [code, cls] = shortLabel[k] || [k.slice(0, 3), 'bg-slate-800 text-slate-300 border-slate-600/60'];
+          return `<span class="px-1.5 py-0.2 rounded border font-bold ${cls}" title="${k}: ${byType[k]} active set(s)">${code}:${byType[k]}</span>`;
+        }).join('');
+      }
+
+      const dupSets = summary.dup_sets || 0;
+      const oldSets = summary.old_sets || 0;
+      const parts = [];
+
+      if (dupSets > 0) {
+        parts.push(`<button type="button" onclick="event.stopPropagation(); openCalibLibWithStatus('DUP')" title="${dupSets} duplicate set(s) (${summary.dup_frames || 0} frames)" class="px-1.5 py-0.2 rounded border bg-rose-500/15 text-rose-300 border-rose-400/35 hover:bg-rose-500/25 font-bold cursor-pointer">Dup:${dupSets}</button>`);
+      }
+      if (oldSets > 0) {
+        parts.push(`<button type="button" onclick="event.stopPropagation(); openCalibLibWithStatus('OLD')" title="${oldSets} set(s) older than 180 days (${summary.old_frames || 0} frames)" class="px-1.5 py-0.2 rounded border bg-amber-500/15 text-amber-300 border-amber-400/35 hover:bg-amber-500/25 font-bold cursor-pointer">Old:${oldSets}</button>`);
+      }
+      if (parts.length === 0) {
+        parts.push('<span class="text-emerald-400/80 text-[10px]">All clean ✓</span>');
+      }
+      issuesEl.innerHTML = parts.join('');
     }
 
     async function scanFits() {

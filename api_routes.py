@@ -171,6 +171,56 @@ def _compute_moon_phase_details(night_date_str: str, lon_deg: float) -> dict:
     }
 
 
+def _compute_calib_kpi_summary(db: LogbookDatabase) -> dict:
+    """Returns compact counts for KPI cards: non-duplicate sets by frame_type, duplicates, and old (>180d)."""
+    rows = db.get_calib_libraries()
+    sig_groups: dict[tuple, list[dict]] = {}
+    for r in rows:
+        age_days, age_status = _compute_calib_age_status(r.get("newest_date"))
+        r["age_days"] = age_days
+        r["age_status"] = age_status
+        raw_temp = r.get("sensor_temp")
+        norm_temp = round(float(raw_temp), 0) if raw_temp is not None else None
+        sig = (
+            r["frame_type"],
+            (r.get("camera_name") or "").strip().lower(),
+            (r.get("filter_name") or "").strip().lower(),
+            r.get("exposure_sec"),
+            r.get("gain"),
+            r.get("offset"),
+            norm_temp,
+            int(r.get("binning") or 1),
+        )
+        sig_groups.setdefault(sig, []).append(r)
+
+    active_by_type: dict[str, int] = {}
+    dup_sets = 0
+    dup_frames = 0
+    old_sets = 0
+    old_frames = 0
+
+    for members in sig_groups.values():
+        members.sort(key=lambda x: (x.get("newest_date") or "", x.get("id") or 0), reverse=True)
+        for idx, m in enumerate(members):
+            ft = str(m.get("frame_type") or "OTHER").strip().upper()
+            fc = int(m.get("frame_count") or 0)
+            if idx == 0:
+                active_by_type[ft] = active_by_type.get(ft, 0) + 1
+                if m.get("age_status") == "red":
+                    old_sets += 1
+                    old_frames += fc
+            else:
+                dup_sets += 1
+                dup_frames += fc
+
+    return {
+        "total_sets": len(rows),
+        "active_by_type": active_by_type,
+        "dup_sets": dup_sets,
+        "dup_frames": dup_frames,
+        "old_sets": old_sets,
+        "old_frames": old_frames,
+    }
 
 # =============================================================================
 # PYDANTIC SCHEMAS
@@ -393,6 +443,7 @@ def api_bootstrap():
                 "cameras": cameras,
                 "filters": filters,
             },
+            "calib_summary": _compute_calib_kpi_summary(db),
         }
     finally:
         db.close()
@@ -2628,6 +2679,7 @@ def api_goodies_portfolio_stats(year: str = Query(default="ALL")):
             "monthly": monthly_trend,
             "top_targets": top_targets,
             "sky_targets": sky_targets,
+            "calib_summary": _compute_calib_kpi_summary(db),
         }
     finally:
         db.close()

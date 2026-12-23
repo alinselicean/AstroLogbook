@@ -513,6 +513,28 @@
           </div>
         </section>
 
+        <!-- SUB-TABS NAVIGATION BAR (FOLDER-STYLE TABS) -->
+        <div class="flex items-end justify-between gap-3 border-b border-amber-200/45 px-1 shrink-0">
+          <div class="flex items-end gap-1 -mb-px">
+            <button id="lb-subtab-btn-sessions" type="button" onclick="switchLogbookSubTab('sessions')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer">
+              <span>📓 Targets & Sessions</span>
+            </button>
+            <button id="lb-subtab-btn-calib" type="button" onclick="switchLogbookSubTab('calib')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer">
+              <span>🧰 Calibration Libraries</span>
+              <span id="lb-calib-tab-badge"
+                class="px-1.5 py-0.2 rounded-full font-mono text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
+                0
+              </span>
+            </button>
+          </div>
+          <span id="lb-calib-dirs-hint" class="text-[11px] font-mono text-slate-500 truncate pb-1.5"></span>
+        </div>
+
+        <!-- SUB-TAB 1: TARGETS & SESSIONS -->
+        <div id="logbook-subview-sessions" class="flex-1 flex flex-col overflow-hidden">
+
         <div id="split-logbook" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
           <div id="split-logbook-left" style="width: 50%" class="min-w-[280px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div data-help="logbook_portfolio" class="p-3 border-b border-slate-800/80 flex items-center gap-2">
@@ -741,6 +763,136 @@
            </div>
          </div>
 
+          </div>
+        </div>
+        </div> <!-- /#logbook-subview-sessions -->
+
+        <!-- SUB-TAB 2: CALIBRATION LIBRARIES (v1.3.0) -->
+        <div id="logbook-subview-calib" class="hidden flex-1 flex-col gap-3 overflow-hidden">
+          <div class="glass-card rounded-2xl p-4 flex-1 flex flex-col gap-3 overflow-hidden">
+            <!-- REACTIVE SUMMARY BADGES (CLICKABLE TYPE FILTERS) -->
+            <div id="calib-summary-badges" class="flex flex-wrap items-center gap-2 shrink-0"></div>
+
+            <!-- HEADER & ACTIONS -->
+            <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div>
+                <h2 class="text-sm font-bold text-emerald-300">Calibration Frame Libraries (D / F / B / DF)</h2>
+                <p id="calib-lib-dirs-lbl" class="text-[11px] font-mono text-slate-400 mt-0.5">
+                  Library folders: loading...
+                </p>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span id="calib-lib-summary" class="font-mono text-[11px] text-slate-400"></span>
+                <button type="button" onclick="openSettingsModal()"
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition cursor-pointer">
+                  Folders...
+                </button>
+                <button id="btn-scan-calib-libs" type="button" onclick="scanCalibLibraries()"
+                  class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 font-semibold transition cursor-pointer">
+                  ↻ Scan Libraries
+                </button>
+              </div>
+            </div>
+
+            <!-- FILTER BAR & SELECTION CONTROLS -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs shrink-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="calib-flt-cam" onchange="renderCalibLibrariesTable()" title="Filter by Camera"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <option value="ALL">Camera: All</option>
+                </select>
+                <select id="calib-flt-temp" onchange="renderCalibLibrariesTable()" title="Filter by Sensor Temperature"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+                  <option value="ALL">Temp: All</option>
+                </select>
+                <select id="calib-flt-gain" onchange="renderCalibLibrariesTable()" title="Filter by Sensor Gain"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+                  <option value="ALL">Gain: All</option>
+                </select>
+                <select id="calib-flt-bin" onchange="renderCalibLibrariesTable()" title="Filter by Binning"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+                  <option value="ALL">Bin: All</option>
+                </select>
+                <select id="calib-flt-status" onchange="renderCalibLibrariesTable()" title="Filter by Age or Duplicate Status"
+                  class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <option value="ALL">Status: All</option>
+                  <option value="DUP">Duplicates Only</option>
+                  <option value="FRESH">Fresh (<90d)</option>
+                  <option value="AGING">Aging (90–180d)</option>
+                  <option value="OLD">Old (>180d)</option>
+                </select>
+                <button type="button" onclick="resetCalibFilters()"
+                  class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] cursor-pointer">
+                  Reset
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5 text-[11px]">
+                <span class="text-slate-400">Select:</span>
+                <button type="button" onclick="selectAllVisibleCalib(true)"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700/80 font-medium cursor-pointer">
+                  All
+                </button>
+                <button type="button" onclick="selectAllVisibleCalib(false)"
+                  class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 font-medium cursor-pointer">
+                  None
+                </button>
+                <span id="calib-selected-count" class="ml-1 font-mono text-slate-400">0 selected</span>
+              </div>
+            </div>
+
+            <!-- TABLE -->
+            <div class="flex-1 overflow-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950/80 text-slate-400 sticky top-0 z-10 select-none">
+                  <tr>
+                    <th class="py-2 px-2.5 w-8 text-center">
+                      <input id="chk-calib-header" type="checkbox" onchange="selectAllVisibleCalib(this.checked)"
+                        title="Select / Deselect all displayed rows" class="accent-emerald-400 cursor-pointer" />
+                    </th>
+                    <th class="py-2 px-3 cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('frame_type')">
+                      Type <span id="calib-sort-frame_type" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-3 cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('camera_name')">
+                      Camera <span id="calib-sort-camera_name" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-3 cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('filter_name')">
+                      Filter <span id="calib-sort-filter_name" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-2 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('exposure_sec')">
+                      Exp <span id="calib-sort-exposure_sec" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-2 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('gain')">
+                      Gain / ISO / Off <span id="calib-sort-gain" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-2 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('sensor_temp')">
+                      Temp <span id="calib-sort-sensor_temp" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-2 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('binning')">
+                      Bin <span id="calib-sort-binning" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-2 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('frame_count')">
+                      Frames <span id="calib-sort-frame_count" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-3 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('newest_date')">
+                      Newest Date <span id="calib-sort-newest_date" class="text-[9px] text-sky-400">▼</span>
+                    </th>
+                    <th class="py-2 px-3 text-center cursor-pointer hover:text-sky-300" onclick="toggleCalibSort('age_days')">
+                      Age / Status <span id="calib-sort-age_days" class="text-[9px] text-slate-500"></span>
+                    </th>
+                    <th class="py-2 px-2 text-center">Src</th>
+                    <th class="py-2 px-3 text-right">Folder</th>
+                  </tr>
+                </thead>
+                <tbody id="calib-libs-tbody" class="divide-y divide-slate-800/40">
+                  <tr>
+                    <td colspan="13" class="py-8 text-center text-slate-500">
+                      Click "Scan Libraries" to index your calibration folders.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </main>
@@ -3061,6 +3213,16 @@
           <option value="imperial">Imperial (°F, mph, in)</option>
         </select>
       </label>
+      <div class="pt-2 border-t border-slate-800/80 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-300 font-semibold">Calibration Library Folders (D / F / B / DF)</span>
+          <button type="button" onclick="browseAddCalibDir()"
+            class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-[11px] cursor-pointer">
+            + Browse Folder
+          </button>
+        </div>
+        <div id="set-calib-dirs-list" class="max-h-28 overflow-y-auto divide-y divide-slate-800/60 bg-slate-950/60 border border-slate-800 rounded-lg"></div>
+      </div>
       <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
         <div>
           <div class="text-slate-300 font-semibold">DSS2 Sky Thumbnail Cache</div>
@@ -3812,45 +3974,6 @@
       });
     }
 
-      document.querySelectorAll('.split-resizer').forEach(bar => {
-        const key = bar.dataset.split;
-        const container = document.getElementById(`split-${key}`);
-        const leftPane = document.getElementById(`split-${key}-left`);
-        if (!container || !leftPane) return;
-
-        bar.ondblclick = () => {
-          leftPane.style.width = `${defaults[key]}%`;
-          localStorage.removeItem(`astro_split_${key}`);
-        };
-
-        bar.onmousedown = (e) => {
-          e.preventDefault();
-          bar.classList.add('dragging');
-          document.body.style.cursor = 'col-resize';
-          const rect = container.getBoundingClientRect();
-
-          const onMove = (ev) => {
-            const relX = ev.clientX - rect.left;
-            const pct = Math.max(24, Math.min(76, (relX / rect.width) * 100));
-            leftPane.style.width = `${pct.toFixed(1)}%`;
-          };
-
-          const onUp = () => {
-            bar.classList.remove('dragging');
-            document.body.style.cursor = '';
-            const curPct = parseFloat(leftPane.style.width);
-            if (!Number.isNaN(curPct)) {
-              localStorage.setItem(`astro_split_${key}`, curPct.toFixed(1));
-            }
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-          };
-
-          window.addEventListener('mousemove', onMove);
-          window.addEventListener('mouseup', onUp);
-        };
-      });
-
     function onLogbookSearchInput(inputEl) {
       const clearBtn = document.getElementById('logbook-search-clear');
       if (clearBtn) {
@@ -3920,6 +4043,7 @@
       renderPortfolio();
       renderEquipmentTab();
       renderPlannerRigsStrip();
+      renderCalibLibrariesTable();
 
       if (STATE.portfolio.length > 0) {
         const firstDisplayedId = (STATE.lastFilteredTargets && STATE.lastFilteredTargets.length > 0)
@@ -5575,15 +5699,17 @@
           <td class="py-2 px-3 text-center font-mono text-[11px] text-slate-400">${gainStr}</td>
           <td class="py-2 px-2 text-center font-mono text-[11px] text-sky-300/90">${tempStr}</td>
           <td class="py-2 px-3 text-right font-semibold text-amber-300">${(s.total_integration_sec / 3600).toFixed(2)}h</td>
-          <td class="py-2 px-2 text-right whitespace-nowrap">
-            ${actionSlotIcon}
-            ${archiveBtnHtml}
-            <button onclick="event.stopPropagation(); openEditSessionModal(${s.id})" title="Edit Session" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">
-              ${ICON_PENCIL}
-            </button>
-            <button onclick="event.stopPropagation(); deleteSession(${s.id})" title="Delete Session" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">
-              ${ICON_TRASH}
-            </button>
+          <td class="py-1.5 px-2 text-right min-w-[68px]">
+            <div class="flex flex-wrap justify-end items-center gap-0.5">
+              ${actionSlotIcon}
+              ${archiveBtnHtml}
+              <button onclick="event.stopPropagation(); openEditSessionModal(${s.id})" title="Edit Session" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">
+                ${ICON_PENCIL}
+              </button>
+              <button onclick="event.stopPropagation(); deleteSession(${s.id})" title="Delete Session" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">
+                ${ICON_TRASH}
+              </button>
+            </div>
           </td>
         `;
         tbody.appendChild(tr);
@@ -7630,7 +7756,43 @@
       init();
     }
 
+    let EDIT_CALIB_DIRS = [];
+
+    function renderSettingsCalibDirsList() {
+      const box = document.getElementById('set-calib-dirs-list');
+      if (!box) return;
+      if (!EDIT_CALIB_DIRS.length) {
+        box.innerHTML = `<div class="p-2 text-center text-slate-500 text-[11px]">No folders configured.</div>`;
+        return;
+      }
+      box.innerHTML = EDIT_CALIB_DIRS.map((dir, idx) => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
+          <span class="font-mono text-[11px] text-slate-200 truncate" title="${escAttr(dir)}">${dir}</span>
+          <button type="button" onclick="removeCalibDir(${idx})"
+            class="px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[10px] cursor-pointer shrink-0">
+            ×
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function browseAddCalibDir() {
+      const res = await fetch('/api/fits/browse');
+      const data = await res.json().catch(() => ({}));
+      if (data.folder && !EDIT_CALIB_DIRS.some(d => d.toLowerCase() === data.folder.toLowerCase())) {
+        EDIT_CALIB_DIRS.push(data.folder);
+        renderSettingsCalibDirsList();
+      }
+    }
+
+    function removeCalibDir(idx) {
+      EDIT_CALIB_DIRS.splice(idx, 1);
+      renderSettingsCalibDirsList();
+    }
+
     function openSettingsModal() {
+      EDIT_CALIB_DIRS = [...((STATE.config?.dedupe?.library_dirs) || [])];
+      renderSettingsCalibDirsList();
       const unitsEl = document.getElementById('set-units');
       if (unitsEl) unitsEl.value = UNIT_SYS.get();
 
@@ -7698,6 +7860,13 @@
           exclude_keywords: document.getElementById('set-excl').value.split(',')
         })
       });
+
+      await fetch('/api/calib-libraries/dirs', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ library_dirs: EDIT_CALIB_DIRS })
+      });
+      await loadCalibLibraries();
       closeModals();
       init();
 
@@ -12392,6 +12561,429 @@
       await fetch(`/api/targets/${targetId}/thumbnail`, { method: 'DELETE' });
       selectTarget(targetId);
       renderPortfolio(false);
+    }
+
+    // =========================================================================
+    // CALIBRATION LIBRARIES (v1.3.0)
+    // =========================================================================
+    function switchLogbookSubTab(subTab) {
+      const activeCls = 'px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer';
+      const idleCls = 'px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer';
+
+      const sessView = document.getElementById('logbook-subview-sessions');
+      const calibView = document.getElementById('logbook-subview-calib');
+      const sessBtn = document.getElementById('lb-subtab-btn-sessions');
+      const calibBtn = document.getElementById('lb-subtab-btn-calib');
+
+      const isCalib = (subTab === 'calib');
+      sessView?.classList.toggle('hidden', isCalib);
+      sessView?.classList.toggle('flex', !isCalib);
+      calibView?.classList.toggle('hidden', !isCalib);
+      calibView?.classList.toggle('flex', isCalib);
+
+      if (sessBtn) sessBtn.className = isCalib ? idleCls : activeCls;
+      if (calibBtn) calibBtn.className = isCalib ? activeCls : idleCls;
+
+      if (isCalib) loadCalibLibraries();
+    }
+
+    // =========================================================================
+    // CALIBRATION LIBRARIES STATE, FILTERS & DUPLICATE DETECTION (v1.3.0)
+    // =========================================================================
+    let CALIB_STATE = {
+      items: [],
+      visibleItems: [],
+      libraryDirs: [],
+      typeFilter: 'ALL',
+      selectedIds: new Set(),
+      activeId: null,
+      sortKey: 'newest_date',
+      sortDir: 'desc'
+    };
+
+    function selectActiveCalibRow(id) {
+      CALIB_STATE.activeId = id;
+      renderCalibLibrariesTable();
+    }
+
+    async function deleteCalibDuplicate(id, folderPath, frameCount) {
+      const ok = confirm(
+        `Delete this duplicate calibration library from disk and database?\n\n` +
+        `Folder: ${folderPath}\nFrames: ${frameCount}\n\n` +
+        `This cannot be undone.`
+      );
+      if (!ok) return;
+
+      try {
+        const res = await fetch(`/api/calib-libraries/${id}?delete_files=true`, {
+          method: 'DELETE'
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          alert(`Delete failed: ${data.error || 'Unknown error'}`);
+          return;
+        }
+        CALIB_STATE.selectedIds.delete(id);
+        if (CALIB_STATE.activeId === id) CALIB_STATE.activeId = null;
+        CALIB_STATE.items = (CALIB_STATE.items || []).filter(r => r.id !== id);
+        renderCalibLibrariesTable();
+      } catch (err) {
+        alert(`Delete error: ${err}`);
+      }
+    }
+
+    function toggleCalibSort(key) {
+      if (CALIB_STATE.sortKey === key) {
+        CALIB_STATE.sortDir = (CALIB_STATE.sortDir === 'asc') ? 'desc' : 'asc';
+      } else {
+        CALIB_STATE.sortKey = key;
+        CALIB_STATE.sortDir = (key === 'newest_date' || key === 'frame_count') ? 'desc' : 'asc';
+      }
+      updateCalibSortIndicators();
+      renderCalibLibrariesTable();
+    }
+
+    function updateCalibSortIndicators() {
+      const keys = [
+        'frame_type', 'camera_name', 'filter_name', 'exposure_sec',
+        'gain', 'sensor_temp', 'binning', 'frame_count', 'newest_date', 'age_days'
+      ];
+      keys.forEach(k => {
+        const el = document.getElementById(`calib-sort-${k}`);
+        if (!el) return;
+        if (CALIB_STATE.sortKey === k) {
+          el.textContent = CALIB_STATE.sortDir === 'asc' ? '▲' : '▼';
+          el.className = 'text-[9px] text-sky-400';
+        } else {
+          el.textContent = '';
+          el.className = 'text-[9px] text-slate-500';
+        }
+      });
+    }
+    
+    function setCalibTypeFilter(frameType) {
+      CALIB_STATE.typeFilter = (CALIB_STATE.typeFilter === frameType) ? 'ALL' : frameType;
+      renderCalibLibrariesTable();
+    }
+
+    function resetCalibFilters() {
+      CALIB_STATE.typeFilter = 'ALL';
+      ['calib-flt-cam', 'calib-flt-temp', 'calib-flt-gain', 'calib-flt-bin', 'calib-flt-status'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = 'ALL';
+      });
+      renderCalibLibrariesTable();
+    }
+
+    function populateCalibFilterDropdowns() {
+      const items = CALIB_STATE.items || [];
+      const fillSelect = (id, label, values) => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const prev = sel.value || 'ALL';
+        const sorted = Array.from(values).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+        sel.innerHTML = `<option value="ALL">${label}: All</option>` +
+          sorted.map(v => `<option value="${escAttr(String(v))}">${label}: ${v}</option>`).join('');
+        sel.value = sorted.map(String).includes(String(prev)) ? String(prev) : 'ALL';
+      };
+
+      const cams = new Set();
+      const temps = new Set();
+      const gains = new Set();
+      const bins = new Set();
+
+      items.forEach(r => {
+        if (r.camera_name) cams.add(r.camera_name);
+        if (r.sensor_temp !== null && r.sensor_temp !== undefined) temps.add(String(r.sensor_temp));
+        if (r.gain !== null && r.gain !== undefined) gains.add(String(r.gain));
+        bins.add(String(r.binning || 1));
+      });
+
+      fillSelect('calib-flt-cam', 'Camera', cams);
+      fillSelect('calib-flt-temp', 'Temp', temps);
+      fillSelect('calib-flt-gain', 'Gain', gains);
+      fillSelect('calib-flt-bin', 'Bin', bins);
+    }
+
+    function toggleCalibRowSelection(rowId, checked) {
+      if (checked) CALIB_STATE.selectedIds.add(rowId);
+      else CALIB_STATE.selectedIds.delete(rowId);
+      updateCalibSelectionUi();
+    }
+
+    function selectAllVisibleCalib(selectAll) {
+      (CALIB_STATE.visibleItems || []).forEach(r => {
+        if (selectAll) CALIB_STATE.selectedIds.add(r.id);
+        else CALIB_STATE.selectedIds.delete(r.id);
+      });
+      renderCalibLibrariesTable();
+    }
+
+    function updateCalibSelectionUi() {
+      const cnt = CALIB_STATE.selectedIds.size;
+      const lbl = document.getElementById('calib-selected-count');
+      if (lbl) lbl.textContent = `${cnt} selected`;
+
+      const hdrChk = document.getElementById('chk-calib-header');
+      const visible = CALIB_STATE.visibleItems || [];
+      if (hdrChk) {
+        hdrChk.checked = visible.length > 0 && visible.every(r => CALIB_STATE.selectedIds.has(r.id));
+        hdrChk.indeterminate = cnt > 0 && !hdrChk.checked;
+      }
+    }
+
+    function renderCalibSummaryBadges(scopedItems) {
+      const box = document.getElementById('calib-summary-badges');
+      if (!box) return;
+
+      const totals = { DARK: 0, FLAT: 0, BIAS: 0, DARKFLAT: 0 };
+      let allFrames = 0;
+      let dupSets = 0;
+      let oldSets = 0;
+
+      scopedItems.forEach(r => {
+        const fc = Number(r.frame_count || 0);
+        allFrames += fc;
+        if (totals[r.frame_type] !== undefined) totals[r.frame_type] += fc;
+        if (r.is_duplicate) dupSets += 1;
+        if (r.age_status === 'red') oldSets += 1;
+      });
+
+      const makeBtn = (key, label, value, colorCls) => {
+        const isActive = CALIB_STATE.typeFilter === key;
+        const ring = isActive ? 'ring-2 ring-sky-400/80 brightness-125' : 'hover:brightness-110';
+        return `<button type="button" onclick="setCalibTypeFilter('${key}')"
+          class="px-2.5 py-1 rounded-lg border font-mono text-[11px] font-bold transition cursor-pointer ${colorCls} ${ring}">
+          ${label}: ${value}
+        </button>`;
+      };
+
+      const dupBadge = dupSets > 0
+        ? `<span class="px-2.5 py-1 rounded-lg border font-mono text-[11px] font-bold bg-amber-500/15 text-amber-300 border-amber-400/35">DUP: ${dupSets}</span>`
+        : '';
+      const oldBadge = oldSets > 0
+        ? `<span class="px-2.5 py-1 rounded-lg border font-mono text-[11px] font-bold bg-red-500/15 text-red-300 border-red-400/35">OLD: ${oldSets}</span>`
+        : '';
+
+      box.innerHTML = [
+        makeBtn('ALL', 'ALL', `${allFrames}f`, 'bg-slate-800/80 text-slate-100 border-slate-600/70'),
+        makeBtn('DARK', 'DARK', `${totals.DARK}f`, 'bg-slate-700/40 text-slate-200 border-slate-500/40'),
+        makeBtn('FLAT', 'FLAT', `${totals.FLAT}f`, 'bg-sky-500/15 text-sky-300 border-sky-400/35'),
+        makeBtn('BIAS', 'BIAS', `${totals.BIAS}f`, 'bg-purple-500/15 text-purple-300 border-purple-400/35'),
+        makeBtn('DARKFLAT', 'DARKFLAT', `${totals.DARKFLAT}f`, 'bg-amber-500/15 text-amber-300 border-amber-400/35'),
+        dupBadge,
+        oldBadge
+      ].filter(Boolean).join('');
+    }
+
+    function renderCalibLibrariesTable() {
+      const tbody = document.getElementById('calib-libs-tbody');
+      const sumLbl = document.getElementById('calib-lib-summary');
+      const tabBadge = document.getElementById('lb-calib-tab-badge');
+      if (!tbody) return;
+
+      const camVal = document.getElementById('calib-flt-cam')?.value || 'ALL';
+      const tempVal = document.getElementById('calib-flt-temp')?.value || 'ALL';
+      const gainVal = document.getElementById('calib-flt-gain')?.value || 'ALL';
+      const binVal = document.getElementById('calib-flt-bin')?.value || 'ALL';
+      const statusVal = document.getElementById('calib-flt-status')?.value || 'ALL';
+
+      // Apply non-type filters first so summary badges reflect the active scope
+      const scopedItems = (CALIB_STATE.items || []).filter(r => {
+        if (camVal !== 'ALL' && (r.camera_name || '') !== camVal) return false;
+        if (tempVal !== 'ALL' && String(r.sensor_temp) !== tempVal) return false;
+        if (gainVal !== 'ALL' && String(r.gain) !== gainVal) return false;
+        if (binVal !== 'ALL' && String(r.binning || 1) !== binVal) return false;
+        if (statusVal === 'DUP' && !r.is_duplicate && (r.dup_count || 1) <= 1) return false;
+        if (statusVal === 'FRESH' && r.age_status !== 'green') return false;
+        if (statusVal === 'AGING' && r.age_status !== 'yellow') return false;
+        if (statusVal === 'OLD' && r.age_status !== 'red') return false;
+        return true;
+      });
+
+      renderCalibSummaryBadges(scopedItems);
+
+      // Apply clickable type badge filter for the table rows
+      const visible = CALIB_STATE.typeFilter === 'ALL'
+        ? scopedItems
+        : scopedItems.filter(r => r.frame_type === CALIB_STATE.typeFilter);
+
+      // Sort visible rows according to the active column and direction
+      const sk = CALIB_STATE.sortKey || 'newest_date';
+      const dir = CALIB_STATE.sortDir === 'asc' ? 1 : -1;
+      const numericKeys = new Set(['exposure_sec', 'gain', 'sensor_temp', 'binning', 'frame_count', 'age_days']);
+
+      visible.sort((a, b) => {
+        const va = a[sk];
+        const vb = b[sk];
+
+        if (numericKeys.has(sk)) {
+          const na = (va === null || va === undefined || va === '') ? -Infinity : Number(va);
+          const nb = (vb === null || vb === undefined || vb === '') ? -Infinity : Number(vb);
+          if (na !== nb) return (na - nb) * dir;
+        } else {
+          const sa = String(va || '').toLowerCase();
+          const sb = String(vb || '').toLowerCase();
+          if (sa !== sb) return sa.localeCompare(sb) * dir;
+        }
+        return (a.id || 0) - (b.id || 0);
+      });
+
+      CALIB_STATE.visibleItems = visible;
+      const totalFrames = visible.reduce((acc, r) => acc + (r.frame_count || 0), 0);
+      if (sumLbl) sumLbl.textContent = `${visible.length} group(s) • ${totalFrames} frame(s)`;
+      if (tabBadge) tabBadge.textContent = String((CALIB_STATE.items || []).length);
+
+      updateCalibSelectionUi();
+
+      if (!visible.length) {
+        tbody.innerHTML = `<tr><td colspan="13" class="py-8 text-center text-slate-500">No calibration libraries match the current filters.</td></tr>`;
+        return;
+      }
+
+      const typeColors = {
+        DARK: 'bg-slate-700/50 text-slate-200 border-slate-500/40',
+        FLAT: 'bg-sky-500/15 text-sky-300 border-sky-400/35',
+        BIAS: 'bg-purple-500/15 text-purple-300 border-purple-400/35',
+        DARKFLAT: 'bg-amber-500/15 text-amber-300 border-amber-400/35'
+      };
+
+      tbody.innerHTML = visible.map(r => {
+        const typeCls = typeColors[r.frame_type] || 'bg-slate-800 text-slate-300 border-slate-700';
+
+        let ageBadge = `<span class="px-2 py-0.5 rounded font-mono text-[10px] bg-slate-800 text-slate-400">N/A</span>`;
+        if (r.age_status === 'green') {
+          ageBadge = `<span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">${r.age_days}d (Fresh)</span>`;
+        } else if (r.age_status === 'yellow') {
+          ageBadge = `<span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/35">${r.age_days}d (Aging)</span>`;
+        } else if (r.age_status === 'red') {
+          ageBadge = `<span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-red-500/15 text-red-300 border border-red-400/35">${r.age_days}d (Old)</span>`;
+        }
+
+        const dupBadge = r.is_duplicate
+          ? ` <span class="ml-1 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40" title="Older duplicate of ${escAttr(r.latest_folder || '')} (${r.latest_date || ''})">DUP</span>`
+          : ((r.dup_count || 1) > 1
+              ? ` <span class="ml-1 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/35" title="Latest set (${r.dup_count} sets share this signature)">LATEST</span>`
+              : '');
+
+        const expTxt = (r.exposure_sec !== null && r.exposure_sec !== undefined) ? `${r.exposure_sec}s` : '-';
+        const gainTxt = (r.gain !== null && r.gain !== undefined) ? `${r.gain}` : '-';
+        const offTxt = (r.offset !== null && r.offset !== undefined) ? `${r.offset}` : '-';
+        const tempTxt = (r.sensor_temp !== null && r.sensor_temp !== undefined) ? UNIT_SYS.temp(r.sensor_temp, 0) : '-';
+        const binVal = r.binning || 1;
+        const escFolder = (r.folder_path || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const escLabel = (r.drive_label || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const checked = CALIB_STATE.selectedIds.has(r.id) ? 'checked' : '';
+
+        const isActive = CALIB_STATE.activeId !== null && Number(CALIB_STATE.activeId) === Number(r.id);
+        const activeRowCls = isActive
+          ? 'bg-amber-500/[0.08]'
+          : (r.is_duplicate ? 'bg-amber-500/[0.04]' : '');
+        const activeBarStyle = isActive
+          ? 'style="box-shadow: inset 3px 0 0 #fbbf24;"'
+          : '';
+
+        const deleteBtn = r.is_duplicate
+          ? `<button type="button" onclick="event.stopPropagation(); deleteCalibDuplicate(${r.id}, '${escFolder}', ${r.frame_count || 0})" title="Delete duplicate folder"
+               class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition cursor-pointer">
+               ${ICON_TRASH}
+             </button>`
+          : '';
+
+        return `
+          <tr onclick="selectActiveCalibRow(${r.id})" class="cursor-pointer hover:bg-slate-800/40 ${activeRowCls}" title="${escAttr(r.folder_path || '')}">
+            <td ${activeBarStyle} class="py-2 px-2.5 text-center" onclick="event.stopPropagation()">
+              <input type="checkbox" ${checked} onchange="toggleCalibRowSelection(${r.id}, this.checked)"
+                class="accent-emerald-400 cursor-pointer" />
+            </td>
+            <td class="py-2 px-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded border font-mono text-[10px] font-bold ${typeCls}">${r.frame_type}</span>${dupBadge}
+            </td>
+            <td class="py-2 px-3 text-slate-200">${r.camera_name || '-'}</td>
+            <td class="py-2 px-3 text-slate-300">${r.filter_name || '-'}</td>
+            <td class="py-2 px-2 text-center font-mono text-slate-300">${expTxt}</td>
+            <td class="py-2 px-2 text-center font-mono text-slate-400">${gainTxt} / ${offTxt}</td>
+            <td class="py-2 px-2 text-center font-mono text-sky-300">${tempTxt}</td>
+            <td class="py-2 px-2 text-center font-mono text-slate-300">${binVal}×${binVal}</td>
+            <td class="py-2 px-2 text-center font-mono font-bold text-slate-100">${r.frame_count}</td>
+            <td class="py-2 px-3 text-center font-mono text-slate-300">${r.newest_date || '-'}</td>
+            <td class="py-2 px-3 text-center">${ageBadge}</td>
+            <td class="py-2 px-2 text-center font-mono text-[10px] text-slate-400">${r.source || 'fits'}</td>
+            <td class="py-1.5 px-3 text-right min-w-[60px]">
+              <div class="flex flex-wrap justify-end items-center gap-0.5">
+                <button type="button" onclick="event.stopPropagation(); openSessionFolder('${escFolder}', '${escLabel}')" title="Open folder in Explorer"
+                  class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition cursor-pointer">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </button>
+                ${deleteBtn}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadCalibLibraries() {
+      const tbody = document.getElementById('calib-libs-tbody');
+      const dirsLbl = document.getElementById('calib-lib-dirs-lbl');
+      const dirsHint = document.getElementById('lb-calib-dirs-hint');
+      if (!tbody) return;
+
+      try {
+        const res = await fetch('/api/calib-libraries');
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          tbody.innerHTML = `<tr><td colspan="13" class="py-5 text-center text-red-400">Failed to load calibration libraries.</td></tr>`;
+          return;
+        }
+
+        CALIB_STATE.items = data.items || [];
+        CALIB_STATE.libraryDirs = data.library_dirs || [];
+        CALIB_STATE.selectedIds.clear();
+
+        if (dirsLbl) {
+          dirsLbl.textContent = CALIB_STATE.libraryDirs.length
+            ? `Library folders: ${CALIB_STATE.libraryDirs.join(' • ')}`
+            : 'No library_dirs configured (click "Folders..." to add them).';
+        }
+        if (dirsHint) {
+          dirsHint.textContent = CALIB_STATE.libraryDirs.length ? CALIB_STATE.libraryDirs.join(' • ') : '';
+        }
+
+        populateCalibFilterDropdowns();
+        renderCalibLibrariesTable();
+      } catch (err) {
+        console.error('loadCalibLibraries error:', err);
+        tbody.innerHTML = `<tr><td colspan="13" class="py-5 text-center text-red-400">Error loading calibration libraries.</td></tr>`;
+      }
+    }
+
+    async function scanCalibLibraries() {
+      const btn = document.getElementById('btn-scan-calib-libs');
+      const prevTxt = btn ? btn.textContent : '↻ Scan Libraries';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Scanning...';
+      }
+      try {
+        const res = await fetch('/api/calib-libraries/scan', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          alert(data.error || data.detail || 'Calibration library scan failed.');
+          return;
+        }
+        await loadCalibLibraries();
+        let msg = `Calibration scan complete!\n• Groups found: ${data.saved_count}\n• Total frames: ${data.total_frames}`;
+        if (data.skipped_dirs && data.skipped_dirs.length) {
+          msg += `\n• Skipped missing folders: ${data.skipped_dirs.join(', ')}`;
+        }
+        alert(msg);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevTxt;
+        }
+      }
     }
 
     async function scanFits() {

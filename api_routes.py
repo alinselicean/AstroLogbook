@@ -31,7 +31,8 @@ from fits_inspector import (
     toggle_reference_fits_file,
     toggle_reject_fits_file,
 )
-from fits_scanner import get_drive_volume_label, scan_folder_for_new_sessions
+from fits_scanner import (get_drive_volume_label, scan_folder_for_new_sessions, scan_calibration_libraries)
+
 from logger import get_logger
 from models import Session
 from planner_engine import (
@@ -3161,3 +3162,168 @@ def api_dedupe_quarantine_restore(body: dict):
 def api_dedupe_quarantine_delete(body: dict):
     body = body or {}
     return dedupe_engine.delete_quarantine_items(body.get("item_ids") or [])
+
+# =============================================================================
+# CALIBRATION LIBRARIES (v1.3.0)
+# =============================================================================
+class CalibDirsReq(BaseModel):
+    library_dirs: list[str]
+
+def _compute_calib_age_status(date_str: str | None) -> tuple[int | None, str]:
+    """
+    Returns (age_days, status) where status is:
+    - 'green'   (< 90 days / < 3 months)
+    - 'yellow'  (90 - 180 days / 3 - 6 months)
+    - 'red'     (> 180 days / > 6 months)
+    - 'unknown' (missing/invalid date)
+    """
+    if not date_str:
+        return None, "unknown"
+    try:
+        dt = datetime.strptime(str(date_str)[:10], "%Y-%m-%d").date()
+        age_days = (datetime.now().date() - dt).days
+        if age_days < 0:
+            age_days = 0
+        if age_days < 90:
+            return age_days, "green"
+        if age_days <= 180:
+            return age_days, "yellow"
+        return age_days, "red"
+    except Exception:
+        return None, "unknown"
+
+
+@router.get("/api/calib-libraries")
+def api_get_calib_libraries():
+    db = get_db()
+    try:
+        rows = db.get_calib_libraries()
+        items = []
+        for r in rows:
+            age_days, age_status = _compute_calib_age_status(r.get("newest_date"))
+            r["age_days"] = age_days
+            r["age_status"] = age_status
+            items.append(r)
+
+        # Group by calibration signature tuple to detect duplicates
+        sig_groups: dict[tuple, list[dict]] = {}
+        for r in items:
+            raw_temp = r.get("sensor_temp")
+            norm_temp = round(float(raw_temp), 0) if raw_temp is not None else None
+            sig = (
+                r["frame_type"],
+                (r.get("camera_name") or "").strip().lower(),
+                (r.get("filter_name") or "").strip().lower(),
+                r.get("exposure_sec"),
+                r.get("gain"),
+                r.get("offset"),
+                norm_temp,
+                int(r.get("binning") or 1),
+            )
+            sig_groups.setdefault(sig, []).append(r)
+
+        # Mark the newest set in each tuple as latest (original), older ones as duplicates
+        for members in sig_groups.values():
+            members.sort(key=lambda x: (x.get("newest_date") or "", x.get("id") or 0), reverse=True)
+            dup_count = len(members)
+            for idx, m in enumerate(members):
+                m["is_latest"] = (idx == 0)
+                m["is_duplicate"] = (idx > 0)
+                m["dup_count"] = dup_count
+                m["latest_date"] = members[0].get("newest_date") or ""
+                m["latest_folder"] = members[0].get("folder_path") or ""
+
+        dedupe_cfg = (config_mgr.data.get("dedupe") or {}) if config_mgr else {}
+        library_dirs = list(dedupe_cfg.get("library_dirs") or [])
+        return {
+            "ok": True,
+            "library_dirs": library_dirs,
+            "items": items,
+            "count": len(items),
+        }
+    finally:
+        db.close()
+
+
+@router.put("/api/calib-libraries/dirs")
+def api_update_calib_library_dirs(req: CalibDirsReq):
+    cleaned = []
+    seen = set()
+    for d in req.library_dirs or []:
+        p = str(d or "").strip()
+        if p and os.path.normcase(os.path.normpath(p)) not in seen:
+            seen.add(os.path.normcase(os.path.normpath(p)))
+            cleaned.append(os.path.normpath(p))
+
+    dedupe_cfg = dict(config_mgr.data.get("dedupe") or {})
+    dedupe_cfg["library_dirs"] = cleaned
+    config_mgr.save({"dedupe": dedupe_cfg})
+
+    if dedupe_engine is not None:
+        dedupe_engine.save_config({"library_dirs": cleaned})
+
+    return {"ok": True, "library_dirs": cleaned}
+
+@router.post("/api/calib-libraries/scan")
+def api_scan_calib_libraries():
+    dedupe_cfg = (config_mgr.data.get("dedupe") or {}) if config_mgr else {}
+    library_dirs = list(dedupe_cfg.get("library_dirs") or [])
+    if not library_dirs:
+        return {
+            "ok": False,
+            "error": "No library_dirs configured in config.json (dedupe.library_dirs).",
+        }
+
+    db = get_db()
+    try:
+        rigs_detailed = db.get_rigs_detailed()
+        all_filter_names = [
+            r["name"] for r in db.conn.execute("SELECT name FROM filters").fetchall()
+        ]
+        records, skipped_dirs = scan_calibration_libraries(
+            library_dirs=library_dirs,
+            rigs_detailed=rigs_detailed,
+            all_filter_names=all_filter_names,
+        )
+        saved_count = db.replace_calib_libraries(records)
+        log.info(
+            "Calibration library scan finished: %d group(s) saved, %d missing dir(s) skipped",
+            saved_count,
+            len(skipped_dirs),
+        )
+        return {
+            "ok": True,
+            "saved_count": saved_count,
+            "total_frames": sum(r.get("frame_count", 0) for r in records),
+            "skipped_dirs": skipped_dirs,
+            "library_dirs": library_dirs,
+        }
+    finally:
+        db.close()
+
+@router.delete("/api/calib-libraries/{lib_id}")
+def api_delete_calib_library(lib_id: int, delete_files: bool = False):
+    db = get_db()
+    try:
+        removed = db.delete_calib_library_by_id(lib_id)
+        if not removed:
+            return {"ok": False, "error": "Calibration library entry not found."}
+
+        folder_path = removed.get("folder_path") or ""
+        files_deleted = False
+        if delete_files and folder_path:
+            p = Path(folder_path)
+            if p.exists() and p.is_dir():
+                shutil.rmtree(p)
+                files_deleted = True
+
+        return {
+            "ok": True,
+            "id": lib_id,
+            "folder_path": folder_path,
+            "files_deleted": files_deleted,
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    finally:
+        db.close()

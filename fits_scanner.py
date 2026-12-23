@@ -526,3 +526,260 @@ def scan_folder_for_new_sessions(
 
     valid_drafts.sort(key=lambda d: (d.session_date, d.target_name), reverse=True)
     return valid_drafts, auto_skipped_files
+
+def _infer_calib_type_from_name(text: str) -> str | None:
+    """Fallback naming convention detector for calibration frame types."""
+    norm = re.sub(r"[\s_\-]+", "", (text or "").upper())
+    if "DARKFLAT" in norm or "FLATDARK" in norm:
+        return "DARKFLAT"
+    if "BIAS" in norm or "OFFSET" in norm:
+        return "BIAS"
+    if "DARK" in norm:
+        return "DARK"
+    if "FLAT" in norm:
+        return "FLAT"
+    return None
+
+
+def _normalize_calib_imagetyp(raw_imagetyp: str) -> str | None:
+    """Maps FITS IMAGETYP header value to DARK / FLAT / BIAS / DARKFLAT."""
+    t = re.sub(r"[\s_\-]+", "", (raw_imagetyp or "").upper())
+    if not t:
+        return None
+    if "DARKFLAT" in t or "FLATDARK" in t:
+        return "DARKFLAT"
+    if "BIAS" in t or "OFFSET" in t:
+        return "BIAS"
+    if "DARK" in t:
+        return "DARK"
+    if "FLAT" in t:
+        return "FLAT"
+    return None
+
+
+def scan_calibration_libraries(
+    library_dirs: list[str] | tuple[str, ...],
+    rigs_detailed: list[dict],
+    all_filter_names: list[str] | None = None,
+    stop_event: threading.Event | None = None,
+) -> tuple[list[dict], list[str]]:
+    """
+    Recursively scans all configured library_dirs for calibration FITS files
+    (DARK / FLAT / BIAS / DARKFLAT) without requiring a 'lights' subfolder name.
+    Uses hybrid detection: FITS header metadata primary, filename/folder naming fallback.
+    Returns (grouped_library_records, skipped_missing_dirs).
+    """
+    groups: dict[tuple, dict] = {}
+    skipped_dirs: list[str] = []
+
+    for raw_dir in library_dirs or []:
+        if stop_event and stop_event.is_set():
+            break
+        dir_str = str(raw_dir or "").strip()
+        if not dir_str:
+            continue
+        root_path = Path(dir_str)
+        if not root_path.exists() or not root_path.is_dir():
+            skipped_dirs.append(dir_str)
+            continue
+
+        resolved_root = str(root_path.resolve())
+        dir_stack = [resolved_root]
+
+        while dir_stack:
+            if stop_event and stop_event.is_set():
+                break
+            current_dir = dir_stack.pop()
+            if Path(current_dir).name.lower().startswith("_quarantine"):
+                continue
+
+            try:
+                with os.scandir(current_dir) as it:
+                    for entry in it:
+                        if stop_event and stop_event.is_set():
+                            break
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                if not entry.name.lower().startswith("_quarantine"):
+                                    dir_stack.append(entry.path)
+                                continue
+
+                            if not entry.is_file(follow_symlinks=False):
+                                continue
+
+                            lower_name = entry.name.lower()
+                            if not lower_name.endswith((".fit", ".fits", ".fts")):
+                                continue
+
+                            norm_path = os.path.normpath(entry.path)
+                            st = entry.stat(follow_symlinks=False)
+                            mtime = st.st_mtime
+
+                            hdr = read_fits_header_fast(Path(norm_path))
+                            hdr_type = _normalize_calib_imagetyp(str(hdr.get("IMAGETYP", "")))
+                            name_type = _infer_calib_type_from_name(f"{Path(current_dir).name} {entry.name}")
+
+                            if hdr_type:
+                                frame_type = hdr_type
+                                source = "fits"
+                            elif name_type:
+                                frame_type = name_type
+                                source = "naming"
+                            else:
+                                continue
+
+                            exptime = _parse_float(hdr.get("EXPTIME") if "EXPTIME" in hdr else hdr.get("EXPOSURE"))
+                            if exptime is not None:
+                                exptime = round(exptime, 3)
+
+                            raw_filter = str(hdr.get("FILTER", "")).strip()
+                            filter_name = (
+                                resolve_canonical_filter_name(raw_filter, rigs_detailed, all_filter_names)
+                                if raw_filter
+                                else ""
+                            )
+
+                            camera_name = str(hdr.get("INSTRUME", "")).strip()
+                            # Read Gain (dedicated astro cameras) or fallback to ISO (DSLR)
+                            gain = _parse_int(hdr.get("GAIN"))
+                            if gain is None:
+                                gain = _parse_int(
+                                    hdr.get("ISOSPEED") if "ISOSPEED" in hdr else hdr.get("ISO")
+                                )
+                            offset = _parse_int(hdr.get("OFFSET"))
+
+                            # Use SET-TEMP rounded to integer for cooled cameras;
+                            # omit temperature from grouping key for uncooled/DSLR cameras
+                            set_temp = _parse_float(hdr.get("SET-TEMP")) if "SET-TEMP" in hdr else None
+                            ccd_temp = _parse_float(hdr.get("CCD-TEMP")) if "CCD-TEMP" in hdr else None
+
+                            if set_temp is not None:
+                                group_temp = round(set_temp, 0)
+                                display_temp = group_temp
+                            else:
+                                # Uncooled/DSLR: keep None in grouping key so drifting temps stay in one set
+                                group_temp = None
+                                display_temp = round(ccd_temp, 1) if ccd_temp is not None else None
+                            
+                            raw_bin = _parse_int(
+                                hdr.get("XBINNING") if "XBINNING" in hdr else (hdr.get("YBINNING") if "YBINNING" in hdr else hdr.get("BINNING"))
+                            )
+                            binning = max(1, raw_bin) if raw_bin is not None else 1
+
+                            date_obs = compute_astronomical_night(
+                                str(hdr["DATE-OBS"]) if "DATE-OBS" in hdr else None,
+                                mtime,
+                            )
+
+                            # Mark hybrid if header type existed but key metadata was missing
+                            if source == "fits" and (not camera_name or exptime is None):
+                                source = "hybrid"
+
+                            gkey = (
+                                frame_type,
+                                current_dir,
+                                (camera_name or "").strip().lower(),
+                                (filter_name or "").strip().lower(),
+                                exptime,
+                                gain,
+                                offset,
+                                group_temp,
+                                binning,
+                            )
+
+                            if gkey not in groups:
+                                groups[gkey] = {
+                                    "frame_type": frame_type,
+                                    "folder_path": current_dir,
+                                    "drive_label": get_drive_volume_label(current_dir),
+                                    "camera_name": camera_name,
+                                    "filter_name": filter_name,
+                                    "exposure_sec": exptime,
+                                    "gain": gain,
+                                    "offset": offset,
+                                    "sensor_temp": group_temp,
+                                    "temp_samples": [],
+                                    "binning": binning,
+                                    "frame_count": 0,
+                                    "oldest_date": date_obs,
+                                    "newest_date": date_obs,
+                                    "source": source,
+                                }
+
+                            grp = groups[gkey]
+                            grp["frame_count"] += 1
+                            if display_temp is not None:
+                                grp["temp_samples"].append(display_temp)
+                            if date_obs < grp["oldest_date"]:
+                                grp["oldest_date"] = date_obs
+                            if date_obs > grp["newest_date"]:
+                                grp["newest_date"] = date_obs
+                        except Exception:
+                            continue
+            except Exception:
+                continue
+
+    # First compute average temperature for groups where group_temp is None (uncooled/DSLR)
+    raw_results = list(groups.values())
+    for grp in raw_results:
+        samples = grp.pop("temp_samples", [])
+        if grp["sensor_temp"] is None and samples:
+            grp["sensor_temp"] = round(sum(samples) / len(samples), 0)
+
+    # Merge cooled groups in the same folder with identical signature within +/- 1.0°C
+    raw_results.sort(
+        key=lambda r: (
+            r["frame_type"],
+            r["folder_path"],
+            (r["camera_name"] or "").strip().lower(),
+            (r["filter_name"] or "").strip().lower(),
+            r["exposure_sec"] if r["exposure_sec"] is not None else -1.0,
+            r["gain"] if r["gain"] is not None else -1,
+            r["offset"] if r["offset"] is not None else -1,
+            r["binning"] or 1,
+            r["sensor_temp"] if r["sensor_temp"] is not None else 999.0,
+        )
+    )
+
+    results: list[dict] = []
+    for grp in raw_results:
+        if results:
+            prev = results[-1]
+            same_base = (
+                prev["frame_type"] == grp["frame_type"]
+                and prev["folder_path"] == grp["folder_path"]
+                and (prev["camera_name"] or "").strip().lower() == (grp["camera_name"] or "").strip().lower()
+                and (prev["filter_name"] or "").strip().lower() == (grp["filter_name"] or "").strip().lower()
+                and prev["exposure_sec"] == grp["exposure_sec"]
+                and prev["gain"] == grp["gain"]
+                and prev["offset"] == grp["offset"]
+                and (prev["binning"] or 1) == (grp["binning"] or 1)
+            )
+            t1, t2 = prev["sensor_temp"], grp["sensor_temp"]
+            within_1c = (t1 is not None and t2 is not None and abs(t1 - t2) <= 1.0)
+
+            if same_base and within_1c:
+                # Merge into previous group using weighted average temperature
+                total_f = prev["frame_count"] + grp["frame_count"]
+                prev["sensor_temp"] = round(
+                    (t1 * prev["frame_count"] + t2 * grp["frame_count"]) / total_f, 0
+                )
+                prev["frame_count"] = total_f
+                if grp["oldest_date"] < prev["oldest_date"]:
+                    prev["oldest_date"] = grp["oldest_date"]
+                if grp["newest_date"] > prev["newest_date"]:
+                    prev["newest_date"] = grp["newest_date"]
+                continue
+
+        results.append(grp)
+
+    results.sort(
+        key=lambda r: (
+            r["frame_type"],
+            r["camera_name"],
+            r["filter_name"],
+            r["exposure_sec"] or 0.0,
+            r["folder_path"],
+        )
+    )
+    return results, skipped_dirs

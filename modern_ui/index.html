@@ -4162,6 +4162,15 @@
       setTheme(localStorage.getItem('astro_ui_theme') || 'default', false);
 
       renderCalibKpiCard(data.calib_summary, 'lb');
+
+      // Replace pointer cursor & add tooltip on all sidebar double-click elements
+      document.querySelectorAll('aside [ondblclick]').forEach(el => {
+        el.classList.remove('cursor-pointer');
+        el.classList.add('cursor-help');
+        if (!el.title) {
+          el.title = 'Double-click for more info';
+        }
+      });
     }
 
     async function refreshGlobalNightSidebar(resetToSystemToday = false) {

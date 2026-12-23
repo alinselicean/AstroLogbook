@@ -394,6 +394,7 @@ def render_stretched_fits_jpeg(
     max_width: int = 1100,
     zoom_mode: str = "fit",
     target_bg: float = 0.22,
+    show_clip: bool = False,
 ) -> bytes:
     p = Path(file_path)
     with fits.open(p, memmap=False) as hdul:
@@ -413,15 +414,28 @@ def render_stretched_fits_jpeg(
     if zoom_mode == "center100" and w > 700 and h > 500:
         cw, ch = min(w, 700), min(h, 500)
         y0, x0 = (h - ch) // 2, (w - cw) // 2
-        crop = img2d[y0 : y0 + ch, x0 : x0 + cw]
-        u8 = _compute_stf_stretch(crop, target_bg=safe_bg)
-        pil_img = Image.fromarray(u8, mode="L")
+        work = img2d[y0 : y0 + ch, x0 : x0 + cw]
     else:
-        u8 = _compute_stf_stretch(img2d, target_bg=safe_bg)
+        work = img2d
+
+    u8 = _compute_stf_stretch(work, target_bg=safe_bg)
+
+    if show_clip:
+        rgb = np.stack([u8, u8, u8], axis=-1)
+        # Blue = black/zero clipped
+        low_mask = work <= 0
+        rgb[low_mask] = [30, 144, 255]
+        # Red = saturated (16-bit >= 65000)
+        if float(np.max(work)) > 100:
+            high_mask = work >= 65000
+            rgb[high_mask] = [255, 50, 50]
+        pil_img = Image.fromarray(rgb, mode="RGB")
+    else:
         pil_img = Image.fromarray(u8, mode="L")
-        if w > max_width:
-            new_h = max(1, int(h * (max_width / w)))
-            pil_img = pil_img.resize((max_width, new_h), Image.Resampling.BILINEAR)
+
+    if zoom_mode != "center100" and w > max_width:
+        new_h = max(1, int(h * (max_width / w)))
+        pil_img = pil_img.resize((max_width, new_h), Image.Resampling.BILINEAR)
 
     buf = io.BytesIO()
     pil_img.save(buf, format="JPEG", quality=88)
@@ -650,4 +664,47 @@ def analyze_sensor_tilt(file_path: str) -> dict:
         "worst_corner": worst_corner,
         "best_corner": best_corner,
         "advice": advice,
+    }
+
+def compute_fits_stats_and_histogram(file_path: str, bins: int = 64) -> dict:
+    """Computes ADU statistics (min, max, median, std) and a normalized histogram for calibration QC."""
+    p = Path(file_path)
+    if not p.exists():
+        return {"ok": False, "error": "File not found"}
+    with fits.open(p, memmap=False) as hdul:
+        hdu = _get_first_image_hdu(hdul)
+        img2d = _to_2d_luminance(hdu.data)
+    if img2d is None or img2d.size == 0:
+        return {"ok": False, "error": "No 2D image data"}
+
+    # Sample for fast response on large sensors
+    sample = img2d[::4, ::4] if min(img2d.shape) > 800 else img2d
+    v_min = float(np.min(sample))
+    v_max = float(np.max(sample))
+    v_med = float(np.median(sample))
+    v_std = float(np.std(sample))
+
+    # Detect bit depth range (assume 16-bit if values > 1.0, else normalized 0..1)
+    hist_max = max(v_max, 1.0) if v_max > 1.0 else 1.0
+    hist_min = min(v_min, 0.0)
+    counts, _ = np.histogram(sample, bins=bins, range=(hist_min, hist_max))
+    max_cnt = max(1, int(np.max(counts)))
+    norm_counts = [round(int(c) / max_cnt, 4) for c in counts]
+
+    # Clipping counts (16-bit typical thresholds)
+    low_clip = int(np.sum(sample <= 0))
+    high_clip = int(np.sum(sample >= 65000)) if v_max > 100 else 0
+    total_px = int(sample.size)
+
+    return {
+        "ok": True,
+        "min": round(v_min, 1),
+        "max": round(v_max, 1),
+        "median": round(v_med, 1),
+        "std": round(v_std, 1),
+        "hist_min": round(hist_min, 1),
+        "hist_max": round(hist_max, 1),
+        "bins": norm_counts,
+        "low_clip_pct": round((low_clip / total_px) * 100.0, 2) if total_px else 0.0,
+        "high_clip_pct": round((high_clip / total_px) * 100.0, 2) if total_px else 0.0,
     }

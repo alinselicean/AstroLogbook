@@ -2,6 +2,17 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.4.1] - 2026-12-23
+
+### Added
+- **Calibration Libraries KPI Card (Logbook & Portfolio Stats):** Added a compact 2-row KPI card in both the Session Logbook (`grid-cols-7`) and Goodies → Portfolio Stats (`lg:grid-cols-7`) featuring:
+  - Active (non-duplicate) calibration set counts by frame type (`D`, `F`, `B`, `DF`, plus dynamic badges for any other frame type).
+  - Issue badges for duplicate sets (**Dup**) and outdated sets older than 180 days (**Old**), with direct click navigation to Calibration Libraries pre-filtered by status.
+- **Backend Summary Helper:** Added `_compute_calib_kpi_summary()` in `api_routes.py` and exposed `calib_summary` in both `/api/bootstrap` and `/api/goodies/portfolio-stats`.
+
+### Fixed
+- **Calibration Libraries Tab Badge on Startup:** Called `loadCalibLibraries()` during `init()` so `#lb-calib-tab-badge` displays the actual set count on initial load instead of `0`.
+
 ## [1.4.0] - 2026-12-23
 
 ### Added

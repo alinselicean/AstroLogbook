@@ -15,8 +15,8 @@ import shutil
 from io import BytesIO
 from PIL import Image
 
-from fastapi import File, UploadFile, APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse, Response, RedirectResponse
+from fastapi import (File, UploadFile, APIRouter, HTTPException, Query)
+from fastapi.responses import (FileResponse, Response, RedirectResponse, JSONResponse)
 from pydantic import BaseModel
 import webview
 
@@ -24,6 +24,7 @@ from config import detect_system_coordinates
 from database import LogbookDatabase
 from fits_inspector import (
     analyze_sensor_tilt,
+    compute_fits_stats_and_histogram,
     read_full_fits_header,
     render_stretched_fits_jpeg,
     scan_fits_folder,
@@ -1718,11 +1719,16 @@ def api_fits_header(path: str):
 
 
 @router.get("/api/fits/preview")
-def api_fits_preview(path: str, zoom: str = "fit", w: int = 1100, stretch: float = 0.22):
+def api_fits_preview(path: str, zoom: str = "fit", w: int = 1100, stretch: float = 0.22, clip: bool = False):
     from fastapi.responses import Response
     safe_w = max(400, min(3200, int(w or 1100)))
-    jpg_bytes = render_stretched_fits_jpeg(path, safe_w, zoom, stretch)
+    jpg_bytes = render_stretched_fits_jpeg(path, safe_w, zoom, stretch, show_clip=clip)
     return Response(content=jpg_bytes, media_type="image/jpeg")
+
+
+@router.get("/api/fits/stats")
+def api_fits_stats(path: str):
+    return compute_fits_stats_and_histogram(path)
 
 
 @router.post("/api/fits/reject")
@@ -3301,6 +3307,24 @@ def api_scan_calib_libraries():
     finally:
         db.close()
 
+
+@router.get("/api/calib-libraries/folder-files")
+def api_calib_folder_files(path: str = Query("")):
+    folder = path.strip()
+    if not folder:
+        return {"ok": False, "error": "Missing folder path", "files": []}
+
+    p = Path(folder)
+    if not p.exists() or not p.is_dir():
+        return {"ok": False, "error": f"Folder not found: {folder}", "files": []}
+
+    exts = {".fit", ".fits", ".fts"}
+    files = sorted(
+        [str(f) for f in p.iterdir() if f.is_file() and f.suffix.lower() in exts],
+        key=lambda x: x.lower()
+    )
+    return {"ok": True, "folder": str(p), "files": files, "count": len(files)}
+
 @router.delete("/api/calib-libraries/{lib_id}")
 def api_delete_calib_library(lib_id: int, delete_files: bool = False):
     db = get_db()
@@ -3327,3 +3351,21 @@ def api_delete_calib_library(lib_id: int, delete_files: bool = False):
         return {"ok": False, "error": str(exc)}
     finally:
         db.close()
+
+
+@router.get("/api/calibration/folder-files")
+def api_calib_folder_files(path: str = Query("")):
+    folder = path.strip()
+    if not folder:
+        return JSONResponse({"ok": False, "error": "Missing folder path", "files": []}, status_code=400)
+
+    p = Path(folder)
+    if not p.exists() or not p.is_dir():
+        return JSONResponse({"ok": False, "error": f"Folder not found: {folder}", "files": []}, status_code=404)
+
+    exts = {".fit", ".fits", ".fts"}
+    files = sorted(
+        [str(f) for f in p.iterdir() if f.is_file() and f.suffix.lower() in exts],
+        key=lambda x: x.lower()
+    )
+    return {"ok": True, "folder": str(p), "files": files, "count": len(files)}

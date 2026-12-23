@@ -3251,6 +3251,77 @@
     </div>
   </div>
 
+  <div id="calib-stf-modal" class="hidden fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeCalibStfModal()">
+    <div class="bg-slate-950 border border-slate-700/80 rounded-xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <!-- Header -->
+      <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/70 gap-3">
+        <div class="min-w-0">
+          <div id="calib-stf-title" class="text-sm font-semibold text-slate-100 truncate">STF Preview</div>
+          <div id="calib-stf-filename" class="text-[11px] text-slate-400 font-mono truncate">-</div>
+        </div>
+
+        <!-- STF Slider & Clip Toggle -->
+        <div class="flex items-center gap-2 shrink-0 text-xs">
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700/80 text-[11px]" title="STF Auto-Stretch Intensity">
+            <span onclick="onCalibStfStretchCommit(22)" class="text-slate-400 cursor-pointer hover:text-emerald-300">STF:</span>
+            <input id="calib-stf-slider" type="range" min="6" max="50" value="22"
+              oninput="document.getElementById('calib-stf-stretch-lbl').textContent = this.value + '%'"
+              onchange="onCalibStfStretchCommit(this.value)"
+              class="w-24 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400" />
+            <span id="calib-stf-stretch-lbl" class="font-mono text-emerald-300 w-7 text-right">22%</span>
+          </div>
+
+          <button id="btn-calib-stf-clip" type="button" onclick="toggleCalibStfClip()"
+            title="Highlight Clipped Pixels (Blue = 0 ADU, Red ≥ 65000 ADU)"
+            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-semibold cursor-pointer">
+            Clip
+          </button>
+
+          <button type="button" onclick="closeCalibStfModal()" class="text-slate-400 hover:text-slate-100 px-2 py-1 text-lg leading-none cursor-pointer">×</button>
+        </div>
+      </div>
+
+      <!-- Image viewport + Histogram overlay -->
+      <div class="flex-1 bg-black flex items-center justify-center overflow-auto min-h-[380px] p-2 relative">
+        <div id="calib-stf-loading" class="hidden absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-slate-300 z-10">Loading STF stretch...</div>
+        <img id="calib-stf-img" src="" alt="STF Preview" class="max-w-full max-h-[68vh] object-contain rounded" />
+
+        <!-- Mini Histogram Overlay (bottom-right) -->
+        <div id="calib-stf-hist-box" class="hidden absolute bottom-3 right-3 w-[230px] bg-slate-950/88 border border-slate-700/80 rounded-lg p-2 backdrop-blur-sm shadow-xl">
+          <div id="calib-stf-hist-handle" class="flex items-center justify-between text-[9px] font-mono text-slate-400 mb-1 cursor-grab active:cursor-grabbing select-none" title="Drag to move histogram">
+            <span>⋮⋮ ADU HISTOGRAM</span>
+            <span id="calib-stf-clip-pct" class="text-slate-300"></span>
+          </div>
+          <canvas id="calib-stf-hist-canvas" width="212" height="58" class="w-full h-[58px] rounded bg-black/80"></canvas>
+        </div>
+      </div>
+
+      <!-- Navigation & Stats Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-t border-slate-800 bg-slate-900/70">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="calibStfNav('first')" title="First (Home)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono cursor-pointer">|<</button>
+          <button type="button" onclick="calibStfNav('prev')" title="Previous (Left Arrow)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono cursor-pointer"><</button>
+          <span id="calib-stf-counter" class="px-2 text-xs text-slate-300 font-mono min-w-[64px] text-center">0 / 0</span>
+          <button type="button" onclick="calibStfNav('next')" title="Next (Right Arrow)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono cursor-pointer">></button>
+          <button type="button" onclick="calibStfNav('last')" title="Last (End)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono cursor-pointer">>|</button>
+
+          <!-- Quality Signal Badge (Green / Yellow / Red) -->
+          <span id="calib-stf-qc-badge" class="hidden ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border cursor-help" title="">
+            <span id="calib-stf-qc-dot" class="w-2 h-2 rounded-full"></span>
+            <span id="calib-stf-qc-text">OK</span>
+          </span>
+        </div>
+
+        <!-- ADU Stats -->
+        <div id="calib-stf-stats" class="text-[11px] font-mono text-slate-300">
+          Med: -- • Min: -- • Max: -- • σ: --
+        </div>
+
+        <span class="text-[11px] text-slate-500 hidden sm:inline">Keys: ← / → / Home / End / Esc</span>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================================================================= -->
   <!-- FITS DEDUPE SIDE-BY-SIDE FULLSCREEN COMPARE MODAL (DBL-CLICK STF)        -->
   <!-- ======================================================================= -->
@@ -7891,6 +7962,8 @@
       document.getElementById('modal-dd-notice')?.classList.add('hidden');
       document.getElementById('modal-portfolio-filters')?.classList.add('hidden');
       document.getElementById('modal-archive-session')?.classList.add('hidden');
+      // document.getElementById('calib-stf-modal')?.classList.add('hidden');
+      if (typeof closeCalibStfModal === 'function') closeCalibStfModal();
     }
 
     let BULK_TARGET_IDS = [];
@@ -12915,6 +12988,10 @@
                   class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition cursor-pointer">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                 </button>
+                <button type="button" onclick="event.stopPropagation(); openCalibStfPreview('${escFolder}', '${escLabel}')" title="STF Preview frames"
+                  class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition cursor-pointer">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </button>
                 ${deleteBtn}
               </div>
             </td>
@@ -12922,6 +12999,293 @@
         `;
       }).join('');
     }
+
+    const CALIB_STF = { files: [], index: 0, label: '', stretch: 0.22, clip: false };
+
+    async function openCalibStfPreview(folderPath, label) {
+      const modal = document.getElementById('calib-stf-modal');
+      const titleEl = document.getElementById('calib-stf-title');
+      const fileEl = document.getElementById('calib-stf-filename');
+      const imgEl = document.getElementById('calib-stf-img');
+
+      CALIB_STF.files = [];
+      CALIB_STF.index = 0;
+      CALIB_STF.label = label || folderPath;
+      titleEl.textContent = `STF Preview — ${CALIB_STF.label}`;
+      fileEl.textContent = 'Loading folder...';
+      imgEl.src = '';
+      document.getElementById('calib-stf-qc-badge')?.classList.add('hidden');
+      document.getElementById('calib-stf-hist-box')?.classList.add('hidden');
+      document.getElementById('calib-stf-stats').textContent = 'Med: -- • Min: -- • Max: -- • σ: --';
+      modal.classList.remove('hidden');
+
+      try {
+        const res = await fetch(`/api/calibration/folder-files?path=${encodeURIComponent(folderPath)}`);
+        const data = await res.json();
+        if (!data.ok || !data.files.length) {
+          fileEl.textContent = data.error || 'No FITS files found in this folder.';
+          document.getElementById('calib-stf-counter').textContent = '0 / 0';
+          return;
+        }
+        CALIB_STF.files = data.files;
+        CALIB_STF.index = 0;
+        renderCalibStfFrame();
+      } catch (err) {
+        fileEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    function onCalibStfStretchCommit(val) {
+      const pct = Math.max(6, Math.min(50, Number(val) || 22));
+      CALIB_STF.stretch = pct / 100.0;
+      document.getElementById('calib-stf-slider').value = pct;
+      document.getElementById('calib-stf-stretch-lbl').textContent = `${pct}%`;
+      renderCalibStfImageOnly();
+    }
+
+    function toggleCalibStfClip() {
+      CALIB_STF.clip = !CALIB_STF.clip;
+      const btn = document.getElementById('btn-calib-stf-clip');
+      if (btn) {
+        btn.className = CALIB_STF.clip
+          ? 'px-2.5 py-1 rounded-lg bg-rose-500/25 text-rose-300 border border-rose-400/50 text-[11px] font-bold cursor-pointer'
+          : 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-semibold cursor-pointer';
+      }
+      renderCalibStfImageOnly();
+    }
+
+    function renderCalibStfImageOnly() {
+      if (!CALIB_STF.files.length) return;
+      const fp = CALIB_STF.files[CALIB_STF.index];
+      const loadingEl = document.getElementById('calib-stf-loading');
+      const imgEl = document.getElementById('calib-stf-img');
+      loadingEl.classList.remove('hidden');
+
+      imgEl.onload = () => loadingEl.classList.add('hidden');
+      imgEl.onerror = () => loadingEl.classList.add('hidden');
+
+      imgEl.src = `/api/fits/preview?path=${encodeURIComponent(fp)}&zoom=fit&w=1100&stretch=${CALIB_STF.stretch.toFixed(2)}&clip=${CALIB_STF.clip}`;
+    }
+
+    async function renderCalibStfFrame() {
+      if (!CALIB_STF.files.length) return;
+      const fp = CALIB_STF.files[CALIB_STF.index];
+      const fileName = fp.split(/[\\/]/).pop();
+
+      document.getElementById('calib-stf-filename').textContent = fileName;
+      document.getElementById('calib-stf-counter').textContent = `${CALIB_STF.index + 1} / ${CALIB_STF.files.length}`;
+
+      renderCalibStfImageOnly();
+
+      // Fetch ADU stats + histogram in parallel
+      const statsEl = document.getElementById('calib-stf-stats');
+      const histBox = document.getElementById('calib-stf-hist-box');
+      try {
+        const res = await fetch(`/api/fits/stats?path=${encodeURIComponent(fp)}`);
+        const st = await res.json();
+        if (!st.ok) return;
+
+        statsEl.innerHTML =
+          `Med: <b class="text-emerald-300">${Math.round(st.median).toLocaleString()}</b> • ` +
+          `Min: <b class="text-sky-300">${Math.round(st.min).toLocaleString()}</b> • ` +
+          `Max: <b class="text-amber-300">${Math.round(st.max).toLocaleString()}</b> • ` +
+          `σ: <b class="text-slate-100">${Math.round(st.std).toLocaleString()}</b> ADU`;
+
+        const clipEl = document.getElementById('calib-stf-clip-pct');
+        if (clipEl) {
+          const parts = [];
+          if (st.low_clip_pct > 0) parts.push(`<span class="text-sky-400">0:${st.low_clip_pct}%</span>`);
+          if (st.high_clip_pct > 0) parts.push(`<span class="text-rose-400">Hi:${st.high_clip_pct}%</span>`);
+          clipEl.innerHTML = parts.join(' ');
+        }
+
+        histBox.classList.remove('hidden');
+        drawCalibStfHistogram(st);
+        updateCalibStfQcBadge(st);
+      } catch (_) {}
+    }
+
+    function drawCalibStfHistogram(st) {
+      const canvas = document.getElementById('calib-stf-hist-canvas');
+      if (!canvas || !st.bins || !st.bins.length) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const bins = st.bins;
+      const bw = w / bins.length;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+      for (let i = 0; i < bins.length; i++) {
+        const bh = Math.max(1, bins[i] * (h - 4));
+        ctx.fillRect(i * bw, h - bh, Math.max(1, bw - 0.5), bh);
+      }
+
+      // Median vertical marker
+      const span = Math.max(1, st.hist_max - st.hist_min);
+      const medX = Math.max(0, Math.min(w, ((st.median - st.hist_min) / span) * w));
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(medX, 0);
+      ctx.lineTo(medX, h);
+      ctx.stroke();
+    }
+
+    (function initCalibHistDrag() {
+      const box = document.getElementById('calib-stf-hist-box');
+      const handle = document.getElementById('calib-stf-hist-handle');
+      if (!box || !handle) return;
+
+      let dragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+      handle.addEventListener('mousedown', (e) => {
+        dragging = true;
+        const parentRect = box.offsetParent.getBoundingClientRect();
+        const boxRect = box.getBoundingClientRect();
+        origLeft = boxRect.left - parentRect.left;
+        origTop = boxRect.top - parentRect.top;
+        // Trecem din bottom/right în top/left la primul drag
+        box.style.right = 'auto';
+        box.style.bottom = 'auto';
+        box.style.left = `${origLeft}px`;
+        box.style.top = `${origTop}px`;
+        startX = e.clientX;
+        startY = e.clientY;
+        e.preventDefault();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const parentRect = box.offsetParent.getBoundingClientRect();
+        const maxLeft = parentRect.width - box.offsetWidth;
+        const maxTop = parentRect.height - box.offsetHeight;
+        const newLeft = Math.max(0, Math.min(maxLeft, origLeft + (e.clientX - startX)));
+        const newTop = Math.max(0, Math.min(maxTop, origTop + (e.clientY - startY)));
+        box.style.left = `${newLeft}px`;
+        box.style.top = `${newTop}px`;
+      });
+
+      window.addEventListener('mouseup', () => { dragging = false; });
+    })();
+
+    function updateCalibStfQcBadge(st) {
+      const badge = document.getElementById('calib-stf-qc-badge');
+      const dot = document.getElementById('calib-stf-qc-dot');
+      const text = document.getElementById('calib-stf-qc-text');
+      if (!badge || !dot || !text || !st || !st.ok) return;
+
+      const lbl = (CALIB_STF.label || '').toUpperCase();
+      const isFlat = lbl.includes('FLAT') && !lbl.includes('DARK');
+      const isDarkOrBias = lbl.includes('DARK') || lbl.includes('BIAS');
+
+      const med = st.median || 0;
+      const lowClip = st.low_clip_pct || 0;
+      const highClip = st.high_clip_pct || 0;
+      const is16Bit = (st.max || 0) > 100;
+
+      let level = 'green'; // 'green' | 'yellow' | 'red'
+      let labelTxt = 'OK';
+      let reasons = [];
+
+      if (is16Bit) {
+        if (isFlat) {
+          if (highClip >= 0.5) {
+            level = 'red';
+            labelTxt = 'Overexposed';
+            reasons.push(`High clipping: ${highClip}% pixels >= 65000 ADU.`);
+          } else if (med < 12000 || med > 50000) {
+            level = 'red';
+            labelTxt = med < 12000 ? 'Too Dark' : 'Too Bright';
+            reasons.push(`Flat median (${Math.round(med).toLocaleString()} ADU) is far from ideal ~25k–35k ADU.`);
+          } else if (med < 20000 || med > 42000 || highClip > 0) {
+            level = 'yellow';
+            labelTxt = 'Borderline';
+            if (med < 20000) reasons.push(`Slightly low flat median (${Math.round(med).toLocaleString()} ADU).`);
+            if (med > 42000) reasons.push(`Slightly high flat median (${Math.round(med).toLocaleString()} ADU).`);
+            if (highClip > 0) reasons.push(`Minor white clipping (${highClip}%).`);
+          } else {
+            reasons.push(`Ideal Flat exposure (~${Math.round(med).toLocaleString()} ADU, no clipping).`);
+          }
+        } else if (isDarkOrBias) {
+          if (lowClip >= 1.0) {
+            level = 'red';
+            labelTxt = 'Black Clip';
+            reasons.push(`${lowClip}% pixels clipped at 0 ADU (Offset may be too low).`);
+          } else if (med > 6000) {
+            level = 'yellow';
+            labelTxt = 'High Base';
+            reasons.push(`Median (${Math.round(med).toLocaleString()} ADU) looks high — check for light leak or cooling.`);
+          } else if (lowClip > 0) {
+            level = 'yellow';
+            labelTxt = 'Low Offset';
+            reasons.push(`Minor black clipping (${lowClip}% at 0 ADU).`);
+          } else {
+            reasons.push(`Clean Dark/Bias frame (Med ${Math.round(med).toLocaleString()} ADU, no 0-clipping).`);
+          }
+        } else {
+          // Generic fallback
+          if (lowClip >= 2.0 || highClip >= 2.0) {
+            level = 'red';
+            labelTxt = 'Clipping';
+            reasons.push(`Clipping detected (0: ${lowClip}%, Hi: ${highClip}%).`);
+          } else if (lowClip > 0 || highClip > 0) {
+            level = 'yellow';
+            labelTxt = 'Watch';
+            reasons.push(`Minor clipping (0: ${lowClip}%, Hi: ${highClip}%).`);
+          } else {
+            reasons.push('No clipping detected.');
+          }
+        }
+      } else {
+        reasons.push('Normalized / low-range FITS data.');
+      }
+
+      const styles = {
+        green:  ['bg-emerald-500/15 border-emerald-400/40 text-emerald-300', 'bg-emerald-400'],
+        yellow: ['bg-amber-500/15 border-amber-400/40 text-amber-300',       'bg-amber-400'],
+        red:    ['bg-rose-500/15 border-rose-400/40 text-rose-300',          'bg-rose-400'],
+      };
+
+      badge.className = `ml-2 px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 border cursor-help ${styles[level][0]}`;
+      dot.className = `w-2 h-2 rounded-full ${styles[level][1]}`;
+      text.textContent = labelTxt;
+      badge.title = reasons.join(' ');
+    }
+
+    function calibStfNav(dir) {
+      const n = CALIB_STF.files.length;
+      if (!n) return;
+      if (dir === 'first') CALIB_STF.index = 0;
+      else if (dir === 'last') CALIB_STF.index = n - 1;
+      else if (dir === 'prev') CALIB_STF.index = Math.max(0, CALIB_STF.index - 1);
+      else if (dir === 'next') CALIB_STF.index = Math.min(n - 1, CALIB_STF.index + 1);
+      renderCalibStfFrame();
+    }
+
+    function closeCalibStfModal() {
+      document.getElementById('calib-stf-modal').classList.add('hidden');
+      document.getElementById('calib-stf-img').src = '';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('calib-stf-modal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (e.key === 'ArrowLeft') calibStfNav('prev');
+      else if (e.key === 'ArrowRight') calibStfNav('next');
+      else if (e.key === 'Home') calibStfNav('first');
+      else if (e.key === 'End') calibStfNav('last');
+      else if (e.key === 'Escape') closeCalibStfModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('calib-stf-modal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (e.key === 'ArrowLeft') calibStfNav('prev');
+      else if (e.key === 'ArrowRight') calibStfNav('next');
+      else if (e.key === 'Home') calibStfNav('first');
+      else if (e.key === 'End') calibStfNav('last');
+      else if (e.key === 'Escape') closeCalibStfModal();
+    });
 
     async function loadCalibLibraries() {
       const tbody = document.getElementById('calib-libs-tbody');

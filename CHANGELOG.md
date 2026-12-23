@@ -2,6 +2,24 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.4.0] - 2026-12-23
+
+### Added
+- **Calibration Libraries — STF Preview Modal:** Added an interactive STF auto-stretch preview modal (`#calib-stf-modal`) for quick quality control of calibration frames (Darks, Flats, Bias, Dark-Flats), featuring:
+  - Folder file navigation (`|<`, `<`, `>`, `>|`) and keyboard shortcuts (`ArrowLeft`, `ArrowRight`, `Home`, `End`, `Escape`).
+  - Adjustable STF auto-stretch intensity slider (`6%`–`50%`).
+  - Pixel clipping highlight toggle (**Clip**): highlights black-clipped pixels (`<= 0` ADU) in blue and saturated pixels (`>= 65000` ADU) in red.
+  - Draggable **ADU Histogram** overlay with a median marker line and live clipping percentages (`0:` / `Hi:`).
+  - Real-time ADU statistics readout (`Med`, `Min`, `Max`, `σ` / StdDev) in the navigation bar.
+  - Automatic frame **QC Status Badge** (Green / Yellow / Red) with detailed tooltips tailored to Flats vs. Darks/Bias.
+- **Backend API & Inspector:**
+  - Added `compute_fits_stats_and_histogram()` in `fits_inspector.py` and exposed `GET /api/fits/stats`.
+  - Added optional `show_clip` / `clip` parameter to `render_stretched_fits_jpeg()` and `GET /api/fits/preview`.
+
+### Fixed
+- **STF Preview Modal Visibility:** Moved `#calib-stf-modal` outside `#modal-backdrop` so it opens properly without being trapped inside a hidden parent container, and ensured `closeCalibStfModal()` resets the preview image on close.
+- **Calibration Folder Endpoint Mismatch:** Aligned the frontend fetch URL with the `/api/calibration/folder-files` route in `api_routes.py`.
+
 ## [1.3.0] - 2026-12-23
 ### Added
 - **Calibration Libraries:**

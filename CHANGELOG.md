@@ -2,6 +2,52 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.3.0] - 2026-12-23
+### Added
+- **Calibration Libraries:**
+  - Active row selection highlight (amber vertical bar) matching the Session Logbook style.
+  - Delete button for duplicate (`DUP`) library entries.
+  - Consistent Logbook-style icons for row actions (`Open` folder and `Delete` trash icon).
+
+### Changed
+- **Calibration Libraries:**
+  - Fixed FITS grouping and deduplication across cooled/uncooled sensors (`SET-TEMP` / `CCD-TEMP` ±1°C tolerance and ISO fallback).
+  - Clear and rebuild `calib_libraries` entries cleanly on each scan.
+- **Session Logbook:**
+  - Wrapped session row action buttons in a `flex-wrap` container so icons remain visible when resizing panels.
+
+### Fixed
+- Fixed `ReferenceError: renderCalibLibraries is not defined` in `init()` that blocked sidebar loading.
+
+## [1.2.0] - 2026-12-22
+### Added
+- Support for custom thumbnails (own post-processed images, JPEG only).
+
+## [1.1.4] - 2026-12-22
+### Changed
+- Unified configuration files (`config` and `fits_dedupe_config`) with automatic migration of existing values into the new config file.
+
+## [1.1.3] - 2026-12-21
+### Added
+- Target freshness tracking (`NEW` / `UPD` badges).
+
+### Fixed
+- Fixed sidebar refresh when toggling rigs.
+
+## [1.1.2] - 2026-12-21
+### Added
+- Persisted split panel widths in `config.json`.
+- Added `ESC` key support to close modals.
+- Added `sensor_temp` column.
+- Added 7-day Moon preview.
+
+## [1.1.1] - 2026-12-21
+### Fixed
+- Fixed sidebar rendering when no rigs exist.
+
+### Docs
+- Updated Releases link in `README.md`.
+
 ## [1.0.4] - 2026-12-20
 Fixed fresh installl sqlite init bug (scanned_files table missing).
 

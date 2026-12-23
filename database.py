@@ -336,6 +336,31 @@ class LogbookDatabase:
                 size_bytes INTEGER NOT NULL DEFAULT 0,
                 file_count INTEGER NOT NULL DEFAULT 1
             );
+
+            -- ================================================================
+            -- CALIBRATION FRAME LIBRARIES (v1.3.0)
+            -- ================================================================
+            CREATE TABLE IF NOT EXISTS calib_libraries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                frame_type TEXT NOT NULL,          -- 'DARK', 'FLAT', 'BIAS', 'DARKFLAT'
+                folder_path TEXT NOT NULL,
+                drive_label TEXT DEFAULT '',
+                camera_name TEXT DEFAULT '',
+                filter_name TEXT DEFAULT '',
+                exposure_sec REAL,
+                gain INTEGER,
+                offset INTEGER,
+                sensor_temp REAL,
+                binning INTEGER DEFAULT 1,
+                frame_count INTEGER NOT NULL DEFAULT 0,
+                oldest_date TEXT,
+                newest_date TEXT,
+                source TEXT DEFAULT 'fits',        -- 'fits' | 'hybrid' | 'naming'
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(frame_type, folder_path, camera_name, filter_name, exposure_sec, gain, offset, sensor_temp, binning)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_calib_lib_type ON calib_libraries(frame_type);
             """
         )
 
@@ -1477,5 +1502,67 @@ class LogbookDatabase:
             "errors": errors,
         }
 
+
+    # =========================================================================
+    # CALIBRATION LIBRARIES (v1.3.0)
+    # =========================================================================
+    def delete_calib_library_by_id(self, lib_id: int) -> dict | None:
+        row = self.conn.execute(
+            "SELECT id, folder_path FROM calib_libraries WHERE id = ?",
+            (int(lib_id),),
+        ).fetchone()
+        if not row:
+            return None
+        self.conn.execute("DELETE FROM calib_libraries WHERE id = ?", (int(lib_id),))
+        self.conn.commit()
+        return dict(row)
+
+    def replace_calib_libraries(self, records: list[dict]) -> int:
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        self.conn.execute("DELETE FROM calib_libraries")
+        if records:
+            self.conn.executemany(
+                """
+                INSERT OR REPLACE INTO calib_libraries (
+                    frame_type, folder_path, drive_label, camera_name, filter_name,
+                    exposure_sec, gain, offset, sensor_temp, binning,
+                    frame_count, oldest_date, newest_date, source, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        r["frame_type"],
+                        r["folder_path"],
+                        r.get("drive_label", ""),
+                        r.get("camera_name", ""),
+                        r.get("filter_name", ""),
+                        r.get("exposure_sec"),
+                        r.get("gain"),
+                        r.get("offset"),
+                        r.get("sensor_temp"),
+                        int(r.get("binning") or 1),
+                        int(r.get("frame_count") or 0),
+                        r.get("oldest_date"),
+                        r.get("newest_date"),
+                        r.get("source", "fits"),
+                        now_iso,
+                    )
+                    for r in records
+                ],
+            )
+        self.conn.commit()
+        return len(records)
+
+    def get_calib_libraries(self) -> list[dict]:
+        rows = self.conn.execute(
+            """
+            SELECT * FROM calib_libraries
+            ORDER BY frame_type ASC, camera_name ASC, filter_name ASC,
+                     exposure_sec ASC, sensor_temp ASC, folder_path ASC
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+    
     def close(self):
         self.conn.close()
+

@@ -2,6 +2,16 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.4.4] - 2026-12-24
+UI/UX improvements, custom thumbnail support & cleanup
+
+- Calibration Libraries: filter "Duplicates Only" strictly to duplicate rows (exclude LATEST)
+- Custom Thumbnails: add "C" watermark badge on portfolio cards and detail header, support custom images in the lightbox preview, and fix tooltip/zoom cursor logic (including targets without coordinates)
+- KPI Cards: unify Light Frames color (`text-emerald-300`) and display `targets / active_sessions` in Portfolio Targets KPI
+- Search UX: sync target selection and sessions table automatically when filtering targets by name
+- CI: clean up `release.yml` syntax
+- Cleanup: translate remaining Romanian code comments to English
+
 ## [1.4.3] - 2026-12-24
 ### Fixed
 - ** GDK-PIXBUF crash under linux due to compressed ICO file. Fallback to regular PNG file

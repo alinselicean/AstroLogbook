@@ -38,14 +38,30 @@ UI_INDEX_PATH = BUNDLE_DIR / "modern_ui" / "index.html"
 ICON_PATH = BUNDLE_DIR / "astrologbook.ico"
 
 
+import re
+
+
 def _resolve_app_version() -> str:
+    # 1. Fișierul VERSION (generat de GitHub Actions în bundle-ul PyInstaller)
     version_file = BUNDLE_DIR / "VERSION"
     if version_file.exists():
         txt = version_file.read_text(encoding="utf-8").strip()
         if txt:
             return txt.lstrip("v")
 
+    # 2. Fallback: primul header ## [x.y.z] din CHANGELOG.md (pentru rulare din sursă / ZIP / fork)
     if not getattr(sys, "frozen", False):
+        changelog_file = APP_DIR / "CHANGELOG.md"
+        if changelog_file.exists():
+            try:
+                content = changelog_file.read_text(encoding="utf-8")
+                m = re.search(r"^##\s*\[?v?(\d+\.\d+\.\d+[^\s\]]*)\]?", content, re.MULTILINE)
+                if m:
+                    return m.group(1)
+            except Exception:
+                pass
+
+        # 3. Fallback: ultimul tag Git local
         try:
             tag = subprocess.check_output(
                 ["git", "describe", "--tags", "--abbrev=0"],
@@ -151,5 +167,10 @@ if __name__ == "__main__":
         background_color="#070b14",
     )
     win.events.closed += _on_window_closed
-    webview.start(icon=str(ICON_PATH) if ICON_PATH.exists() else None)
+    if os.name == "nt":
+        icon_file = ICON_PATH
+    else:
+        png_path = ICON_PATH.with_suffix(".png")
+        icon_file = png_path if png_path.exists() else None
+    webview.start(icon=str(icon_file) if icon_file and icon_file.exists() else None)
     os._exit(0)

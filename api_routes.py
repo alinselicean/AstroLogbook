@@ -398,6 +398,9 @@ def api_bootstrap():
         local_entries = load_openngc_catalog(CATALOG_PATH)
         db.enrich_targets_from_catalog(local_entries)
         portfolio = db.get_portfolio_summary()
+        # Flag targets that have a custom thumbnail saved on disk
+        for p in portfolio:
+            p["has_custom_thumb"] = _custom_thumb_path(p["id"]).is_file()
         rigs_raw = db.get_rigs_full_specs(include_inactive=True)
         profiles = [
             {**compute_rig_optical_profile(r).__dict__, "is_active": bool(r.get("is_active", 1))}
@@ -407,6 +410,10 @@ def api_bootstrap():
         optics = [dict(r) for r in db.conn.execute("SELECT * FROM optics ORDER BY name").fetchall()]
         cameras = [dict(r) for r in db.conn.execute("SELECT * FROM cameras ORDER BY name").fetchall()]
         filters = [dict(r) for r in db.conn.execute("SELECT * FROM filters ORDER BY name").fetchall()]
+        active_sessions_count = db.conn.execute("""
+            SELECT COUNT(*) FROM sessions
+            WHERE UPPER(COALESCE(source_type, '')) NOT IN ('ARCHIVED','PLANNED')
+        """).fetchone()[0]
         unique_overrides_count = db.conn.execute(
             "SELECT COUNT(*) FROM dedupe_unique_paths"
         ).fetchone()[0]
@@ -434,6 +441,7 @@ def api_bootstrap():
                 "unique_overrides_count": int(unique_overrides_count or 0),
                 "archived_sessions_count": archived_sessions_count,
                 "archived_sessions_hours": archived_sessions_hours,
+                "active_sessions_count": int(active_sessions_count or 0),
             },
             "portfolio": portfolio,
             "rigs": profiles,

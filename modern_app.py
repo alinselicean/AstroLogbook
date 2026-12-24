@@ -42,14 +42,12 @@ import re
 
 
 def _resolve_app_version() -> str:
-    # 1. Fișierul VERSION (generat de GitHub Actions în bundle-ul PyInstaller)
     version_file = BUNDLE_DIR / "VERSION"
     if version_file.exists():
         txt = version_file.read_text(encoding="utf-8").strip()
         if txt:
             return txt.lstrip("v")
 
-    # 2. Fallback: primul header ## [x.y.z] din CHANGELOG.md (pentru rulare din sursă / ZIP / fork)
     if not getattr(sys, "frozen", False):
         changelog_file = APP_DIR / "CHANGELOG.md"
         if changelog_file.exists():
@@ -61,7 +59,6 @@ def _resolve_app_version() -> str:
             except Exception:
                 pass
 
-        # 3. Fallback: ultimul tag Git local
         try:
             tag = subprocess.check_output(
                 ["git", "describe", "--tags", "--abbrev=0"],

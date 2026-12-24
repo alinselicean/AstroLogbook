@@ -470,7 +470,7 @@
               <span>Logged Sub-Frames</span>
               <span class="text-slate-400/70 text-xs">🎞</span>
             </div>
-            <div id="kpi-frames" class="text-lg font-bold text-slate-100 mt-0.5">0</div>
+            <div id="kpi-frames" class="text-lg font-bold text-emerald-300 mt-0.5">0</div>
           </div>
 
           <div class="glass-card rounded-xl px-4 py-2 text-center">
@@ -632,7 +632,7 @@
             <div class="p-3.5 border-b border-slate-800/80 flex flex-col gap-2.5">
               <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0 pr-2">
-                  <div id="detail-thumb-slot" class="hidden w-[64px] h-[64px] rounded-xl overflow-hidden border border-amber-300/35 bg-[#03060c] shrink-0 shadow-md"></div>
+                  <div id="detail-thumb-slot" class="hidden relative w-[64px] h-[64px] rounded-xl overflow-hidden border border-amber-300/35 bg-[#03060c] shrink-0 shadow-md"></div>
                   <div class="min-w-0">
                     <div class="flex items-center gap-2">
                       <h2 id="detail-title" class="text-sm font-bold text-slate-100 truncate">Select a target</h2>
@@ -3627,7 +3627,7 @@
       },
       deltaTemp(dc, dec = 1) {
         if (dc === null || dc === undefined) return '--';
-        // For Dew Margin (ΔT), just multiply with 1.8
+        // For Dew Margin (ΔT), just multiply by 1.8
         return this.isImp()
           ? `+${(dc * 1.8).toFixed(dec)} °F`
           : `+${Number(dc).toFixed(dec)} °C`;
@@ -3680,15 +3680,17 @@
       selectedSessionIds: new Set()
     };
 
-    let SKY_LB_CTX = { title: '', ra: 0, dec: 0, fov: 0.75 };
+    let SKY_LB_CTX = { title: '', ra: 0, dec: 0, fov: 0.75, targetId: null, isCustom: false };
 
-    function openSkyLightbox(title, ra, dec, fov = 0.75) {
-      if (ra === null || ra === undefined || dec === null || dec === undefined) return;
+    function openSkyLightbox(title, ra, dec, fov = 0.75, targetId = null, isCustom = false) {
+      if (!isCustom && (ra === null || ra === undefined || dec === null || dec === undefined)) return;
       SKY_LB_CTX = {
         title: title || 'Deep-Sky Object',
-        ra: Number(ra),
-        dec: Number(dec),
-        fov: Math.max(0.10, Math.min(4.5, Number(fov) || 0.75))
+        ra: Number(ra) || 0,
+        dec: Number(dec) || 0,
+        fov: Math.max(0.10, Math.min(4.5, Number(fov) || 0.75)),
+        targetId: targetId || null,
+        isCustom: Boolean(isCustom)
       };
       document.getElementById('sky-lightbox-modal').classList.remove('hidden');
       _loadSkyLightboxImage();
@@ -3700,13 +3702,12 @@
     }
 
     function _loadSkyLightboxImage() {
-      const { title, ra, dec, fov } = SKY_LB_CTX;
+      const { title, ra, dec, fov, targetId, isCustom } = SKY_LB_CTX;
       document.getElementById('sky-lb-title').textContent = title;
-      document.getElementById('sky-lb-sub').textContent =
-        `RA ${ra.toFixed(4)}° • DEC ${dec.toFixed(4)}° • FOV ${fov.toFixed(2)}° (${Math.round(fov * 60)}') • CDS DSS2 Color`;
 
       const img = document.getElementById('sky-lb-img');
       const loader = document.getElementById('sky-lb-loading');
+      loader.textContent = isCustom ? 'Loading custom thumbnail...' : 'Fetching high-res DSS2 survey...';
       loader.classList.remove('hidden');
       img.classList.add('opacity-40');
 
@@ -3714,10 +3715,21 @@
         loader.classList.add('hidden');
         img.classList.remove('opacity-40');
       };
-      img.onerror = () => {
-        loader.textContent = 'DSS2 image unavailable offline';
-      };
-      img.src = `/api/sky-thumbnail?ra=${ra.toFixed(4)}&dec=${dec.toFixed(4)}&fov=${fov.toFixed(2)}&size=1024`;
+
+      if (isCustom && targetId) {
+        document.getElementById('sky-lb-sub').textContent = 'Custom Thumbnail • Uploaded Image';
+        img.onerror = () => {
+          loader.textContent = 'Custom thumbnail unavailable';
+        };
+        img.src = `/api/targets/${targetId}/thumbnail?t=${Date.now()}`;
+      } else {
+        document.getElementById('sky-lb-sub').textContent =
+          `RA ${ra.toFixed(4)}° • DEC ${dec.toFixed(4)}° • FOV ${fov.toFixed(2)}° (${Math.round(fov * 60)}') • CDS DSS2 Color`;
+        img.onerror = () => {
+          loader.textContent = 'DSS2 image unavailable offline';
+        };
+        img.src = `/api/sky-thumbnail?ra=${ra.toFixed(4)}&dec=${dec.toFixed(4)}&fov=${fov.toFixed(2)}&size=1024`;
+      }
     }
 
     function closeSkyLightbox() {
@@ -4077,6 +4089,7 @@
         clearBtn.classList.toggle('hidden', !inputEl.value.trim());
       }
       renderPortfolio(true);
+      syncSelectionAfterFilter();
     }
 
     function clearLogbookSearch() {
@@ -4123,7 +4136,9 @@
 
       document.getElementById('kpi-hours').textContent = `${data.stats.total_hours.toFixed(1)} h`;
       document.getElementById('kpi-frames').textContent = data.stats.total_frames.toLocaleString();
-      document.getElementById('kpi-targets').textContent = data.stats.targets_count;
+      const activeSessions = data.stats.active_sessions_count ?? 0;
+      document.getElementById('kpi-targets').innerHTML =
+        `${data.stats.targets_count} <span class="text-slate-500 text-sm">/</span> <span class="text-sm font-semibold text-slate-300">${activeSessions}</span>`;
       document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
       const kpiArch = document.getElementById('kpi-archived');
       if (kpiArch) kpiArch.textContent = (data.stats.archived_sessions_count ?? 0).toLocaleString();
@@ -4232,7 +4247,7 @@
         ? `<circle cx="14.5" cy="9" r="5.5" fill="#fde047"/>`
         : `<path d="M15.8 3.2a6.4 6.4 0 1 0 5 10.4A7.4 7.4 0 0 1 15.8 3.2z" fill="#fde047"/>`;
 
-      // 1. Clear Sky (<= 15%): Luna curata + stelute
+      // 1. Clear Sky (<= 15%): Clean moon + stars
       if (c <= 15) {
         return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
           ${moonShape}
@@ -4241,7 +4256,7 @@
         </svg>`;
       }
 
-      // 2. Mostly Clear (16% - 35%): Luna dominanta, nor mic translucid jos-stanga
+      // 2. Mostly Clear (16% - 35%): Moon dominant, small translucent cloud bottom-left
       if (c <= 35) {
         return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
           ${moonShape}
@@ -4249,7 +4264,7 @@
         </svg>`;
       }
 
-      // 3. Partly Cloudy (36% - 65%): Luna pe jumatate acoperita de un nor mediu
+      // 3. Partly Cloudy (36% - 65%): Moon half-covered by a medium cloud
       if (c <= 65) {
         return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
           ${moonShape}
@@ -4257,7 +4272,7 @@
         </svg>`;
       }
 
-      // 4. Light / Broken Overcast (66% - 85%): Nor mare, dar Luna inca se intrevede sus-dreapta
+      // 4. Light / Broken Overcast (66% - 85%): Large cloud, Moon still
       if (c <= 85) {
         return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
           <g opacity="0.65">${moonShape}</g>
@@ -4265,7 +4280,7 @@
         </svg>`;
       }
 
-      // 5. Heavy Overcast (> 85%): Plafon compact de nori
+      // 5. Heavy Overcast (> 85%): Solid cloud deck
       return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;">
         <path d="M5 20h13a4.2 4.2 0 0 0 .5-8.37 6 6 0 0 0-11.6-1.8A4.7 4.7 0 0 0 5 20z" fill="#475569"/>
       </svg>`;
@@ -4778,7 +4793,7 @@
         const hr = (startHour + i) % 24;
         const hrLabel = `${String(hr).padStart(2, '0')}:00`;
 
-        // Variație realistă pe parcursul nopții în jurul mediei meteo
+        // Realistic variation over the night around the weather average
         const wave = Math.sin((i / Math.max(1, slots - 1)) * Math.PI) * 12;
         const localCloud = Math.max(0, Math.min(100, Math.round(clouds - wave * 0.6)));
 
@@ -4814,7 +4829,7 @@
       const seeIdx = (s && s.available) ? (s.seeing_index ?? 4) : 4;
       const transpIdx = (s && s.available) ? (s.transparency_index ?? 5) : 5;
 
-      // Calcul scor 0-100
+      // Compute 0-100 score
       let score = 100 - clouds * 0.85;
       if (wind > 20) score -= (wind - 20) * 1.15;
       if (transpIdx <= 3) score -= 16;
@@ -4825,7 +4840,7 @@
       if (moon >= 78) score -= 12;
       score = Math.max(0, Math.min(100, Math.round(score)));
 
-      // Alegere scenariu amuzant
+      // Pick a fun verdict scenario
       let key = 'go';
       if (clouds >= 65) {
         key = 'movieNight';
@@ -5114,7 +5129,9 @@
 
       document.getElementById('kpi-hours').textContent = `${data.stats.total_hours.toFixed(1)} h`;
       document.getElementById('kpi-frames').textContent = data.stats.total_frames.toLocaleString();
-      document.getElementById('kpi-targets').textContent = data.stats.targets_count;
+      const activeSessions = data.stats.active_sessions_count ?? 0;
+      document.getElementById('kpi-targets').innerHTML =
+        `${data.stats.targets_count} <span class="text-slate-500 text-sm">/</span> <span class="text-sm font-semibold text-slate-300">${activeSessions}</span>`;
       document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
       const kpiUniq = document.getElementById('kpi-unique-overrides');
       if (kpiUniq) kpiUniq.textContent = (data.stats.unique_overrides_count ?? 0).toLocaleString();
@@ -5269,7 +5286,7 @@
       if (!sel) return;
       const prevVal = STATE.portfolioFilters.filter || 'All';
 
-      // Deduplicare case-insensitive (ex. "L-Enhance" vs "L-ENHANCE")
+      // Case-insensitive deduplication (e.g. "L-Enhance" vs "L-ENHANCE")
       const namesMap = new Map();
       (STATE.equipment.filters || []).forEach(f => {
         const clean = (f.name || '').trim();
@@ -5570,15 +5587,24 @@
                onload="this.classList.remove('opacity-0'); this.nextElementSibling?.classList.add('hidden');"
                onerror="this.remove();"
                class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />`;
-        thumbSlot.innerHTML = `${imgHtml}${fallbackHtml}`;
+        const customBadge = t.has_custom_thumb
+            ? `<span title="Custom thumbnail"
+                class="absolute bottom-1 right-1 px-1 py-0 rounded bg-slate-950/85 border border-amber-400/50 text-amber-300 font-mono text-[9px] font-bold leading-tight shadow pointer-events-none">
+                C
+              </span>`
+            : '';
+          thumbSlot.innerHTML = `${imgHtml}${fallbackHtml}${customBadge}`;
         thumbSlot.classList.remove('hidden');
 
         const fullLabel = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
-        thumbSlot.onclick = hasCoords
-          ? () => openSkyLightbox(fullLabel, Number(t.ra_deg), Number(t.dec_deg), Number(adaptiveFov))
+        const canOpenLightbox = hasCoords || Boolean(t.has_custom_thumb);
+        thumbSlot.onclick = canOpenLightbox
+          ? () => openSkyLightbox(fullLabel, Number(t.ra_deg || 0), Number(t.dec_deg || 0), Number(adaptiveFov), t.id, Boolean(t.has_custom_thumb))
           : null;
-        thumbSlot.title = hasCoords ? 'Click to view large DSS2 sky image' : '';
-        thumbSlot.classList.toggle('cursor-zoom-in', hasCoords);
+        thumbSlot.title = canOpenLightbox
+          ? (t.has_custom_thumb ? 'Click to view custom thumbnail' : 'Click to view large DSS2 sky image')
+          : '';
+        thumbSlot.classList.toggle('cursor-zoom-in', canOpenLightbox);
       }
 
       document.getElementById('detail-title').textContent = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
@@ -6575,8 +6601,9 @@
         : (hasCoords
             ? `/api/sky-thumbnail?ra=${Number(m.ra).toFixed(4)}&dec=${Number(m.dec).toFixed(4)}&fov=${Number(fovDeg).toFixed(2)}&size=160`
             : '');
-      const thumbClickAttr = hasCoords
-        ? `onclick="event.stopPropagation(); openSkyLightbox('${escAttr(m.subtitle ? `${m.title} — ${m.subtitle}` : m.title)}', ${Number(m.ra)}, ${Number(m.dec)}, ${Number(fovDeg)})" title="Click to view large DSS2 sky image"`
+      const canOpenThumb = hasCoords || Boolean(m.hasCustomThumb);
+      const thumbClickAttr = canOpenThumb
+        ? `onclick="event.stopPropagation(); openSkyLightbox('${escAttr(m.subtitle ? `${m.title} — ${m.subtitle}` : m.title)}', ${Number(m.ra || 0)}, ${Number(m.dec || 0)}, ${Number(fovDeg)}, ${m.id ? m.id : 'null'}, ${Boolean(m.hasCustomThumb)})" title="${m.hasCustomThumb ? 'Click to view custom thumbnail' : 'Click to view large DSS2 sky image'}"`
         : '';
 
       const fallbackHtml = `
@@ -6747,9 +6774,13 @@
             ? ` <span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/35 shrink-0" title="Has planned session(s) queued">PLN</span>`
             : '';
 
-          const thumbOverlay = hasPlan
-            ? `<div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-950/85 text-amber-300 border border-amber-400/40 text-[9px] font-bold" title="Has planned session(s)">${hourglassSvg}</div>`
+          const customThumbBadge = t.has_custom_thumb
+            ? `<div class="absolute bottom-1 right-1 px-1 py-0 rounded bg-slate-950/85 text-amber-300 border border-amber-400/50 font-mono text-[9px] font-bold leading-tight shadow pointer-events-none" title="Custom thumbnail">C</div>`
             : '';
+
+          const thumbOverlay = (hasPlan
+            ? `<div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-950/85 text-amber-300 border border-amber-400/40 text-[9px] font-bold" title="Has planned session(s)">${hourglassSvg}</div>`
+            : '') + customThumbBadge;
 
           const cardEl = buildAstroCardElement({
             id: t.id,
@@ -6764,6 +6795,7 @@
             showCheckbox: true,
             checked: isChecked,
             onCheckInline: `toggleTargetSelection(${t.id}, this.checked)`,
+            hasCustomThumb: Boolean(t.has_custom_thumb),
             thumbOverlayHtml: thumbOverlay,
             headerRightBadgeHtml: `${targetFreshnessBadge}${plnBadge} ${statusBadge}`,
             pillsHtml: [hoursPill, binPills, filterPills].filter(Boolean).join(' '),
@@ -12907,7 +12939,7 @@
         if (tempVal !== 'ALL' && String(r.sensor_temp) !== tempVal) return false;
         if (gainVal !== 'ALL' && String(r.gain) !== gainVal) return false;
         if (binVal !== 'ALL' && String(r.binning || 1) !== binVal) return false;
-        if (statusVal === 'DUP' && !r.is_duplicate && (r.dup_count || 1) <= 1) return false;
+        if (statusVal === 'DUP' && !r.is_duplicate) return false;
         if (statusVal === 'FRESH' && r.age_status !== 'green') return false;
         if (statusVal === 'AGING' && r.age_status !== 'yellow') return false;
         if (statusVal === 'OLD' && r.age_status !== 'red') return false;

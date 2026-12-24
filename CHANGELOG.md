@@ -2,6 +2,10 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.4.3] - 2026-12-24
+### Fixed
+- ** GDK-PIXBUF crash under linux due to compressed ICO file. Fallback to regular PNG file
+
 ## [1.4.2] - 2026-12-23
 ### Fixed
 - **Sidebar cursor & tooltips:** Updated the cursor on sidebar panels to avoid confusion with clickable links and added double-click tooltips.

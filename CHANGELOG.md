@@ -2,6 +2,10 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.4.5] - 2026-12-24
+- CI/CD: Added automated builds for Linux (`AstroLogbook-linux`) and macOS (`AstroLogbook-macos`) alongside Windows (`AstroLogbook.exe`)
+- No functional changes from v1.4.4
+
 ## [1.4.4] - 2026-12-24
 UI/UX improvements, custom thumbnail support & cleanup
 

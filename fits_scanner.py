@@ -450,8 +450,9 @@ def scan_folder_for_new_sessions(
                             ra_deg = _parse_ra_to_deg(hdr.get("RA") if "RA" in hdr else hdr.get("OBJCTRA"))
                             dec_deg = _parse_dec_to_deg(hdr.get("DEC") if "DEC" in hdr else hdr.get("OBJCTDEC"))
 
+                            # Group by lights folder path instead of session_date to avoid splitting overnight sessions
                             group_key = (
-                                session_date,
+                                os.path.normcase(os.path.normpath(current_dir)),
                                 target_raw.lower(),
                                 filter_name.lower(),
                                 round(exptime, 2),
@@ -498,6 +499,10 @@ def scan_folder_for_new_sessions(
                             draft.frame_count += 1
                             draft.total_integration_sec += exptime
                             draft.files.append((norm_path, size_bytes, mtime))
+
+                            # Keep the earliest astronomical night date in the folder as the session date
+                            if session_date and session_date < draft.session_date:
+                                draft.session_date = session_date
 
                             if draft.rotation_angle is None and rot_angle is not None:
                                 draft.rotation_angle = round(rot_angle, 2)

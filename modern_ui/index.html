@@ -647,7 +647,7 @@
                     Bulk Edit Sessions
                   </button>
                   <input id="customThumbInput" type="file" accept="image/*" class="hidden" onchange="uploadCustomThumb(this)" />
-                  <button id="btn-set-thumb" type="button" onclick="document.getElementById('customThumbInput').click()"
+                  <button id="btn-set-thumb" type="button" onclick="pickCustomThumb()"
                     title="Set custom thumbnail for this target"
                     class="hidden px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700 text-[11px] font-medium transition cursor-pointer">
                     Set thumb
@@ -1897,7 +1897,7 @@
             <button id="goodies-subbtn-db" type="button" onclick="switchGoodiesSubTab('db')"
               class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
-              <span>DB Explorer & Maintenance</span>
+              <span>DB Xplorer</span>
             </button>
             <button id="goodies-subbtn-stats" type="button" onclick="switchGoodiesSubTab('stats')"
               class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
@@ -2039,19 +2039,25 @@
                 </div>
 
                 <div class="flex items-center gap-2">
-                  <input id="db-table-search" type="text" placeholder="Filter rows in current table..."
+                  <input id="db-table-search" type="text"
+                    placeholder="Search any column (e.g. M 31, 2026, Ha)..."
+                    title="Case-insensitive substring search across ALL columns of the active table (press Enter to apply)"
                     onkeydown="if(event.key==='Enter'){ DB_EXPLORER_STATE.offset=0; loadDbTableRows(); }"
-                    class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 w-56 focus:outline-none focus:border-sky-400" />
+                    class="bg-slate-950/80 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 w-64 focus:outline-none focus:border-sky-400" />
                   <button type="button" onclick="DB_EXPLORER_STATE.offset=0; loadDbTableRows();"
                     class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
                     Search
                   </button>
                   <div class="flex items-center gap-1 text-xs font-mono">
-                    <button id="db-page-prev" type="button" onclick="stepDbTablePage(-1)"
+                    <button id="db-page-first" type="button" onclick="jumpDbTablePage('first')" title="First Page"
+                      class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer">|◀</button>
+                    <button id="db-page-prev" type="button" onclick="stepDbTablePage(-1)" title="Previous Page"
                       class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer">◀</button>
                     <span id="db-page-info" class="px-1.5 text-slate-400">0–0</span>
-                    <button id="db-page-next" type="button" onclick="stepDbTablePage(1)"
+                    <button id="db-page-next" type="button" onclick="stepDbTablePage(1)" title="Next Page"
                       class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer">▶</button>
+                    <button id="db-page-last" type="button" onclick="jumpDbTablePage('last')" title="Last Page"
+                      class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer">▶|</button>
                   </div>
                 </div>
               </div>
@@ -3736,6 +3742,19 @@
       document.getElementById('sky-lightbox-modal')?.classList.add('hidden');
     }
     
+    async function pickCustomThumb() {
+      if (!STATE.selectedTargetId) return;
+      const res = await fetch(`/api/targets/${STATE.selectedTargetId}/thumbnail/pick`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.detail || 'Could not set custom thumbnail.');
+        return;
+      }
+      if (data.ok) {
+        await refreshLogbookData();
+      }
+    }
+
     let EDIT_EQUIP_CTX = { kind: null, id: null };
 
     // =========================================================================
@@ -5830,7 +5849,9 @@
           <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">${s.filter_name || '-'}</span></td>
           <td class="py-2 px-2 text-center">${binBadge}</td>
           <td class="py-2 px-3 text-center font-mono text-slate-300">${calibStr}</td>
-          <td class="py-2 px-3 text-center">${s.frame_count}</td>
+          <td class="py-2 px-3 text-center">
+            ${s.frame_count}${s.missing_files_count > 0 ? ` <span class="ml-1 px-1 py-0.2 rounded bg-red-500/20 text-red-300 border border-red-400/35 font-mono text-[10px] cursor-help" title="${s.missing_files_count} tracked FITS file(s) missing on disk (last detected by Resync with Disk)">-${s.missing_files_count}</span>` : ''}
+          </td>
           <td class="py-2 px-3 text-center">${s.exposure_sec}s</td>
           <td class="py-2 px-3 text-center font-mono text-[11px] text-slate-400">${gainStr}</td>
           <td class="py-2 px-2 text-center font-mono text-[11px] text-sky-300/90">${tempStr}</td>
@@ -11337,6 +11358,7 @@
       limit: 100,
       offset: 0,
       total: 0,
+      sort_col: '', sortDir: 'asc',
     };
 
     function formatBytesHuman(bytes) {
@@ -11439,6 +11461,8 @@
       const params = new URLSearchParams({
         table: tbl,
         search,
+        sort_col: DB_EXPLORER_STATE.sortCol || '',
+        sort_dir: DB_EXPLORER_STATE.sortDir || 'asc',
         limit: String(DB_EXPLORER_STATE.limit),
         offset: String(DB_EXPLORER_STATE.offset),
       });
@@ -11454,18 +11478,24 @@
       const startIdx = data.total === 0 ? 0 : data.offset + 1;
       const endIdx = Math.min(data.offset + data.limit, data.total);
       document.getElementById('db-page-info').textContent = `${startIdx}–${endIdx}`;
-      document.getElementById('db-page-prev').disabled = data.offset <= 0;
-      document.getElementById('db-page-next').disabled = data.offset + data.limit >= data.total;
+      const atFirst = data.offset <= 0;
+      const atLast = data.offset + data.limit >= data.total;
+      document.getElementById('db-page-first').disabled = atFirst;
+      document.getElementById('db-page-prev').disabled = atFirst;
+      document.getElementById('db-page-next').disabled = atLast;
+      document.getElementById('db-page-last').disabled = atLast;
 
       const thead = document.getElementById('db-explorer-thead');
       const tbody = document.getElementById('db-explorer-tbody');
 
-      thead.innerHTML = `<tr>${data.columns.map(c =>
-        `<th class="px-3 py-2 font-semibold whitespace-nowrap">
-          ${c.pk ? '🔑 ' : ''}${c.name}
+      thead.innerHTML = `<tr>${data.columns.map(c => {
+        const isActive = DB_EXPLORER_STATE.sortCol === c.name;
+        const arrow = isActive ? (DB_EXPLORER_STATE.sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+        return `<th onclick="toggleDbTableSort('${c.name}')" class="px-3 py-2 font-semibold whitespace-nowrap cursor-pointer hover:text-sky-300 select-none">
+          ${c.pk ? '🔑 ' : ''}${c.name}<span class="text-sky-400">${arrow}</span>
           <span class="text-[10px] font-normal text-slate-500 ml-1">${c.type}</span>
-        </th>`
-      ).join('')}</tr>`;
+        </th>`;
+      }).join('')}</tr>`;
 
       if (!data.rows.length) {
         tbody.innerHTML = `<tr><td colspan="${Math.max(1, data.columns.length)}" class="px-4 py-8 text-center text-slate-500">No records found.</td></tr>`;
@@ -11479,18 +11509,41 @@
           }
           const str = String(val);
           const shortStr = str.length > 90 ? str.slice(0, 87) + '...' : str;
-          const escaped = str.replace(/&/g, '&').replace(/</g, '<').replace(/"/g, '"');
-          const escapedShort = shortStr.replace(/&/g, '&').replace(/</g, '<');
+          const escaped = str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+          const escapedShort = shortStr.replace(/&/g, '&amp;').replace(/</g, '&lt;');
           return `<td class="px-3 py-1.5 whitespace-nowrap max-w-[320px] truncate" title="${escaped}">${escapedShort}</td>`;
         }).join('');
         return `<tr class="hover:bg-slate-800/40">${tds}</tr>`;
       }).join('');
     }
 
+    function jumpDbTablePage(where) {
+      const limit = DB_EXPLORER_STATE.limit || 100;
+      const total = DB_EXPLORER_STATE.total || 0;
+      if (where === 'first') {
+        DB_EXPLORER_STATE.offset = 0;
+      } else if (where === 'last') {
+        const lastPageOffset = Math.max(0, Math.floor((Math.max(1, total) - 1) / limit) * limit);
+        DB_EXPLORER_STATE.offset = lastPageOffset;
+      }
+      loadDbTableRows();
+    }
+
     function stepDbTablePage(dir) {
       const nextOffset = Math.max(0, DB_EXPLORER_STATE.offset + dir * DB_EXPLORER_STATE.limit);
       if (nextOffset >= DB_EXPLORER_STATE.total && dir > 0) return;
       DB_EXPLORER_STATE.offset = nextOffset;
+      loadDbTableRows();
+    }
+
+    function toggleDbTableSort(colName) {
+      if (DB_EXPLORER_STATE.sortCol === colName) {
+        DB_EXPLORER_STATE.sortDir = DB_EXPLORER_STATE.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        DB_EXPLORER_STATE.sortCol = colName;
+        DB_EXPLORER_STATE.sortDir = 'asc';
+      }
+      DB_EXPLORER_STATE.offset = 0;
       loadDbTableRows();
     }
 

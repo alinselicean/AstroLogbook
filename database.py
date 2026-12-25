@@ -1210,8 +1210,9 @@ class LogbookDatabase:
                 now_iso,
             ),
         )
+        # Preserve original import_datetime on existing targets; only refresh last_mod_datetime
         self.conn.execute(
-            "UPDATE targets SET import_datetime = ?, last_mod_datetime = ? WHERE id = ?",
+            "UPDATE targets SET import_datetime = COALESCE(import_datetime, ?), last_mod_datetime = ? WHERE id = ?",
             (now_iso, now_iso, int(s.target_id)),
         )
         self.conn.commit()

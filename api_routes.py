@@ -67,7 +67,6 @@ UI_INDEX_PATH: Path = Path(".")
 APP_VERSION: str = "dev"
 config_mgr = None
 dedupe_engine = None
-THUMB_CACHE_DIR = APP_DIR / "thumbnails_cache"
 
 def init_routes(
     *,
@@ -121,6 +120,61 @@ async def api_upload_target_thumbnail(target_id: int, file: UploadFile = File(..
     img.save(dest, format="JPEG", quality=88, optimize=True)
     return {"ok": True, "url": f"/api/targets/{target_id}/thumbnail"}
 
+@router.post("/api/targets/{target_id}/thumbnail/pick")
+def api_pick_target_thumbnail(target_id: int):
+    if not webview.windows:
+        raise HTTPException(status_code=500, detail="Desktop window not initialized.")
+
+    # Find the most recent session folder for this target
+    db = get_db()
+    try:
+        row = db.conn.execute(
+            """
+            SELECT folder_path FROM sessions
+            WHERE target_id = ? AND folder_path IS NOT NULL AND TRIM(folder_path) != ''
+            ORDER BY session_date DESC, id DESC
+            LIMIT 1
+            """,
+            (target_id,),
+        ).fetchone()
+    finally:
+        db.close()
+
+    start_dir = ""
+    if row and row["folder_path"]:
+        p = Path(row["folder_path"].strip())
+        # Step up one level if it points directly to a 'lights' subfolder
+        if p.name.lower().startswith("light") and p.parent.is_dir():
+            start_dir = str(p.parent)
+        elif p.is_dir():
+            start_dir = str(p)
+        elif p.parent.is_dir():
+            start_dir = str(p.parent)
+
+    dialog_type = (
+        webview.FileDialog.OPEN
+        if hasattr(webview, "FileDialog")
+        else webview.OPEN_DIALOG
+    )
+    selected = webview.windows[0].create_file_dialog(
+        dialog_type,
+        directory=start_dir,
+        allow_multiple=False,
+        file_types=("Image Files (*.jpg;*.jpeg;*.png;*.webp;*.bmp)", "All Files (*.*)"),
+    )
+    if not selected:
+        return {"ok": False, "cancelled": True}
+
+    chosen_path = Path(selected if isinstance(selected, str) else selected[0])
+    try:
+        img = Image.open(chosen_path).convert("RGB")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid or unsupported image file.")
+
+    img.thumbnail((512, 512))
+    dest = _custom_thumb_path(target_id)
+    img.save(dest, format="JPEG", quality=88, optimize=True)
+    return {"ok": True, "url": f"/api/targets/{target_id}/thumbnail"}
 
 @router.get("/api/targets/{target_id}/thumbnail")
 def api_get_target_thumbnail(target_id: int, ra: float | None = None, dec: float | None = None, fov: float = 0.75, size: int = 160):
@@ -2245,6 +2299,8 @@ def api_goodies_db_summary():
 def api_goodies_db_table(
     table: str = Query(...),
     search: str = Query(default=""),
+    sort_col: str = Query(default=""),
+    sort_dir: str = Query(default="asc"),
     limit: int = Query(default=100, ge=10, le=500),
     offset: int = Query(default=0, ge=0),
 ):
@@ -2266,6 +2322,12 @@ def api_goodies_db_table(
         ]
         col_names = [c["name"] for c in columns]
 
+        # Build safe ORDER BY clause validated against actual table columns
+        order_sql = ""
+        if sort_col and sort_col in col_names:
+            direction = "DESC" if sort_dir.strip().lower() == "desc" else "ASC"
+            order_sql = f' ORDER BY "{sort_col}" {direction}'
+
         q = search.strip()
         if q and col_names:
             like_clause = " OR ".join([f'CAST("{c}" AS TEXT) LIKE ?' for c in col_names])
@@ -2274,13 +2336,13 @@ def api_goodies_db_table(
                 db.conn.execute(f'SELECT COUNT(*) FROM "{table}" WHERE {like_clause}', params).fetchone()[0]
             )
             cursor = db.conn.execute(
-                f'SELECT * FROM "{table}" WHERE {like_clause} LIMIT ? OFFSET ?',
+                f'SELECT * FROM "{table}" WHERE {like_clause}{order_sql} LIMIT ? OFFSET ?',
                 (*params, limit, offset),
             )
         else:
             total = int(db.conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
             cursor = db.conn.execute(
-                f'SELECT * FROM "{table}" LIMIT ? OFFSET ?',
+                f'SELECT * FROM "{table}"{order_sql} LIMIT ? OFFSET ?',
                 (limit, offset),
             )
 
@@ -3414,7 +3476,8 @@ def api_delete_calib_library(lib_id: int, delete_files: bool = False):
 
 
 @router.get("/api/calibration/folder-files")
-def api_calib_folder_files(path: str = Query("")):
+def api_calibration_folder_files_alias(path: str = Query("")):
+    # Legacy alias kept to avoid shadowing api_calib_folder_files above
     folder = path.strip()
     if not folder:
         return JSONResponse({"ok": False, "error": "Missing folder path", "files": []}, status_code=400)

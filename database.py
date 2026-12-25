@@ -180,7 +180,8 @@ class LogbookDatabase:
                 name TEXT NOT NULL UNIQUE,
                 focal_length_mm REAL NOT NULL,
                 aperture_mm REAL NOT NULL,
-                reducer_factor REAL DEFAULT 1.0
+                reducer_factor REAL DEFAULT 1.0,
+                is_preferred INTEGER DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS cameras (
@@ -367,6 +368,13 @@ class LogbookDatabase:
         # ----------------------------------------------------------------
         # INCREMENTAL COLUMN MIGRATIONS (LOGBOOK)
         # ----------------------------------------------------------------
+        opt_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(optics)").fetchall()
+        }
+        if "is_preferred" not in opt_cols:
+            self.conn.execute("ALTER TABLE optics ADD COLUMN is_preferred INTEGER DEFAULT 0")
+
         rig_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(rigs)").fetchall()
@@ -888,6 +896,7 @@ class LogbookDatabase:
                 COALESCE(o.focal_length_mm, 500.0) AS focal_length_mm,
                 COALESCE(o.aperture_mm, 80.0) AS aperture_mm,
                 COALESCE(o.reducer_factor, 1.0) AS reducer_factor,
+                COALESCE(o.is_preferred, 0) AS is_optic_preferred,
                 f.id AS filter_id,
                 COALESCE(f.name, 'No Filter') AS filter_name,
                 COALESCE(f.band_type, 'Broadband') AS band_type

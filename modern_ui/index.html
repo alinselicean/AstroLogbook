@@ -572,6 +572,11 @@
                 <option value="name_asc">Name: A–Z</option>
                 <option value="name_desc">Name: Z–A</option>
               </select>
+              <button type="button" onclick="openAddTargetModal()"
+                title="Add a new target to your Wish List or Portfolio"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 transition whitespace-nowrap cursor-pointer">
+                Add Target
+              </button>
               <button id="btn-toggle-filters" type="button" onclick="togglePortfolioFiltersPanel()"
                 title="Filter targets by status, type, filter channel, binning & data"
                 class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
@@ -687,6 +692,18 @@
                 <div class="flex items-center gap-3">
                   <div id="filter-chart-slot" class="shrink-0"></div>
                   <div id="filter-badges-row" class="flex flex-wrap gap-1.5 flex-1"></div>
+                </div>
+              </div>
+
+              <div id="wish-framing-preview-panel" class="hidden mt-3 rounded-xl bg-slate-950/70 border border-slate-800/90 p-3 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-sky-300">Framing Preview (DSS2)</div>
+                  <div id="wish-framing-meta" class="text-[10px] font-mono text-slate-400"></div>
+                </div>
+                <div class="relative w-full max-w-[360px] aspect-square rounded-lg overflow-hidden border border-slate-800 bg-[#03060c] mx-auto">
+                  <img id="wish-framing-img" alt="DSS2 framing preview" class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />
+                  <div id="wish-framing-fov-box" class="hidden pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border-2 border-amber-400/90 bg-amber-400/5 shadow-[0_0_0_1px_rgba(0,0,0,0.65)]"></div>
+                  <div id="wish-framing-loading" class="absolute inset-0 flex items-center justify-center text-[11px] text-slate-500">Loading DSS2 preview...</div>
                 </div>
               </div>
             </div>
@@ -1037,6 +1054,11 @@
                 <option value="nowarn">Moon: No High Risk</option>
               </select>
             </div>
+
+            <label class="inline-flex items-center gap-1.5 self-start text-[11px] font-semibold text-amber-300 cursor-pointer whitespace-nowrap hover:text-amber-200 transition">
+              <input id="flt-plan-wish-only" type="checkbox" onchange="renderCandidates(true)" class="accent-amber-400 cursor-pointer" />
+              Wish List only
+            </label>
 
             <!-- Row 3: Source Catalog (Left) & Load Targets CTA (Right) -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
@@ -2830,6 +2852,7 @@
               <option value="Completed">Completed</option>
               <option value="Planned">Planned</option>
               <option value="Archived">Archived</option>
+              <option value="Wish List">Wish List</option>
               <option value="New">Newly Imported (last 24h)</option>
               <option value="Updated">Newly Updated (last 24h)</option>
             </select>
@@ -2927,36 +2950,97 @@
           class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">OK</button>
       </div>
     </div>
-    <div id="modal-edit-target" class="hidden glass-card rounded-2xl p-5 w-[420px] flex flex-col gap-3 text-xs">
-      <h3 class="text-sm font-bold text-sky-300">Edit Portfolio Target</h3>
-      <input id="edit-t-name" placeholder="Canonical Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
+    <div id="modal-edit-target" class="hidden glass-card rounded-2xl p-5 w-[480px] max-w-full flex flex-col gap-3 text-xs max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 id="edit-t-modal-title" class="text-sm font-bold text-sky-300">Edit Portfolio Target</h3>
+        <button type="button" onclick="closeModals()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <!-- Resolve (OpenNGC / SIMBAD) -->
+      <div class="flex flex-col gap-1">
+        <div data-help="target_resolve" class="flex items-center justify-between">
+          <span class="text-slate-400">Resolve Object (OpenNGC / SIMBAD)</span>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="edit-t-resolve-q" placeholder="Search M 31, NGC 7000, Veil..."
+            onkeydown="if(event.key==='Enter'){ event.preventDefault(); runTargetResolve(); }"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+          <button type="button" onclick="runTargetResolve()"
+            class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/35 font-semibold cursor-pointer">
+            Resolve
+          </button>
+        </div>
+        <div id="edit-t-resolve-results" class="hidden max-h-36 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/90 divide-y divide-slate-800/60"></div>
+      </div>
+
+      <input id="edit-t-name" placeholder="Canonical Name *" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
       <input id="edit-t-common" placeholder="Friendly / Common Name" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5" />
+
       <div class="grid grid-cols-2 gap-2">
         <label class="flex flex-col gap-1">
-          <span class="text-slate-400">RA J2000 (°)</span>
+          <span class="text-slate-400">RA J2000 (°) *</span>
           <input id="edit-t-ra" type="number" step="0.0001" min="0" max="360" placeholder="e.g. 83.6331"
             class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-slate-400">DEC J2000 (°)</span>
+          <span class="text-slate-400">DEC J2000 (°) *</span>
           <input id="edit-t-dec" type="number" step="0.0001" min="-90" max="90" placeholder="e.g. 22.0145"
             class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
         </label>
       </div>
+
       <div class="grid grid-cols-3 gap-2">
         <select id="edit-t-type" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"></select>
         <select id="edit-t-status" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5">
+          <option value="Wish List">Wish List</option>
+          <option value="Planned">Planned</option>
           <option value="In Progress">In Progress</option>
           <option value="Completed">Completed</option>
-          <option value="Planned">Planned</option>
         </select>
         <input id="edit-t-mag" type="number" step="0.1" placeholder="Mag (e.g. 6.8)" title="Visual Magnitude (V)"
           class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
       </div>
-      <textarea id="edit-t-notes" rows="3" placeholder="Notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
+
+      <!-- Wish List / Goal Planning Section -->
+      <div data-help="target_goals" class="rounded-xl bg-slate-950/65 border border-slate-800/90 p-3 flex flex-col gap-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Goal & Framing Preferences</div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-slate-400">Camera Mode *</span>
+            <select id="edit-t-cam-mode" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
+              <option value="OSC">OSC (Color)</option>
+              <option value="MONO">MONO</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-slate-400">Total Goal (h)</span>
+            <input id="edit-t-goal-hours" type="number" step="0.5" min="0" placeholder="e.g. 10"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-slate-400">Optic (Framing)</span>
+            <select id="edit-t-goal-optic" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5"></select>
+          </label>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] text-slate-400">Per-Filter Goals (optional — overrides Total Goal sum)</span>
+            <button type="button" onclick="addFilterGoalRow()"
+              class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[10px] font-semibold cursor-pointer">
+              + Filter Goal
+            </button>
+          </div>
+          <div id="edit-t-filter-goals-list" class="flex flex-col gap-1.5"></div>
+        </div>
+      </div>
+
+      <textarea id="edit-t-notes" rows="2" placeholder="Notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
+
       <div class="flex justify-end gap-2 mt-1">
-        <button onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
-        <button onclick="saveTargetEdit(false)" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Changes</button>
+        <button type="button" onclick="closeModals()" class="px-3 py-1.5 rounded-lg bg-slate-800 cursor-pointer">Cancel</button>
+        <button id="edit-t-save-btn" type="button" onclick="saveTargetEdit(false)" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold cursor-pointer">Save Changes</button>
       </div>
     </div>
 
@@ -3066,7 +3150,15 @@
             <option value="In Progress">In Progress</option>
             <option value="Completed">Completed</option>
             <option value="Planned">Planned</option>
+            <option value="Wish List">Wish List</option>
           </select>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <input id="chk-bt-goal" type="checkbox" onchange="toggleBulkField('bt-goal', this.checked)" class="accent-sky-400 cursor-pointer" />
+          <label for="chk-bt-goal" class="w-24 text-slate-300 cursor-pointer">Goal Hours</label>
+          <input id="bt-goal" type="number" step="0.5" min="0" disabled placeholder="Empty = clear goal"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono disabled:opacity-40" />
         </div>
 
         <div class="flex items-start gap-2.5">
@@ -5570,6 +5662,112 @@
       openBulkTargetsModal(ids);
     }
 
+    function buildFilterGoalsHtml(target, filterBreakdown) {
+      const goals = Array.isArray(target?.filter_goals) ? target.filter_goals : [];
+      if (!goals.length) return '';
+
+      const loggedByBand = {};
+      (filterBreakdown || []).forEach(row => {
+        const key = String(row.filter_name || row.filter_band || row.band || '').trim().toLowerCase();
+        const hrs = Number(row.total_hours ?? row.hours ?? 0);
+        if (key) loggedByBand[key] = (loggedByBand[key] || 0) + hrs;
+      });
+
+      const rows = goals.map(g => {
+        const band = String(g.filter_band || '').trim();
+        const key = band.toLowerCase();
+        const goalHrs = Number(g.goal_hours || 0);
+        // Exact match first, fallback to partial match (e.g. "Ha" matching "Antlia Ha 3nm")
+        let loggedHrs = loggedByBand[key];
+        if (loggedHrs === undefined) {
+          loggedHrs = Object.entries(loggedByBand)
+            .filter(([k]) => k.includes(key) || key.includes(k))
+            .reduce((acc, [, v]) => acc + v, 0);
+        }
+        const pct = goalHrs > 0 ? Math.min(100, Math.round((loggedHrs / goalHrs) * 100)) : 0;
+        const barCls = pct >= 100 ? 'bg-emerald-400' : 'bg-sky-400';
+
+        return `
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="text-slate-200 font-semibold">${band}</span>
+              <span class="text-sky-300">${loggedHrs.toFixed(1)}h / ${goalHrs.toFixed(1)}h <span class="text-slate-400">(${pct}%)</span></span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full ${barCls} transition-all" style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      return `
+        <div class="mt-2.5 pt-2.5 border-t border-slate-800/80 flex flex-col gap-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Filter Goal Progress</div>
+          ${rows}
+        </div>`;
+    }
+
+    function renderWishFramingPreview(target) {
+      const panel = document.getElementById('wish-framing-preview-panel');
+      const img = document.getElementById('wish-framing-img');
+      const fovBox = document.getElementById('wish-framing-fov-box');
+      const loading = document.getElementById('wish-framing-loading');
+      const meta = document.getElementById('wish-framing-meta');
+      if (!panel || !img || !fovBox || !loading || !meta) return;
+
+      const statusLow = (target?.status || '').toLowerCase();
+      const hasCoords = target?.ra_deg !== null && target?.ra_deg !== undefined && target?.dec_deg !== null && target?.dec_deg !== undefined;
+      const noSessions = !STATE.currentSessions || STATE.currentSessions.length === 0;
+
+      if (!hasCoords || !noSessions || (statusLow !== 'wish list' && statusLow !== 'planned')) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      loading.classList.remove('hidden');
+      loading.textContent = 'Loading DSS2 preview...';
+      img.classList.add('opacity-0');
+      fovBox.classList.add('hidden');
+
+      // Resolve optic: target's goal_optic_id -> preferred optic -> first rig optic
+      const optics = STATE.equipment?.optics || [];
+      const optic =
+        optics.find(o => String(o.id) === String(target.goal_optic_id)) ||
+        optics.find(o => Boolean(o.is_preferred)) ||
+        optics[0] ||
+        null;
+
+      // Estimate sensor dimensions from a matching rig (fallback: APS-C 23.5×15.7mm)
+      const rig = (STATE.rigs || []).find(r => optic && r.optic_name === optic.name) || (STATE.rigs || [])[0] || null;
+      const focalMm = Number(optic?.focal_length_mm || rig?.focal_length_mm || 400);
+      const sensorW = Number(rig?.sensor_width_mm || 23.5);
+      const sensorH = Number(rig?.sensor_height_mm || 15.7);
+
+      // FOV in degrees
+      const fovWdeg = (57.2958 * sensorW) / focalMm;
+      const fovHdeg = (57.2958 * sensorH) / focalMm;
+      const skyFovDeg = Math.max(fovWdeg, fovHdeg) * 1.9;
+
+      meta.textContent = optic
+        ? `${optic.is_preferred ? '★ ' : ''}${optic.name} • ${(fovWdeg * 60).toFixed(0)}' × ${(fovHdeg * 60).toFixed(0)}'`
+        : `FOV ${(fovWdeg * 60).toFixed(0)}' × ${(fovHdeg * 60).toFixed(0)}'`;
+
+      const wPct = Math.max(10, Math.min(92, (fovWdeg / skyFovDeg) * 100));
+      const hPct = Math.max(10, Math.min(92, (fovHdeg / skyFovDeg) * 100));
+      fovBox.style.width = `${wPct.toFixed(1)}%`;
+      fovBox.style.height = `${hPct.toFixed(1)}%`;
+
+      img.onload = () => {
+        img.classList.remove('opacity-0');
+        loading.classList.add('hidden');
+        fovBox.classList.remove('hidden');
+      };
+      img.onerror = () => {
+        loading.textContent = 'DSS2 preview unavailable.';
+      };
+      img.src = `/api/targets/${target.id}/thumbnail?ra=${Number(target.ra_deg).toFixed(4)}&dec=${Number(target.dec_deg).toFixed(4)}&fov=${skyFovDeg.toFixed(2)}&size=400&t=${Date.now()}`;
+    }
+
     async function selectTarget(targetId) {
       STATE.selectedTargetId = targetId;
       updatePortfolioSelectionHighlight();
@@ -5627,7 +5825,10 @@
       }
 
       document.getElementById('detail-title').textContent = t.common_name ? `${t.canonical_name} — ${t.common_name}` : t.canonical_name;
-      document.getElementById('detail-sub').textContent = `${t.target_type} • ${t.total_frames} frames • ${t.total_hours.toFixed(2)}h total`;
+      const goalTxt = (t.total_goal_hours && Number(t.total_goal_hours) > 0)
+        ? ` • Goal: ${Number(t.total_goal_hours).toFixed(1)}h (${Math.min(100, Math.round((t.total_hours / Number(t.total_goal_hours)) * 100))}%)`
+        : '';
+      document.getElementById('detail-sub').textContent = `${t.target_type} • ${t.total_frames} frames • ${t.total_hours.toFixed(2)}h total${goalTxt}`;
       document.getElementById('detail-badge').textContent = t.status;
 
       const res = await fetch(`/api/targets/${targetId}/sessions`);
@@ -5656,25 +5857,36 @@
         }
       }
 
-      if (breakdown.length > 0) {
+      const goalsHtml = buildFilterGoalsHtml(t, breakdown);
+      const hasGoals = Boolean(goalsHtml);
+
+      if (breakdown.length > 0 || hasGoals) {
         bdPanel.classList.remove('hidden');
-        document.getElementById('filter-channels-count').textContent = `${breakdown.length} channel(s)`;
         const chartSlot = document.getElementById('filter-chart-slot');
-        if (chartSlot) {
-          chartSlot.innerHTML = buildFilterBreakdownChartSvg(breakdown, { size: 64, activeFlt, explodePx: 1.8 });
+        const badgesRow = document.getElementById('filter-badges-row');
+
+        if (breakdown.length > 0) {
+          document.getElementById('filter-channels-count').textContent = `${breakdown.length} channel(s)`;
+          if (chartSlot) {
+            chartSlot.innerHTML = buildFilterBreakdownChartSvg(breakdown, { size: 64, activeFlt, explodePx: 1.8 });
+          }
+          badgesRow.innerHTML = breakdown.map(b => {
+            const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
+            const badgeCls = (activeFlt !== 'All' && isMatch)
+              ? 'bg-sky-500/15 border-sky-400/50 ring-1 ring-sky-400/30'
+              : (isMatch ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-900/50 border-slate-800 opacity-50');
+            return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${badgeCls} text-[11px]">
+               <span class="w-2 h-2 rounded-full" style="background:${b.color}"></span>
+               <span class="font-bold text-slate-100">${b.filter_name}:</span>
+               <span class="font-mono text-amber-300 font-semibold">${b.hours.toFixed(2)}h</span>
+               <span class="text-slate-400">(${b.frames}f • ${b.pct}%)</span>
+             </div>`;
+          }).join('') + (hasGoals ? `<div class="w-full">${goalsHtml}</div>` : '');
+        } else {
+          document.getElementById('filter-channels-count').textContent = `${(t.filter_goals || []).length} goal(s)`;
+          if (chartSlot) chartSlot.innerHTML = '';
+          badgesRow.innerHTML = `<div class="w-full">${goalsHtml}</div>`;
         }
-        document.getElementById('filter-badges-row').innerHTML = breakdown.map(b => {
-          const isMatch = activeFlt === 'All' || matchesFilterCriterion(b.filter_name, activeFlt);
-          const badgeCls = (activeFlt !== 'All' && isMatch)
-            ? 'bg-sky-500/15 border-sky-400/50 ring-1 ring-sky-400/30'
-            : (isMatch ? 'bg-slate-900 border-slate-700/80' : 'bg-slate-900/50 border-slate-800 opacity-50');
-          return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${badgeCls} text-[11px]">
-             <span class="w-2 h-2 rounded-full" style="background:${b.color}"></span>
-             <span class="font-bold text-slate-100">${b.filter_name}:</span>
-             <span class="font-mono text-amber-300 font-semibold">${b.hours.toFixed(2)}h</span>
-             <span class="text-slate-400">(${b.frames}f • ${b.pct}%)</span>
-           </div>`;
-        }).join('');
       } else {
         bdPanel.classList.add('hidden');
       }
@@ -5709,6 +5921,7 @@
       }
 
       renderTargetSessionsTable();
+      renderWishFramingPreview(t);
     }
 
     function renderTargetSessionsTable() {
@@ -6794,7 +7007,12 @@
             rowClass = 'px-3 py-2.5 cursor-pointer flex items-center justify-between gap-2.5 transition bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)]';
           }
 
-          const hoursPill = `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">${t.total_hours.toFixed(2)}h</span>`;
+          const hasGoal = t.total_goal_hours && Number(t.total_goal_hours) > 0;
+          const goalPct = hasGoal ? Math.min(100, Math.round(((t.total_hours || 0) / Number(t.total_goal_hours)) * 100)) : 0;
+          const hoursPill = hasGoal
+            ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">${t.total_hours.toFixed(1)}h / ${Number(t.total_goal_hours).toFixed(1)}h (${goalPct}%)</span>
+              <span class="inline-block w-14 h-1.5 rounded-full bg-slate-800 overflow-hidden align-middle"><span class="block h-full ${goalPct >= 100 ? 'bg-emerald-400' : 'bg-sky-400'}" style="width:${goalPct}%"></span></span>`
+            : `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">${t.total_hours.toFixed(2)}h</span>`;
           const filterPills = (t.filter_breakdown || []).map(b =>
             `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-900/90 border border-slate-700/80">
                <span class="w-1.5 h-1.5 rounded-full" style="background:${b.color}"></span>
@@ -6879,6 +7097,7 @@
       const q = document.getElementById('plan-filter').value.toLowerCase();
       const onlyTop = document.getElementById('plan-only-top').checked;
       const onlyPortfolio = document.getElementById('plan-only-portfolio').checked;
+      const onlyWish = Boolean(document.getElementById('flt-plan-wish-only')?.checked);
       const fltType = document.getElementById('plan-flt-type')?.value || 'All';
       const maxMag = parseFloat(document.getElementById('plan-flt-mag')?.value || '99');
       const fltMoon = document.getElementById('plan-flt-moon')?.value || 'all';
@@ -6889,14 +7108,24 @@
       box.innerHTML = '';
 
       const filtered = STATE.candidates.filter(c => {
+        const isWish = (c.portfolio_status || '').toLowerCase() === 'wish list';
         if (onlyTop && !c.is_suggested) return false;
         if (onlyPortfolio && !c.portfolio_status) return false;
+        if (onlyWish && !isWish) return false;
         if (fltType !== 'All' && (c.type_acronym || 'DSO') !== fltType) return false;
         if (maxMag < 90 && c.magnitude !== null && c.magnitude !== undefined && Number(c.magnitude) > maxMag) return false;
         if (fltMoon === 'safe' && c.moon_risk_level && c.moon_risk_level !== 'ok') return false;
         if (fltMoon === 'nowarn' && c.moon_risk_level === 'high') return false;
         return (`${c.canonical_name} ${c.common_name} ${c.target_type} ${c.type_acronym} ${c.rig.rig_name} ${c.constellation || ''}`.toLowerCase().includes(q));
       });
+
+      // Pin Wish List targets at the top, keeping the existing sort order inside each group
+      filtered.sort((a, b) => {
+        const wa = (a.portfolio_status || '').toLowerCase() === 'wish list' ? 0 : 1;
+        const wb = (b.portfolio_status || '').toLowerCase() === 'wish list' ? 0 : 1;
+        return wa - wb;
+      });
+      
       document.getElementById('left-visible-count').textContent = `${filtered.length.toLocaleString()}`;
 
       const pag = STATE.pagination.planner;
@@ -6908,9 +7137,12 @@
       filtered
         .slice((pag.page - 1) * pag.pageSize, pag.page * pag.pageSize)
         .forEach(c => {
-          const sourceBadge = c.portfolio_status
-            ? `<span class="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] shrink-0">Portfolio • ${c.logged_hours.toFixed(1)}h</span>`
-            : `<span class="px-1.5 py-0.2 rounded bg-slate-800/80 text-slate-400 text-[10px] shrink-0">Catalog</span>`;
+          const isWish = (c.portfolio_status || '').toLowerCase() === 'wish list';
+          const sourceBadge = isWish
+            ? `<span class="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-bold shrink-0" title="On your Wish List">WISH</span>`
+            : (c.portfolio_status
+                ? `<span class="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] shrink-0">Portfolio • ${c.logged_hours.toFixed(1)}h</span>`
+                : `<span class="px-1.5 py-0.2 rounded bg-slate-800/80 text-slate-400 text-[10px] shrink-0">Catalog</span>`);
 
           const recBin = c.recommended_binning || 1;
           const pills = [
@@ -6960,12 +7192,14 @@
             pillsHtml: pills,
             breakdown: null,
             rightSlotHtml: `${altMoonBlock}<div class="w-[92px] h-[58px] rounded-xl bg-[#03060c] border border-slate-800/90 flex items-center justify-center px-1">${sparkSvg}</div>`,
-            rowClass: 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/15',
+            rowClass: `px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/15 ${isWish ? 'border-l-2 border-amber-400 bg-amber-500/5' : ''}`,
             onClick: () => setFovTarget(c),
             onDblClick: () => addToPlan(c),
             onContextMenu: (e) => {
               setFovTarget(c);
-              const rigMenuItems = STATE.rigs.map(r => ({
+              const rigMenuItems = STATE.rigs
+                  .filter(r => STATE.activeRigIds.has(r.rig_id))
+                  .map(r => ({
                   label: `Add with ${r.is_optic_preferred ? '★ ' : ''}${r.rig_name} (${r.filter_name})`,
                   action: async () => {
                   let alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
@@ -7868,9 +8102,134 @@
       a.click();
     }
 
+    let TARGET_MODAL_MODE = 'edit'; // 'add' | 'edit'
+    let EDIT_FILTER_GOALS = [];
+
+    function _populateGoalOpticSelect(selectedOpticId = null) {
+      const sel = document.getElementById('edit-t-goal-optic');
+      if (!sel) return;
+      const optics = STATE.equipment.optics || [];
+      const pref = optics.find(o => Boolean(o.is_preferred));
+      const defaultId = selectedOpticId ?? (pref ? pref.id : '');
+
+      sel.innerHTML = `<option value="">-- Auto (Preferred) --</option>` +
+        optics.map(o =>
+          `<option value="${o.id}" ${String(o.id) === String(defaultId) ? 'selected' : ''}>${o.is_preferred ? '★ ' : ''}${o.name}</option>`
+        ).join('');
+    }
+
+    function renderFilterGoalsEditor() {
+      const box = document.getElementById('edit-t-filter-goals-list');
+      if (!box) return;
+      if (!EDIT_FILTER_GOALS.length) {
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = EDIT_FILTER_GOALS.map((g, i) => `
+        <div class="flex items-center gap-2">
+          <input type="text" value="${escAttr(g.filter_band || '')}" placeholder="Filter (e.g. Ha, OIII, L, RGB)"
+            oninput="EDIT_FILTER_GOALS[${i}].filter_band = this.value"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px]" />
+          <input type="number" step="0.5" min="0" value="${g.goal_hours ?? ''}" placeholder="Hours"
+            oninput="EDIT_FILTER_GOALS[${i}].goal_hours = parseFloat(this.value || '0')"
+            class="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono text-right" />
+          <button type="button" onclick="EDIT_FILTER_GOALS.splice(${i}, 1); renderFilterGoalsEditor();"
+            class="px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[11px] cursor-pointer">×</button>
+        </div>
+      `).join('');
+    }
+
+    function addFilterGoalRow(band = '', hrs = 2) {
+      EDIT_FILTER_GOALS.push({ filter_band: band, goal_hours: hrs });
+      renderFilterGoalsEditor();
+    }
+
+    async function runTargetResolve() {
+      const q = (document.getElementById('edit-t-resolve-q')?.value || '').trim();
+      const box = document.getElementById('edit-t-resolve-results');
+      if (!q || q.length < 2 || !box) return;
+
+      box.classList.remove('hidden');
+      box.innerHTML = '<div class="px-2.5 py-2 text-slate-400">Searching OpenNGC / SIMBAD...</div>';
+
+      try {
+        const res = await fetch(`/api/targets/resolve?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        const list = data.results || [];
+        if (!list.length) {
+          box.innerHTML = '<div class="px-2.5 py-2 text-slate-500">No matches found.</div>';
+          return;
+        }
+        box.innerHTML = list.map((item, idx) => {
+          const label = item.common_name ? `${item.canonical_name} — ${item.common_name}` : item.canonical_name;
+          return `
+            <button type="button" data-res-idx="${idx}"
+              class="w-full text-left px-2.5 py-1.5 hover:bg-sky-500/20 flex items-center justify-between gap-2 cursor-pointer">
+              <span class="truncate text-slate-100 font-medium">${label}</span>
+              <span class="text-[10px] font-mono text-sky-300 shrink-0">${item.source}</span>
+            </button>`;
+        }).join('');
+        box.querySelectorAll('[data-res-idx]').forEach(btn => {
+          btn.onclick = () => {
+            const picked = list[parseInt(btn.dataset.resIdx, 10)];
+            if (!picked) return;
+            document.getElementById('edit-t-name').value = picked.canonical_name || '';
+            document.getElementById('edit-t-common').value = picked.common_name || '';
+            if (picked.ra_deg !== null && picked.ra_deg !== undefined) document.getElementById('edit-t-ra').value = picked.ra_deg;
+            if (picked.dec_deg !== null && picked.dec_deg !== undefined) document.getElementById('edit-t-dec').value = picked.dec_deg;
+            if (picked.mag !== null && picked.mag !== undefined) document.getElementById('edit-t-mag').value = picked.mag;
+            const typeSel = document.getElementById('edit-t-type');
+            if (typeSel && picked.target_type) {
+              if (!Array.from(typeSel.options).some(o => o.value === picked.target_type)) {
+                const opt = document.createElement('option');
+                opt.value = picked.target_type;
+                opt.textContent = picked.target_type;
+                typeSel.appendChild(opt);
+              }
+              typeSel.value = picked.target_type;
+            }
+            box.classList.add('hidden');
+          };
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="px-2.5 py-2 text-red-400">Resolve failed: ${err.message}</div>`;
+      }
+    }
+
+    function openAddTargetModal() {
+      TARGET_MODAL_MODE = 'add';
+      EDIT_FILTER_GOALS = [];
+      document.getElementById('edit-t-modal-title').textContent = 'Add New Target (Wish List)';
+      document.getElementById('edit-t-save-btn').textContent = 'Add Target';
+      document.getElementById('edit-t-resolve-q').value = '';
+      document.getElementById('edit-t-resolve-results').classList.add('hidden');
+
+      document.getElementById('edit-t-name').value = '';
+      document.getElementById('edit-t-common').value = '';
+      document.getElementById('edit-t-ra').value = '';
+      document.getElementById('edit-t-dec').value = '';
+      document.getElementById('edit-t-mag').value = '';
+      document.getElementById('edit-t-status').value = 'Wish List';
+      document.getElementById('edit-t-cam-mode').value = 'OSC';
+      document.getElementById('edit-t-goal-hours').value = '';
+      document.getElementById('edit-t-notes').value = '';
+      _populateGoalOpticSelect(null);
+      renderFilterGoalsEditor();
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-edit-target').classList.remove('hidden');
+    }
+
     function openEditTargetModal() {
       const t = STATE.portfolio.find(x => x.id === STATE.selectedTargetId);
       if (!t) return;
+      TARGET_MODAL_MODE = 'edit';
+      EDIT_FILTER_GOALS = (t.filter_goals || []).map(g => ({ filter_band: g.filter_band, goal_hours: g.goal_hours }));
+
+      document.getElementById('edit-t-modal-title').textContent = 'Edit Portfolio Target';
+      document.getElementById('edit-t-save-btn').textContent = 'Save Changes';
+      document.getElementById('edit-t-resolve-q').value = '';
+      document.getElementById('edit-t-resolve-results').classList.add('hidden');
 
       const editTypeSel = document.getElementById('edit-t-type');
       const curType = t.target_type || 'Unknown';
@@ -7888,28 +8247,66 @@
       document.getElementById('edit-t-mag').value = (t.mag !== null && t.mag !== undefined) ? t.mag : '';
       document.getElementById('edit-t-ra').value = (t.ra_deg !== null && t.ra_deg !== undefined) ? t.ra_deg : '';
       document.getElementById('edit-t-dec').value = (t.dec_deg !== null && t.dec_deg !== undefined) ? t.dec_deg : '';
+      document.getElementById('edit-t-cam-mode').value = t.goal_camera_mode || 'OSC';
+      document.getElementById('edit-t-goal-hours').value = (t.total_goal_hours !== null && t.total_goal_hours !== undefined) ? t.total_goal_hours : '';
       document.getElementById('edit-t-notes').value = t.notes || '';
+      _populateGoalOpticSelect(t.goal_optic_id);
+      renderFilterGoalsEditor();
+
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-edit-target').classList.remove('hidden');
     }
 
     async function saveTargetEdit(forceMerge = false) {
-      if (!STATE.selectedTargetId) return;
+      const name = document.getElementById('edit-t-name').value.trim();
       const magRaw = document.getElementById('edit-t-mag').value.trim();
       const raRaw = document.getElementById('edit-t-ra').value.trim();
       const decRaw = document.getElementById('edit-t-dec').value.trim();
+      const goalRaw = document.getElementById('edit-t-goal-hours').value.trim();
+      const opticRaw = document.getElementById('edit-t-goal-optic').value;
+
+      const cleanFilterGoals = EDIT_FILTER_GOALS
+        .filter(g => (g.filter_band || '').trim() && Number(g.goal_hours) > 0)
+        .map(g => ({ filter_band: g.filter_band.trim(), goal_hours: parseFloat(g.goal_hours) }));
+
       const payload = {
-        canonical_name: document.getElementById('edit-t-name').value,
-        common_name: document.getElementById('edit-t-common').value,
+        canonical_name: name,
+        common_name: document.getElementById('edit-t-common').value.trim(),
         target_type: document.getElementById('edit-t-type').value,
         ra_deg: raRaw !== '' ? parseFloat(raRaw) : null,
         dec_deg: decRaw !== '' ? parseFloat(decRaw) : null,
         mag: magRaw !== '' ? parseFloat(magRaw) : null,
         status: document.getElementById('edit-t-status').value,
         notes: document.getElementById('edit-t-notes').value,
-        force_merge: forceMerge
+        goal_camera_mode: document.getElementById('edit-t-cam-mode').value,
+        total_goal_hours: goalRaw !== '' ? parseFloat(goalRaw) : null,
+        goal_optic_id: opticRaw ? parseInt(opticRaw, 10) : null,
+        filter_goals: cleanFilterGoals
       };
-      
+
+      if (TARGET_MODAL_MODE === 'add') {
+        if (!name || payload.ra_deg === null || payload.dec_deg === null) {
+          alert('Canonical Name, RA, and DEC are required for a new target.');
+          return;
+        }
+        const res = await fetch('/api/targets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(`Failed to create target: ${data.detail || 'Unknown error'}`);
+          return;
+        }
+        STATE.selectedTargetId = data.target_id;
+        closeModals();
+        init();
+        return;
+      }
+
+      if (!STATE.selectedTargetId) return;
+      payload.force_merge = forceMerge;
       const res = await fetch(`/api/targets/${STATE.selectedTargetId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -7925,20 +8322,14 @@
           `• Target: ${d.existing_name}${commonPart}\n` +
           `• Type / Status: ${d.existing_type} • ${d.existing_status}\n` +
           `• Existing Data: ${d.existing_sessions} session(s) (${d.existing_hours}h)\n\n` +
-          `Merge all ${d.src_sessions} session(s) from "${d.src_name}" into "${d.existing_name}"?\n` +
-          `(OK = Merge into "${d.existing_name}" • Cancel = Keep separate)`;
-
-        if (confirm(promptText)) {
-          return saveTargetEdit(true);
-        }
+          `Merge all ${d.src_sessions} session(s) from "${d.src_name}" into "${d.existing_name}"?`;
+        if (confirm(promptText)) return saveTargetEdit(true);
         return;
       }
-
       if (!res.ok) {
         alert(`Failed to update target: ${typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)}`);
         return;
       }
-
       if (data.status === 'merged' && data.merged_into_id) {
         STATE.selectedTargetId = data.merged_into_id;
       }
@@ -8105,12 +8496,13 @@
       BULK_TARGET_IDS = [...targetIds];
       document.getElementById('bulk-t-title').textContent = `Bulk Edit Targets (${BULK_TARGET_IDS.length} selected)`;
 
-      ['type', 'status', 'notes'].forEach(k => {
+      ['type', 'status', 'notes', 'goal'].forEach(k => {
         const chk = document.getElementById(`chk-bt-${k}`);
         if (chk) chk.checked = false;
         toggleBulkField(`bt-${k}`, false);
       });
       document.getElementById('bt-notes').value = '';
+      document.getElementById('bt-goal').value = '';
 
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-bulk-targets').classList.remove('hidden');
@@ -8133,7 +8525,15 @@
         body.notes = document.getElementById('bt-notes').value;
         hasAny = true;
       }
-
+      if (document.getElementById('chk-bt-goal').checked) {
+        const goalRaw = document.getElementById('bt-goal').value.trim();
+        if (goalRaw !== '') {
+          body.total_goal_hours = parseFloat(goalRaw);
+        } else {
+          body.clear_goal_hours = true;
+        }
+        hasAny = true;
+      }
       if (!hasAny) {
         alert('Check at least one field to update.');
         return;
@@ -9199,6 +9599,8 @@
       sidebar:             { slug: "UI-Night-Conditions-Sidebar",  title: "Night Conditions & Verdict Sidebar" },
       logbook_portfolio:   { slug: "UI-Session-Logbook",           anchor: "target-portfolio-left-pane", title: "Target Portfolio & Filtering" },
       logbook_sessions:    { slug: "UI-Session-Logbook",           anchor: "session-details--channel-breakdown-right-pane", title: "Session Micro-Management & Disk Links" },
+      target_resolve:      { slug: "UI-Session-Logbook",           anchor: "resolve-object-openngc--simbad", title: "Resolve Object (OpenNGC / SIMBAD)" },
+      target_goals:        { slug: "UI-Session-Logbook",           anchor: "goal--framing-preferences", title: "Goal & Framing Preferences" },
 
       // Equipment & Rigs (4 sub-panels)
       rigs:                { slug: "UI-Equipment-and-Rigs",        anchor: "assembled-optical-rigs-top-table", title: "Configured Optical Rigs" },

@@ -285,6 +285,27 @@ class OpenFolderReq(BaseModel):
     select_file: bool = False
 
 
+class FilterGoalItem(BaseModel):
+    filter_band: str
+    goal_hours: float
+
+
+class TargetCreateReq(BaseModel):
+    canonical_name: str
+    common_name: str = ""
+    target_type: str = "Unknown"
+    ra_deg: float
+    dec_deg: float
+    mag: float | None = None
+    major_arcmin: float | None = None
+    status: str = "Wish List"
+    notes: str = ""
+    goal_camera_mode: str = "OSC"
+    total_goal_hours: float | None = None
+    goal_optic_id: int | None = None
+    filter_goals: list[FilterGoalItem] = []
+
+
 class TargetUpdateReq(BaseModel):
     canonical_name: str
     common_name: str = ""
@@ -292,16 +313,24 @@ class TargetUpdateReq(BaseModel):
     ra_deg: float | None = None
     dec_deg: float | None = None
     mag: float | None = None
+    major_arcmin: float | None = None
     status: str = "In Progress"
     notes: str = ""
     force_merge: bool = False
+    goal_camera_mode: str | None = None
+    total_goal_hours: float | None = None
+    goal_optic_id: int | None = None
+    filter_goals: list[FilterGoalItem] | None = None
+
 
 class BulkTargetUpdateReq(BaseModel):
     target_ids: list[int]
     target_type: str | None = None
     status: str | None = None
     notes: str | None = None
-
+    total_goal_hours: float | None = None
+    clear_goal_hours: bool = False
+    
 
 class BulkSessionUpdateReq(BaseModel):
     session_ids: list[int]
@@ -712,6 +741,12 @@ def api_bulk_update_targets(req: BulkTargetUpdateReq):
         if not updates:
             return {"status": "ok", "updated": 0}
 
+        if req.clear_goal_hours:
+            updates.append("total_goal_hours = NULL")
+        elif req.total_goal_hours is not None:
+            updates.append("total_goal_hours = ?")
+            params.append(round(float(req.total_goal_hours), 2) if req.total_goal_hours > 0 else None)
+            
         updates.append("last_mod_datetime = ?")
         params.append(datetime.now().isoformat(timespec="seconds"))
         placeholders = ",".join("?" for _ in ids)
@@ -1038,11 +1073,29 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
         ra_val = round(float(req.ra_deg), 6) if req.ra_deg is not None else None
         dec_val = round(float(req.dec_deg), 6) if req.dec_deg is not None else None
         now_iso = datetime.now().isoformat(timespec="seconds")
+
+        maj_val = round(float(req.major_arcmin), 2) if req.major_arcmin is not None else None
+        cam_mode = req.goal_camera_mode.strip().upper() if req.goal_camera_mode else None
+        if cam_mode and cam_mode not in ("OSC", "MONO"):
+            raise HTTPException(status_code=400, detail="Camera mode must be 'OSC' or 'MONO'.")
+
+        total_goal_val = round(float(req.total_goal_hours), 2) if req.total_goal_hours and req.total_goal_hours > 0 else None
+
+        if req.filter_goals is not None:
+            sum_hrs = db.set_target_filter_goals(
+                target_id,
+                [g.dict() for g in req.filter_goals],
+                auto_commit=False,
+            )
+            if sum_hrs is not None:
+                total_goal_val = sum_hrs
+
         db.conn.execute(
             """
             UPDATE targets
             SET canonical_name = ?, common_name = ?, target_type = ?, ra_deg = ?, dec_deg = ?,
-                mag = ?, status = ?, notes = ?, last_mod_datetime = ?
+                mag = ?, major_arcmin = COALESCE(?, major_arcmin), status = ?, notes = ?,
+                goal_camera_mode = ?, total_goal_hours = ?, goal_optic_id = ?, last_mod_datetime = ?
             WHERE id = ?
             """,
             (
@@ -1052,8 +1105,12 @@ def api_update_target(target_id: int, req: TargetUpdateReq):
                 ra_val,
                 dec_val,
                 mag_val,
+                maj_val,
                 req.status.strip(),
                 req.notes.strip(),
+                cam_mode,
+                total_goal_val,
+                req.goal_optic_id,
                 now_iso,
                 target_id,
             ),
@@ -1078,6 +1135,7 @@ def api_delete_target(target_id: int):
                 detail=f"Cannot delete target: it still has {sess_count} associated session(s). Delete all sessions first.",
             )
 
+        db.conn.execute("DELETE FROM target_filter_goals WHERE target_id = ?", (target_id,))
         db.conn.execute("DELETE FROM targets WHERE id = ?", (target_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -1287,6 +1345,11 @@ def api_del_optic(item_id: int):
         cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM rigs WHERE optic_id = ?", (item_id,)).fetchone()["cnt"]
         if cnt > 0:
             raise HTTPException(status_code=409, detail=f"Cannot delete optic: used by {cnt} configured rig(s).")
+
+        goal_cnt = db.conn.execute("SELECT COUNT(*) AS cnt FROM targets WHERE goal_optic_id = ?", (item_id,)).fetchone()["cnt"]
+        if goal_cnt > 0:
+            raise HTTPException(status_code=409, detail=f"Cannot delete optic: referenced as goal optic by {goal_cnt} target(s).")
+
         db.conn.execute("DELETE FROM optics WHERE id = ?", (item_id,))
         db.conn.commit()
         return {"status": "ok"}
@@ -1742,6 +1805,8 @@ def api_save_plan_logbook(req: ExportPlanRequest):
                 dec_deg=item.dec_deg,
                 default_status="Planned",
             )
+            if (t_obj.status or "").strip().lower() == "wish list":
+                t_obj.status = "Planned"
             if not t_obj.common_name and item.common_name:
                 t_obj.common_name = item.common_name
             if t_obj.target_type == "Unknown" and item.target_type:
@@ -3508,3 +3573,147 @@ def api_calibration_folder_files_alias(path: str = Query("")):
         key=lambda x: x.lower()
     )
     return {"ok": True, "folder": str(p), "files": files, "count": len(files)}
+
+@router.get("/api/targets/resolve")
+def api_resolve_target(q: str = Query(..., min_length=2)):
+    query = q.strip()
+    q_low = query.lower()
+    q_compact = q_low.replace(" ", "").replace("-", "").replace("_", "")
+    results: list[dict] = []
+    seen_keys: set[str] = set()
+
+    # 1. Local OpenNGC CSV catalog (normalized match)
+    local_entries = load_openngc_catalog(CATALOG_PATH, min_size_arcmin=0.0)
+    for item in local_entries:
+        c_name = str(item.get("canonical_name") or "").strip()
+        common = str(item.get("common_name") or "").strip()
+        c_compact = c_name.lower().replace(" ", "").replace("-", "").replace("_", "")
+        com_compact = common.lower().replace(" ", "").replace("-", "").replace("_", "")
+
+        if (
+            q_low in c_name.lower()
+            or (common and q_low in common.lower())
+            or (q_compact and (q_compact in c_compact or (com_compact and q_compact in com_compact)))
+        ):
+            key = c_name.lower()
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            results.append({
+                "canonical_name": c_name,
+                "common_name": common,
+                "target_type": item.get("target_type") or "Unknown",
+                "ra_deg": item.get("ra_deg"),
+                "dec_deg": item.get("dec_deg"),
+                "mag": item.get("magnitude"),
+                "major_arcmin": item.get("major_arcmin"),
+                "source": "OpenNGC",
+            })
+            if len(results) >= 15:
+                break
+
+    # 2. Online fallback ONLY when local OpenNGC has 0 matches (avoids 9s lag on local hits)
+    if not results:
+        from planner_engine import _urlopen_with_ssl_fallback
+        import xml.etree.ElementTree as ET
+
+        # CDS Sesame name resolver (current host, fast timeout)
+        try:
+            sesame_url = f"https://cds.unistra.fr/cgi-bin/nph-sesame/-oxp/SNV?{urllib.parse.quote(query)}"
+            req = urllib.request.Request(sesame_url, headers={"User-Agent": "AstroLogbook/1.0"})
+            with _urlopen_with_ssl_fallback(req, timeout=5) as resp:
+                xml_text = resp.read().decode("utf-8", errors="ignore")
+            root = ET.fromstring(xml_text)
+            for resolver in root.findall(".//Resolver"):
+                jradeg = resolver.findtext("jradeg")
+                jdedeg = resolver.findtext("jdedeg")
+                oname = resolver.findtext("oname")
+                if jradeg and jdedeg and oname:
+                    c_name = " ".join(oname.split())
+                    if c_name.startswith("NAME "):
+                        c_name = c_name[5:].strip()
+                    key = c_name.lower()
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    results.append({
+                        "canonical_name": c_name,
+                        "common_name": query if query.lower() != c_name.lower() else "",
+                        "target_type": "Unknown",
+                        "ra_deg": round(float(jradeg), 6),
+                        "dec_deg": round(float(jdedeg), 6),
+                        "mag": None,
+                        "major_arcmin": None,
+                        "source": "Sesame",
+                    })
+                    break
+        except Exception as exc:
+            print(f"[RESOLVE SESAME ERROR] query='{query}': {exc}")
+
+    return {"ok": True, "query": query, "results": results}
+
+@router.post("/api/targets")
+def api_create_target(req: TargetCreateReq):
+    new_name = req.canonical_name.strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Canonical name cannot be empty.")
+
+    cam_mode = req.goal_camera_mode.strip().upper()
+    if cam_mode not in ("OSC", "MONO"):
+        raise HTTPException(status_code=400, detail="Camera mode must be 'OSC' or 'MONO'.")
+
+    db = get_db()
+    try:
+        exists = db.conn.execute(
+            "SELECT id FROM targets WHERE LOWER(canonical_name) = LOWER(?)",
+            (new_name,),
+        ).fetchone()
+        if exists:
+            raise HTTPException(status_code=409, detail=f"Target '{new_name}' already exists.")
+
+        canonical_type = db.ensure_target_type(req.target_type)
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        mag_val = round(float(req.mag), 2) if req.mag is not None else None
+        maj_val = round(float(req.major_arcmin), 2) if req.major_arcmin is not None else None
+        goal_hrs = round(float(req.total_goal_hours), 2) if req.total_goal_hours and req.total_goal_hours > 0 else None
+
+        cur = db.conn.execute(
+            """
+            INSERT INTO targets (
+                canonical_name, common_name, target_type, ra_deg, dec_deg,
+                mag, major_arcmin, status, notes, import_datetime, last_mod_datetime,
+                goal_camera_mode, total_goal_hours, goal_optic_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                new_name,
+                req.common_name.strip(),
+                canonical_type,
+                round(float(req.ra_deg), 6),
+                round(float(req.dec_deg), 6),
+                mag_val,
+                maj_val,
+                req.status.strip() or "Wish List",
+                req.notes.strip(),
+                now_iso,
+                now_iso,
+                cam_mode,
+                goal_hrs,
+                req.goal_optic_id,
+            ),
+        )
+        new_id = int(cur.lastrowid)
+
+        if req.filter_goals:
+            sum_hrs = db.set_target_filter_goals(
+                new_id,
+                [g.dict() for g in req.filter_goals],
+                auto_commit=False,
+            )
+            if sum_hrs is not None:
+                db.conn.execute("UPDATE targets SET total_goal_hours = ? WHERE id = ?", (sum_hrs, new_id))
+
+        db.conn.commit()
+        return {"status": "ok", "target_id": new_id}
+    finally:
+        db.close()

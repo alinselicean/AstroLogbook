@@ -223,7 +223,20 @@ class LogbookDatabase:
                 status TEXT DEFAULT 'In Progress',
                 notes TEXT DEFAULT '',
                 import_datetime TEXT,
-                last_mod_datetime TEXT
+                last_mod_datetime TEXT,
+                goal_camera_mode TEXT DEFAULT NULL,
+                total_goal_hours REAL DEFAULT NULL,
+                goal_optic_id INTEGER DEFAULT NULL,
+                FOREIGN KEY (goal_optic_id) REFERENCES optics(id) ON DELETE RESTRICT
+            );
+
+            CREATE TABLE IF NOT EXISTS target_filter_goals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_id INTEGER NOT NULL,
+                filter_band TEXT NOT NULL,
+                goal_hours REAL NOT NULL,
+                UNIQUE(target_id, filter_band),
+                FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE RESTRICT
             );
 
             CREATE TABLE IF NOT EXISTS sessions (
@@ -394,6 +407,13 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE targets ADD COLUMN import_datetime TEXT")
         if "last_mod_datetime" not in tgt_cols:
             self.conn.execute("ALTER TABLE targets ADD COLUMN last_mod_datetime TEXT")
+        if "goal_camera_mode" not in tgt_cols:
+            self.conn.execute("ALTER TABLE targets ADD COLUMN goal_camera_mode TEXT DEFAULT NULL")
+        if "total_goal_hours" not in tgt_cols:
+            self.conn.execute("ALTER TABLE targets ADD COLUMN total_goal_hours REAL DEFAULT NULL")
+        if "goal_optic_id" not in tgt_cols:
+            self.conn.execute(
+                "ALTER TABLE targets ADD COLUMN goal_optic_id INTEGER DEFAULT NULL REFERENCES optics(id) ON DELETE RESTRICT")
 
         sess_cols = {
             row["name"]
@@ -467,6 +487,7 @@ class LogbookDatabase:
             CREATE INDEX IF NOT EXISTS idx_dd_frames_size ON dedupe_frames(size_bytes);
             CREATE INDEX IF NOT EXISTS idx_dd_folders_path ON dedupe_folders(path);
             CREATE INDEX IF NOT EXISTS idx_q_items_qpath ON quarantine_items(quarantine_path);
+            CREATE INDEX IF NOT EXISTS idx_tfg_target_id ON target_filter_goals(target_id);
             """
         )
 
@@ -1247,6 +1268,59 @@ class LogbookDatabase:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def get_target_filter_goals(self, target_id: int) -> list[dict]:
+        rows = self.conn.execute(
+            """
+            SELECT id, target_id, filter_band, goal_hours
+            FROM target_filter_goals
+            WHERE target_id = ?
+            ORDER BY id ASC
+            """,
+            (int(target_id),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_target_filter_goals(
+        self,
+        target_id: int,
+        goals: list[dict],
+        auto_commit: bool = True,
+    ) -> float | None:
+        """
+        Replaces per-filter goals for a target.
+        If any valid rows exist, returns their sum (to keep total_goal_hours in sync);
+        otherwise returns None.
+        """
+        tid = int(target_id)
+        self.conn.execute("DELETE FROM target_filter_goals WHERE target_id = ?", (tid,))
+
+        cleaned: list[tuple[int, str, float]] = []
+        seen_bands: set[str] = set()
+        for g in goals or []:
+            band = str(g.get("filter_band") or "").strip()
+            try:
+                hrs = round(float(g.get("goal_hours") or 0.0), 2)
+            except (TypeError, ValueError):
+                hrs = 0.0
+            if not band or hrs <= 0:
+                continue
+            key = band.lower()
+            if key in seen_bands:
+                continue
+            seen_bands.add(key)
+            cleaned.append((tid, band, hrs))
+
+        if cleaned:
+            self.conn.executemany(
+                "INSERT INTO target_filter_goals (target_id, filter_band, goal_hours) VALUES (?, ?, ?)",
+                cleaned,
+            )
+
+        if auto_commit:
+            self.conn.commit()
+
+        return round(sum(x[2] for x in cleaned), 2) if cleaned else None
+
     def get_target_filter_breakdown(self, target_id: int) -> list[dict]:
         rows = self.conn.execute(
             """
@@ -1337,6 +1411,7 @@ class LogbookDatabase:
             t_type = t["target_type"] or "Unknown"
             acronym = type_map.get(t_type.lower()) or get_target_type_acronym(t_type)
 
+            filter_goals = self.get_target_filter_goals(tid)
             results.append({
                 "id": tid,
                 "canonical_name": t["canonical_name"],
@@ -1364,6 +1439,10 @@ class LogbookDatabase:
                 "has_archived_sessions": has_archived_sessions,
                 "import_datetime": t["import_datetime"],
                 "last_mod_datetime": t["last_mod_datetime"],
+                "goal_camera_mode": t["goal_camera_mode"],
+                "total_goal_hours": t["total_goal_hours"],
+                "goal_optic_id": t["goal_optic_id"],
+                "filter_goals": filter_goals,
             })
 
         return results

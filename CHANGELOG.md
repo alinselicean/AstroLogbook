@@ -2,6 +2,30 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.4.7] - 2026-12-25
+
+### Added
+- **Wish List Targets:** Added support for adding planned targets directly to the portfolio with status `Wish List` (no dummy sessions required), keeping KPIs, sorting, and yearly stats clean.
+- **Target & Per-Filter Goals:** Added total integration goal tracking in the target header and per-filter progress bars under *Integration by Filter Channel* (including `0.0h / Y.Yh` rows for bands with no logged sessions yet).
+- **DSS2 Framing Preview:** Added an automated *Framing Preview (DSS2)* panel with an FOV rectangle overlay (using the target's goal optic or preferred optic) for `Wish List` and `Planned` targets that have coordinates and no logged sessions.
+- **Planner `WISH` Badge & Priority:** `Wish List` targets are pinned to the top of the Target Planner candidate list with an amber `WISH` badge and subtle left accent border.
+- **`Wish List only` Filter:** Added a compact `Wish List only` checkbox in the Target Planner controls to filter exclusively for wish list targets.
+- **Help Topics:** Added `target_resolve` and `target_goals` entries to `HELP_TOPICS`.
+
+### Changed
+- **Auto-Transition to `Planned`:** Saving a `Wish List` target into a real night via **Target Planner → Save to Logbook** now automatically transitions its status from `Wish List` to `Planned`.
+- **Target Resolver (`GET /api/targets/resolve`):** Improved local OpenNGC matching with normalized comparisons (handling spacing/hyphens, e.g., `M31` / `M 31`, `NGC7000` / `NGC 7000`) and switched the online fallback to CDS Sesame only when no local matches are found.
+
+## [1.4.6] - 2026-12-25
+
+### Added
+- **Folder-Based Session Grouping:** Added grouping of sessions based on disk folder structure.
+- **Native Thumbnail Picker:** Added a native picker for selecting custom target thumbnails.
+- **Missing Files Badge:** Added a badge indicator when linked session files are missing from disk.
+
+### Changed
+- **DB Xplorer Improvements:** (Renamed DB Explorer & Maintenance to DB Xplorer) - General enhancements and usability improvements in DB Xplorer.
+
 ## [1.4.5] - 2026-12-24
 - CI/CD: Added automated builds for Linux (`AstroLogbook-linux`) and macOS (`AstroLogbook-macos`) alongside Windows (`AstroLogbook.exe`)
 - No functional changes from v1.4.4

@@ -59,6 +59,7 @@ class RigOpticalProfile:
     fov_w_arcmin: float
     fov_h_arcmin: float
     pixel_scale_arcsec: float
+    is_optic_preferred: bool = False
 
 
 @dataclass
@@ -121,6 +122,7 @@ def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
         fov_w_arcmin=round(fov_w_arcmin, 1),
         fov_h_arcmin=round(fov_h_arcmin, 1),
         pixel_scale_arcsec=round(scale_arcsec, 2),
+        is_optic_preferred=bool(rig_row.get("is_optic_preferred", 0)),
     )
 
 

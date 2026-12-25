@@ -1264,6 +1264,22 @@ def api_toggle_rig_active(rig_id: int, body: dict):
     finally:
         db.close()
 
+@router.patch("/api/equipment/optics/{item_id}/preferred")
+def api_toggle_optic_preferred(item_id: int, body: dict):
+    is_preferred = 1 if bool((body or {}).get("is_preferred", True)) else 0
+    db = get_db()
+    try:
+        exists = db.conn.execute("SELECT id FROM optics WHERE id = ?", (item_id,)).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Optic not found.")
+        db.conn.execute("UPDATE optics SET is_preferred = 0")
+        if is_preferred:
+            db.conn.execute("UPDATE optics SET is_preferred = 1 WHERE id = ?", (item_id,))
+        db.conn.commit()
+        return {"status": "ok", "optic_id": item_id, "is_preferred": bool(is_preferred)}
+    finally:
+        db.close()
+
 @router.delete("/api/equipment/optics/{item_id}")
 def api_del_optic(item_id: int):
     db = get_db()

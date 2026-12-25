@@ -3903,7 +3903,7 @@
 
       document.getElementById('edit-s-date').value = s.session_date || getLocalTodayIso();
 
-      const rigSel = document.getElementById('edit-s-rig');
+      const rigSel = document.getElementById('bs-rig');
       const camSel = document.getElementById('edit-s-camera');
       const rigObj = STATE.rigs.find(r => r.rig_id === s.rig_id);
       const defaultCamLabel = rigObj ? `Default (${rigObj.camera_name})` : 'Default (Rig Camera)';
@@ -3912,8 +3912,8 @@
           `<option value="${c.id}" ${c.id === s.camera_id ? 'selected' : ''}>${c.name} ${Boolean(c.is_mono) ? '[MONO]' : '[OSC]'}</option>`
         ).join('');
         
-        rigSel.innerHTML = `<option value="">Unassigned Rig</option>` +
-        STATE.rigs.map(r => `<option value="${r.rig_id}" ${r.rig_id === s.rig_id ? 'selected' : ''}>${r.rig_name}</option>`).join('');
+      rigSel.innerHTML = `<option value="">Unassigned Rig</option>` +
+      STATE.rigs.map(r => `<option value="${r.rig_id}" ${r.rig_id === s.rig_id ? 'selected' : ''}>${r.is_optic_preferred ? '★ ' : ''}${r.rig_name}</option>`).join('');
 
       const fltSel = document.getElementById('edit-s-filter');
       const curFlt = s.filter_name || 'No Filter';
@@ -6109,7 +6109,7 @@
           <td class="py-2 px-3 font-bold text-slate-100">
             <span class="mr-2 align-middle">${r.rig_name}</span>${sensorBadgeHtml(r.is_mono)}
           </td>
-          <td class="py-2 px-3 text-slate-300">${r.optic_name}</td>
+          <td class="py-2 px-3 text-slate-300">${r.is_optic_preferred ? '<span class="text-amber-400 mr-1" title="Uses preferred optic">★</span>' : ''}${r.optic_name}</td>
           <td class="py-2 px-3 text-slate-300">${r.camera_name}</td>
           <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">${r.filter_name}</span></td>
           <td class="py-2 px-3 text-center">${r.effective_focal_mm} mm</td>
@@ -6124,15 +6124,20 @@
       `;
       }).join('');
 
-      document.getElementById('optics-list').innerHTML = STATE.equipment.optics.map(o => `
+      document.getElementById('optics-list').innerHTML = STATE.equipment.optics.map(o => {
+        const isPref = Boolean(o.is_preferred);
+        const starBtn = `<button onclick="event.stopPropagation(); toggleOpticPreferred(${o.id}, ${!isPref})" title="${isPref ? 'Unset preferred optic' : 'Set as preferred optic'}"
+          class="p-1 rounded transition cursor-pointer ${isPref ? 'text-amber-400 hover:text-amber-300' : 'text-slate-600 hover:text-amber-300'}">${isPref ? '★' : '☆'}</button>`;
+        return `
         <div ondblclick="openEditEquip('optics', ${o.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
-          <span>${o.name} (${o.focal_length_mm}mm ×${o.reducer_factor})</span>
+          <span class="flex items-center gap-1.5">${starBtn}<span>${o.name} (${o.focal_length_mm}mm ×${o.reducer_factor})</span></span>
           <span class="flex items-center gap-1 shrink-0">
             <button onclick="openEditEquip('optics', ${o.id})" title="Edit Optic" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
             <button onclick="delEquip('optics', ${o.id})" title="Delete Optic" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
           </span>
         </div>
-      `).join('');
+      `;
+      }).join('');
 
       document.getElementById('cameras-list').innerHTML = STATE.equipment.cameras.map(c => `
         <div ondblclick="openEditEquip('cameras', ${c.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
@@ -6173,6 +6178,28 @@
 
         renderEquipmentTab();
         renderPlannerRigsStrip();
+      }
+    }
+
+    async function toggleOpticPreferred(opticId, nextPreferred) {
+      const res = await fetch(`/api/equipment/optics/${opticId}/preferred`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_preferred: Boolean(nextPreferred) })
+      });
+      if (res.ok) {
+        STATE.equipment.optics.forEach(o => {
+          o.is_preferred = (o.id === opticId && nextPreferred) ? 1 : 0;
+        });
+        STATE.rigs.forEach(r => {
+          const opt = STATE.equipment.optics.find(o => o.name === r.optic_name);
+          r.is_optic_preferred = Boolean(opt && opt.is_preferred);
+        });
+        renderEquipmentTab();
+        renderPlannerRigsStrip();
+
+        CALC_INITIALIZED = false;
+        MOSAIC_STATE.initialized = false;
       }
     }
 
@@ -6413,7 +6440,7 @@
               <input type="checkbox" ${isChecked ? 'checked' : ''}
                 onchange="toggleActiveRig(${r.rig_id}, this.checked, this)"
                 class="accent-sky-400 shrink-0 cursor-pointer" />
-              <span class="font-semibold truncate">${r.rig_name}</span>
+              <span class="font-semibold truncate">${r.is_optic_preferred ? '<span class="text-amber-400 mr-1" title="Preferred optic">★</span>' : ''}${r.rig_name}</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0 text-[11px]">
               <span class="text-slate-400 truncate max-w-[115px]">${r.camera_name}</span>
@@ -6887,7 +6914,7 @@
 
           const recBin = c.recommended_binning || 1;
           const pills = [
-            `<span class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/25">${c.rig.rig_name}</span>`,
+            `<span class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/25">${c.rig.is_optic_preferred ? '<span class="text-amber-400 mr-0.5" title="Preferred optic">★</span>' : ''}${c.rig.rig_name}</span>`,
             `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-purple-500/15 text-purple-300 border border-purple-400/25">${abbreviateFilterName(c.rig.filter_name)}</span>`,
             recBin > 1 ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold">${recBin}×${recBin}</span>` : '',
             `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-900 text-slate-300 border border-slate-700/80">Vis ${c.useful_hours}h</span>`,
@@ -6939,8 +6966,8 @@
             onContextMenu: (e) => {
               setFovTarget(c);
               const rigMenuItems = STATE.rigs.map(r => ({
-                label: `Add with ${r.rig_name} (${r.filter_name})`,
-                action: async () => {
+                  label: `Add with ${r.is_optic_preferred ? '★ ' : ''}${r.rig_name} (${r.filter_name})`,
+                  action: async () => {
                   let alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
                   if (!alt) {
                     STATE.activeRigIds.add(r.rig_id);
@@ -7117,7 +7144,7 @@
 
       STATE.plan.forEach((p, idx) => {
         const rigOptions = STATE.rigs.map(r =>
-          `<option value="${r.rig_id}" ${r.rig_id === p.rig.rig_id ? 'selected' : ''}>${r.rig_name}</option>`
+          `<option value="${r.rig_id}" ${r.rig_id === p.rig.rig_id ? 'selected' : ''}>${r.is_optic_preferred ? '★ ' : ''}${r.rig_name}</option>`
         ).join('');
 
         const curFilter = p.chosen_filter || p.rig.filter_name;
@@ -7134,7 +7161,7 @@
         tr.oncontextmenu = (e) => {
           setFovTarget(p);
           const assignItems = STATE.rigs.map(r => ({
-            label: `Assign Rig: ${r.rig_name} (${r.filter_name})`,
+            label: `Assign Rig: ${r.is_optic_preferred ? '★ ' : ''}${r.rig_name} (${r.filter_name})`,
             action: () => reassignRig(idx, r.rig_id)
           }));
           showContextMenu(e, [
@@ -8137,7 +8164,7 @@
       // Populate dropdowns
       const rigSel = document.getElementById('bs-rig');
       rigSel.innerHTML = `<option value="">Unassigned Rig</option>` +
-        STATE.rigs.map(r => `<option value="${r.rig_id}">${r.rig_name}</option>`).join('');
+        STATE.rigs.map(r => `<option value="${r.rig_id}">${r.is_optic_preferred ? '★ ' : ''}${r.rig_name}</option>`).join('');
 
       const camSel = document.getElementById('bs-camera');
       camSel.innerHTML = `<option value="">Default (Rig Camera)</option>` +
@@ -11969,14 +11996,16 @@
     function initAstroCalculators() {
       const sel = document.getElementById('calc-rig-preset');
       if (sel && !CALC_INITIALIZED && Array.isArray(STATE.rigs)) {
+        sel.innerHTML = '<option value="">-- Custom Parameters --</option>';
         STATE.rigs.forEach(r => {
           const opt = document.createElement('option');
           opt.value = String(r.rig_id);
-          opt.textContent = `${r.rig_name} (${r.effective_focal_mm}mm • ${r.pixel_scale_arcsec}"/px)`;
+          opt.textContent = `${r.is_optic_preferred ? '★ ' : ''}${r.rig_name} (${r.effective_focal_mm}mm • ${r.pixel_scale_arcsec}"/px)`;
           sel.appendChild(opt);
         });
         if (STATE.rigs.length > 0) {
-          sel.value = String(STATE.rigs[0].rig_id);
+          const prefRig = STATE.rigs.find(r => r.is_active !== false && r.is_optic_preferred) || STATE.rigs[0];
+          sel.value = String(prefRig.rig_id);
           applyCalcRigPreset(sel.value);
           CALC_INITIALIZED = true;
           return;
@@ -12288,13 +12317,14 @@
           STATE.rigs.forEach(r => {
             const opt = document.createElement('option');
             opt.value = String(r.rig_id);
-            opt.textContent = `${r.rig_name} (${r.fov_w_arcmin}'×${r.fov_h_arcmin}')`;
+            opt.textContent = `${r.is_optic_preferred ? '★ ' : ''}${r.rig_name} (${r.fov_w_arcmin}'×${r.fov_h_arcmin}')`;
             rigSel.appendChild(opt);
           });
           if (STATE.rigs.length > 0) {
-            rigSel.value = String(STATE.rigs[0].rig_id);
-            MOSAIC_STATE.panelWarcmin = Number(STATE.rigs[0].fov_w_arcmin) || 120;
-            MOSAIC_STATE.panelHarcmin = Number(STATE.rigs[0].fov_h_arcmin) || 80;
+            const prefRig = STATE.rigs.find(r => r.is_active !== false && r.is_optic_preferred) || STATE.rigs[0];
+            rigSel.value = String(prefRig.rig_id);
+            MOSAIC_STATE.panelWarcmin = Number(prefRig.fov_w_arcmin) || 120;
+            MOSAIC_STATE.panelHarcmin = Number(prefRig.fov_h_arcmin) || 80;
           }
         }
 

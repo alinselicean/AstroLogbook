@@ -2,6 +2,11 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.5.1] - 2026-12-26
+
+### Fixed
+- Fixed GitHub Release workflow (`release.yml`) glob pattern so packaged binaries from `dist/` (`AstroLogbook.exe`, `AstroLogbook-linux`, `AstroLogbook-macos`) are uploaded alongside `VERSION`.
+
 ## [1.5.0] - 2026-12-26
 
 ### Added

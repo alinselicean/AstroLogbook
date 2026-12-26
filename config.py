@@ -8,6 +8,10 @@ DEFAULT_CONFIG = {
     "obs_lat": 46.57,
     "obs_lon": 23.79,
     "min_altitude_deg": 25.0,
+    "horizon_profile": {
+        "N": 25, "NE": 25, "E": 25, "SE": 25,
+        "S": 25, "SW": 25, "W": 25, "NW": 25,
+    },
     "min_total_exposure_min": 0.0,
     "exclude_keywords": ["dark", "flat", "bias", "calib", "master", "reject", "bad", "trash", "test"],
     "dedupe": {

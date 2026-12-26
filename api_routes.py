@@ -413,6 +413,7 @@ class PlanRequest(BaseModel):
     top_n: int = 5
     source: str = "local"
     rig_ids: list[int] = []
+    horizon_profile: dict[str, float | None] | None = None
 
 
 class ExportPlanItem(BaseModel):
@@ -989,6 +990,7 @@ def api_target_tonight_preview(target_id: int, rig_id: int | None = None, filter
                 "meridian_flip_needed": rec.meridian_flip_needed,
                 "meridian_flip_note": rec.meridian_flip_note,
                 "alt_curve": rec.alt_curve or [],
+                "visible_sectors": rec.visible_sectors or [],
                 "fov_fill_pct": rec.fov_fill_pct,
                 "reason_summary": rec.reason_summary,
                 "recommended_binning": rec.recommended_binning,
@@ -1629,7 +1631,16 @@ def api_download_catalog():
 def api_evaluate_night(req: PlanRequest):
     db = get_db()
     try:
-        config_mgr.save({"obs_lat": req.lat, "obs_lon": req.lon, "min_altitude_deg": req.min_alt})
+        cfg_updates = {
+            "obs_lat": req.lat,
+            "obs_lon": req.lon,
+            "min_altitude_deg": req.min_alt,
+        }
+        if req.horizon_profile is not None:
+            cfg_updates["horizon_profile"] = req.horizon_profile
+        config_mgr.save(cfg_updates)
+
+        # config_mgr.save({"obs_lat": req.lat, "obs_lon": req.lon, "min_altitude_deg": req.min_alt})
         all_rigs = [compute_rig_optical_profile(r) for r in db.get_rigs_full_specs()]
         selected_rigs = [r for r in all_rigs if not req.rig_ids or r.rig_id in req.rig_ids]
 
@@ -1675,6 +1686,7 @@ def api_evaluate_night(req: PlanRequest):
             min_alt_deg=req.min_alt,
             top_n_per_rig=req.top_n,
             hourly_cloud_map=weather_details.get("hourly_clouds"),
+            horizon_profile=req.horizon_profile if req.horizon_profile is not None else config_mgr.data.get("horizon_profile"),
         )
 
         def serialize_rec(rec):
@@ -1711,6 +1723,7 @@ def api_evaluate_night(req: PlanRequest):
                 "meridian_flip_needed": rec.meridian_flip_needed,
                 "meridian_flip_note": rec.meridian_flip_note,
                 "alt_curve": rec.alt_curve or [],
+                "visible_sectors": rec.visible_sectors or [],
                 "fov_fill_pct": rec.fov_fill_pct,
                 "reason_summary": rec.reason_summary,
                 "is_suggested": rec.is_suggested,

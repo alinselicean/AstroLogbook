@@ -93,7 +93,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download all build artifacts

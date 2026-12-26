@@ -99,6 +99,7 @@ class TargetRecommendation:
     meridian_flip_needed: bool = False
     meridian_flip_note: str = ""
     alt_curve: list[dict] = None
+    visible_sectors: list[str] = None  # Cardinal sectors where target spends >= 30 min above min_alt
 
 def compute_rig_optical_profile(rig_row: dict) -> RigOpticalProfile:
     eff_focal = max(1.0, float(rig_row["focal_length_mm"]) * float(rig_row.get("reducer_factor", 1.0)))
@@ -947,6 +948,7 @@ def score_candidate_for_rig(
     meridian_flip_needed: bool = False,
     meridian_flip_note: str = "",
     alt_curve: list[dict] = None,
+    visible_sectors: list[str] = None,
 ) -> TargetRecommendation:
     fov_diag = math.hypot(rig.fov_w_arcmin, rig.fov_h_arcmin)
     fov_min_side = min(rig.fov_w_arcmin, rig.fov_h_arcmin)
@@ -1067,6 +1069,7 @@ def score_candidate_for_rig(
         meridian_flip_needed=meridian_flip_needed,
         meridian_flip_note=meridian_flip_note,
         alt_curve=alt_curve or [],
+        visible_sectors=visible_sectors or [],
     )
 
 
@@ -1079,6 +1082,7 @@ def evaluate_all_visible_targets(
     min_alt_deg: float = 25.0,
     top_n_per_rig: int = 5,
     hourly_cloud_map: dict[str, int] | None = None,
+    horizon_profile: dict[str, float | None] | None = None,
 ) -> tuple[list[TargetRecommendation], dict[tuple[int, str], TargetRecommendation]]:
     dark_ts: list[datetime] = night_info["dark_timestamps"]
     if not dark_ts or not candidates or not rigs:
@@ -1109,15 +1113,31 @@ def evaluate_all_visible_targets(
         ra = c["ra_deg"]
         dec = c["dec_deg"]
         above_timestamps: list[datetime] = []
+        sector_counts: dict[str, int] = {}
         max_alt = -90.0
 
         for dt in dark_ts:
             jd = _julian_date(dt)
-            alt, _ = _alt_az_deg(ra, dec, lat_deg, lon_deg, jd)
-            if alt >= min_alt_deg:
+            alt, az = _alt_az_deg(ra, dec, lat_deg, lon_deg, jd)
+            sec = _az_to_cardinal(az)
+            # If horizon_profile is provided, use per-sector min_alt (None = blocked sector)
+            if horizon_profile is not None:
+                sec_min = horizon_profile.get(sec, min_alt_deg)
+                is_visible = (sec_min is not None) and (alt >= float(sec_min))
+            else:
+                is_visible = alt >= min_alt_deg
+
+            if is_visible:
                 above_timestamps.append(dt)
+                sector_counts[sec] = sector_counts.get(sec, 0) + 1
             if alt > max_alt:
                 max_alt = alt
+
+        # Keep sectors where the target stays above min_alt for at least 30 min (2 steps of 15 min)
+        visible_sectors = [sec for sec in CARDINAL_POINTS_8 if sector_counts.get(sec, 0) >= 2]
+        if not visible_sectors and sector_counts:
+            # Fallback for fast/short passes: include the dominant sector
+            visible_sectors = [max(sector_counts, key=sector_counts.get)]
 
         useful_hours = len(above_timestamps) * 0.25
         if useful_hours < 1.0:
@@ -1173,6 +1193,7 @@ def evaluate_all_visible_targets(
             flip_needed,
             flip_note,
             curve_pts,
+            visible_sectors,
         ))
 
     lookup_map: dict[tuple[int, str], TargetRecommendation] = {}
@@ -1182,7 +1203,7 @@ def evaluate_all_visible_targets(
     for rig in rigs:
         for (
             c, useful_hours, max_alt, current_alt, current_az, current_dir,
-            transit_str, win_start, win_end, moon_sep, flip_needed, flip_note, curve_pts
+            transit_str, win_start, win_end, moon_sep, flip_needed, flip_note, curve_pts, visible_sectors
         ) in vis_cache:
             rec = score_candidate_for_rig(
                 rig=rig,
@@ -1202,6 +1223,7 @@ def evaluate_all_visible_targets(
                 meridian_flip_needed=flip_needed,
                 meridian_flip_note=flip_note,
                 alt_curve=curve_pts,
+                visible_sectors=visible_sectors,
             )
             t_key = c["canonical_name"].lower()
             lookup_map[(rig.rig_id, t_key)] = rec

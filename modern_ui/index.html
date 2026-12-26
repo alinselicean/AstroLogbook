@@ -186,6 +186,223 @@
       background: #4ade80;
       color: #020804;
     }
+
+    /* Azimuth sector compass filter (Planner UI prototype) */
+    .az-compass-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .az-compass-svg {
+      display: block;
+      user-select: none;
+    }
+    .az-compass-ring {
+      fill: rgba(2, 6, 23, 0.85);
+      stroke: rgba(148, 163, 184, 0.35);
+      stroke-width: 1.5;
+    }
+    .az-sector {
+      fill: rgba(15, 23, 42, 0.65);
+      stroke: rgba(148, 163, 184, 0.25);
+      stroke-width: 0.9;
+      cursor: pointer;
+      transition: fill 0.15s ease, stroke 0.15s ease;
+    }
+    .az-sector:hover {
+      fill: rgba(56, 189, 248, 0.22);
+      stroke: rgba(56, 189, 248, 0.65);
+    }
+    .az-sector.active {
+      fill: rgba(56, 189, 248, 0.48);
+      stroke: #38bdf8;
+    }
+    .az-label {
+      fill: #f59e0b; /* Amber-500 for primary cardinals (N, E, S, W) */
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    .az-label-sub {
+      fill: #fef9c3; /* Pale yellow (Yellow-100) for intercardinals (NE, SE, SW, NW) */
+      opacity: 0.78;
+      font-size: 7px;
+      font-weight: 600;
+    }
+    /* Exploded Horizon Profile Popover */
+    .hrz-badge {
+      position: absolute;
+      bottom: -2px;
+      left: -2px;
+      background: #f59e0b;
+      color: #0f172a;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+    }
+    .hrz-popover {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 6, 23, 0.65);
+      backdrop-filter: blur(4px);
+    }
+    .hrz-popover.hidden {
+      display: none;
+    }
+    .hrz-card {
+      width: 424px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 1.25rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      padding: 16px 18px;
+    }
+    .hrz-ring-grid {
+      position: relative;
+      width: 380px;
+      height: 380px;
+      margin: 6px auto 12px;
+    }
+    .hrz-big-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .hrz-slice {
+      fill: rgba(15, 23, 42, 0.88);
+      stroke: rgba(71, 85, 105, 0.65);
+      stroke-width: 1.2;
+      cursor: pointer;
+      transition: fill 0.15s ease, stroke 0.15s ease;
+    }
+    .hrz-slice:hover {
+      fill: rgba(30, 58, 138, 0.55);
+      stroke: rgba(56, 189, 248, 0.75);
+    }
+    .hrz-slice.active {
+      fill: rgba(14, 116, 144, 0.52);
+      stroke: rgba(56, 189, 248, 0.9);
+    }
+    .hrz-slice-overlay {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      pointer-events: none;
+    }
+    .hrz-slice-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    }
+    .hrz-slice-label.primary {
+      color: #f59e0b; /* Amber-500 for N, E, S, W */
+    }
+    .hrz-slice-label.sub {
+      color: #fef9c3; /* Pale yellow for NE, SE, SW, NW */
+      opacity: 0.85;
+      font-size: 11px;
+    }
+    .hrz-slice-input {
+      pointer-events: auto;
+      width: 48px;
+      background: rgba(2, 6, 23, 0.88);
+      border: 1px solid rgba(100, 116, 139, 0.65);
+      border-radius: 6px;
+      padding: 2px 3px;
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: #f8fafc;
+      outline: none;
+    }
+    .hrz-slice-input:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+    }
+    .hrz-slice-input:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    .hrz-center-node {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 102px;
+      height: 102px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(56, 189, 248, 0.5);
+      background: rgba(2, 6, 23, 0.96);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      box-shadow: 0 0 18px rgba(2, 6, 23, 0.85);
+    }
+    .az-center-btn {
+      fill: #0f172a;
+      stroke: rgba(148, 163, 184, 0.45);
+      stroke-width: 1.2;
+      cursor: pointer;
+      transition: fill 0.15s ease, stroke 0.15s ease;
+    }
+    .az-center-btn:hover {
+      fill: rgba(56, 189, 248, 0.22);
+      stroke: #38bdf8;
+    }
+    .az-center-label {
+      fill: #e2e8f0;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    /* Theme overrides for Azimuth compass */
+    html.red-mode .az-sector:hover {
+      fill: rgba(239, 68, 68, 0.24);
+      stroke: rgba(248, 113, 113, 0.7);
+    }
+    html.red-mode .az-sector.active {
+      fill: rgba(239, 68, 68, 0.52);
+      stroke: #ef4444;
+    }
+    html.red-mode .az-center-btn:hover {
+      fill: rgba(239, 68, 68, 0.24);
+      stroke: #ef4444;
+    }
+
+    html.crt-green .az-sector:hover {
+      fill: rgba(74, 222, 128, 0.22);
+      stroke: rgba(74, 222, 128, 0.7);
+    }
+    html.crt-green .az-sector.active {
+      fill: rgba(74, 222, 128, 0.48);
+      stroke: #4ade80;
+    }
+    html.crt-green .az-center-btn:hover {
+      fill: rgba(74, 222, 128, 0.22);
+      stroke: #4ade80;
+    }
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden" onclick="hideContextMenu()">
@@ -1010,59 +1227,59 @@
       <main id="view-planner" class="hidden flex-1 flex-col gap-3 overflow-hidden">
         <div class="flex gap-3.5 shrink-0 items-stretch min-w-0">
           <!-- LEFT BOX: NIGHT, LOCATION & CATALOG SETTINGS (DYNAMIC FLEX-1) -->
-          <div class="flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex flex-col justify-between gap-2 text-xs">
-            <!-- Row 1: Night Date & Observatory Coordinates -->
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-slate-400">Night Date:</span>
-              <button onclick="shiftPlanDate(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">◄</button>
-              <input id="plan-date" type="date" onchange="runPlanner()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
-              <button onclick="shiftPlanDate(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">►</button>
-
-              <span class="text-slate-400 ml-1">Lat:</span>
-              <input id="plan-lat" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
-              <span class="text-slate-400">Lon:</span>
-              <input id="plan-lon" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
-              <button onclick="detectLocation()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Detect Location...</button>
-            </div>
-
-            <!-- Row 2: Elevation / Top N + Space reserved for Advanced Target Filters -->
-            <div id="planner-filters-row" class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-800/60">
-              <span class="text-slate-400">Min Alt (°):</span>
-              <input id="plan-min-alt" type="number" value="25" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center font-mono" />
-
-              <span class="text-slate-400 ml-1">Top N:</span>
-              <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center font-mono text-slate-100" />
-
-              <select id="plan-flt-type" onchange="renderCandidates(true)" title="Filter by Object Type"
-                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                <option value="All">All Types</option>
-              </select>
-
-              <select id="plan-flt-mag" onchange="renderCandidates(true)" title="Maximum Magnitude"
-                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
-                <option value="99">Any Mag</option>
-                <option value="8">Mag ≤ 8.0</option>
-                <option value="10">Mag ≤ 10.0</option>
-                <option value="12">Mag ≤ 12.0</option>
-                <option value="14">Mag ≤ 14.0</option>
-              </select>
-
-              <select id="plan-flt-moon" onchange="renderCandidates(true)" title="Moon Separation Safety"
-                class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-                <option value="all">Moon: Any</option>
-                <option value="safe">Moon: Safe Only</option>
-                <option value="nowarn">Moon: No High Risk</option>
-              </select>
-            </div>
-
-            <label class="inline-flex items-center gap-1.5 self-start text-[11px] font-semibold text-amber-300 cursor-pointer whitespace-nowrap hover:text-amber-200 transition">
-              <input id="flt-plan-wish-only" type="checkbox" onchange="renderCandidates(true)" class="accent-amber-400 cursor-pointer" />
-              Wish List only
-            </label>
-
-            <!-- Row 3: Source Catalog (Left) & Load Targets CTA (Right) -->
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+          <div class="flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex items-start gap-4 text-xs">
+            <!-- Left column: compact filter rows -->
+            <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
+              <!-- Row 1: Night Date & Observatory Coordinates -->
               <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-400">Night Date:</span>
+                <button onclick="shiftPlanDate(-1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">◄</button>
+                <input id="plan-date" type="date" onchange="runPlanner()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+                <button onclick="shiftPlanDate(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">►</button>
+
+                <span class="text-slate-400 ml-1">Lat:</span>
+                <input id="plan-lat" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+                <span class="text-slate-400">Lon:</span>
+                <input id="plan-lon" type="number" step="0.01" class="w-18 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+                <button onclick="detectLocation()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Detect Location...</button>
+              </div>
+
+              <!-- Row 2: Elevation / Top N / Type / Mag / Moon / Wish List only -->
+              <div id="planner-filters-row" class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-800/60">
+                <input id="plan-min-alt" type="hidden" value="25" />
+
+                <span class="text-slate-400 ml-1">Top N:</span>
+                <input id="plan-top-n" type="number" min="1" max="25" value="5" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-center font-mono text-slate-100" />
+
+                <select id="plan-flt-type" onchange="renderCandidates(true)" title="Filter by Object Type"
+                  class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <option value="All">All Types</option>
+                </select>
+
+                <select id="plan-flt-mag" onchange="renderCandidates(true)" title="Maximum Magnitude"
+                  class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono">
+                  <option value="99">Any Mag</option>
+                  <option value="8">Mag ≤ 8.0</option>
+                  <option value="10">Mag ≤ 10.0</option>
+                  <option value="12">Mag ≤ 12.0</option>
+                  <option value="14">Mag ≤ 14.0</option>
+                </select>
+
+                <select id="plan-flt-moon" onchange="renderCandidates(true)" title="Moon Separation Safety"
+                  class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                  <option value="all">Moon: Any</option>
+                  <option value="safe">Moon: Safe Only</option>
+                  <option value="nowarn">Moon: No High Risk</option>
+                </select>
+
+                <label class="inline-flex items-center gap-1.5 ml-1 text-[11px] font-semibold text-amber-300 cursor-pointer whitespace-nowrap hover:text-amber-200 transition">
+                  <input id="flt-plan-wish-only" type="checkbox" onchange="renderCandidates(true)" class="accent-amber-400 cursor-pointer" />
+                  Wish List only
+                </label>
+              </div>
+
+              <!-- Row 3: Source Catalog (extra space reserved on the right for future filters) -->
+              <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
                 <span class="text-slate-400">Source catalog:</span>
                 <select id="plan-source" onchange="updateCatalogStatusText()" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
                   <option value="online" selected>Online (SIMBAD / Cloud) + Logbook</option>
@@ -1073,13 +1290,48 @@
                   Download Local CSV
                 </button>
               </div>
+            </div>
 
-              <!-- Contextual help container for night parameters & catalog source -->
-              <div data-help="planner_controls" class="flex items-center gap-2">
-                <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20 cursor-pointer">
-                  Load Targets
-                </button>
+            <!-- Right column: Azimuth compass with Help badge (top-right) + Load Targets CTA (bottom, right-aligned) -->
+            <div class="flex flex-col items-end justify-between gap-2 shrink-0 self-stretch">
+              <div class="relative pt-1 pr-1">
+                <div id="planner-az-compass-wrap" onclick="openHorizonPopover()" class="az-compass-wrap cursor-pointer" title="Click to configure custom per-direction Min Alt horizon profile">
+                  <svg id="planner-az-compass" class="az-compass-svg" viewBox="0 0 100 100" width="92" height="92" role="group" aria-label="Azimuth direction filter">
+                    <circle cx="50" cy="50" r="46" class="az-compass-ring" />
+
+                    <g id="az-compass-sectors">
+                      <path data-sector="N"  class="az-sector" d="M 50 50 L 32.4 7.5 A 46 46 0 0 1 67.6 7.5 Z" />
+                      <path data-sector="NE" class="az-sector" d="M 50 50 L 67.6 7.5 A 46 46 0 0 1 92.5 32.4 Z" />
+                      <path data-sector="E"  class="az-sector" d="M 50 50 L 92.5 32.4 A 46 46 0 0 1 92.5 67.6 Z" />
+                      <path data-sector="SE" class="az-sector" d="M 50 50 L 92.5 67.6 A 46 46 0 0 1 67.6 92.5 Z" />
+                      <path data-sector="S"  class="az-sector" d="M 50 50 L 67.6 92.5 A 46 46 0 0 1 32.4 92.5 Z" />
+                      <path data-sector="SW" class="az-sector" d="M 50 50 L 32.4 92.5 A 46 46 0 0 1 7.5 67.6 Z" />
+                      <path data-sector="W"  class="az-sector" d="M 50 50 L 7.5 67.6 A 46 46 0 0 1 7.5 32.4 Z" />
+                      <path data-sector="NW" class="az-sector" d="M 50 50 L 7.5 32.4 A 46 46 0 0 1 32.4 7.5 Z" />
+                    </g>
+
+                    <text x="50" y="14" class="az-label" text-anchor="middle" dominant-baseline="central">N</text>
+                    <text x="75" y="25" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">NE</text>
+                    <text x="86" y="50" class="az-label" text-anchor="middle" dominant-baseline="central">E</text>
+                    <text x="75" y="75" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">SE</text>
+                    <text x="50" y="86" class="az-label" text-anchor="middle" dominant-baseline="central">S</text>
+                    <text x="25" y="75" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">SW</text>
+                    <text x="14" y="50" class="az-label" text-anchor="middle" dominant-baseline="central">W</text>
+                    <text x="25" y="25" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">NW</text>
+
+                    <circle id="az-compass-reset" cx="50" cy="50" r="14" class="az-center-btn" />
+                    <text x="50" y="50" class="az-center-label" text-anchor="middle" dominant-baseline="central">ALL</text>
+                  </svg>
+                  <span id="hrz-custom-badge" class="hrz-badge hidden">HRZ</span>
+                </div>
+
+                <!-- Contextual help badge anchored top-right of compass -->
+                <div data-help="planner_controls" class="absolute -top-0.5 -right-0.5 flex items-center"></div>
               </div>
+
+              <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20 cursor-pointer whitespace-nowrap">
+                Load Targets
+              </button>
             </div>
           </div>
 
@@ -4211,6 +4463,222 @@
       inp.focus();
     }
 
+    const AZ_COMPASS_STORAGE_KEY = 'planner_az_sectors_v1';
+
+const AZ_CARDINALS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const AZ_PRIMARY_SET = new Set(['N', 'E', 'S', 'W']);
+
+    function getDefaultHorizonProfile(fallbackAlt = 25) {
+      const prof = {};
+      AZ_CARDINALS_8.forEach(dir => { prof[dir] = Number(fallbackAlt) || 25; });
+      return prof;
+    }
+
+    function normalizeHorizonProfile(rawProfile, fallbackAlt = 25) {
+      const base = getDefaultHorizonProfile(fallbackAlt);
+      if (!rawProfile || typeof rawProfile !== 'object') return base;
+      AZ_CARDINALS_8.forEach(dir => {
+        if (dir in rawProfile) {
+          const v = rawProfile[dir];
+          base[dir] = (v === null || v === undefined || v === '') ? null : Math.max(0, Math.min(89, Number(v)));
+        }
+      });
+      return base;
+    }
+
+    function isCustomHorizonProfile(profile, genericAlt) {
+      if (!profile) return false;
+      const g = Number(genericAlt);
+      return AZ_CARDINALS_8.some(dir => profile[dir] === null || Number(profile[dir]) !== g);
+    }
+
+    function syncMiniCompassFromHorizon() {
+      const wrap = document.getElementById('planner-az-compass-wrap');
+      const svg = document.getElementById('planner-az-compass');
+      const badge = document.getElementById('hrz-custom-badge');
+      if (!svg) return;
+
+      const genericAlt = Number(document.getElementById('plan-min-alt')?.value || 25);
+      const prof = STATE.horizonProfile || getDefaultHorizonProfile(genericAlt);
+
+      // Light up enabled sectors; keep blocked (null) sectors dark
+      svg.querySelectorAll('.az-sector').forEach(path => {
+        const dir = path.dataset.sector;
+        const val = prof[dir];
+        path.classList.toggle('active', val !== null && val !== undefined);
+      });
+
+      // Show HRZ badge only when profile deviates from uniform generic min_alt
+      if (badge) {
+        badge.classList.toggle('hidden', !isCustomHorizonProfile(prof, genericAlt));
+      }
+
+      // Dynamic hover tooltip showing exact per-sector Min Alt
+      if (wrap) {
+        const parts = AZ_CARDINALS_8.map(dir => {
+          const val = prof[dir];
+          return `${dir}: ${val === null || val === undefined ? 'Blocked' : `${val}°`}`;
+        });
+        wrap.title = `Horizon Profile (click to edit)\n${parts.join(' • ')}`;
+      }
+    }
+
+    function openHorizonPopover() {
+      const pop = document.getElementById('hrz-popover');
+      if (!pop) return;
+      renderHorizonPopover();
+      pop.classList.remove('hidden');
+    }
+
+    function closeHorizonPopover() {
+      const pop = document.getElementById('hrz-popover');
+      if (pop) pop.classList.add('hidden');
+    }
+
+let _hrzDraftProfile = {};
+
+    function _hrzPolarToXY(cx, cy, r, angleDeg) {
+      const rad = ((angleDeg - 90) * Math.PI) / 180;
+      return {
+        x: cx + r * Math.cos(rad),
+        y: cy + r * Math.sin(rad),
+      };
+    }
+
+    function _hrzBuildWedgePath(cx, cy, rOuter, rInner, startDeg, endDeg) {
+      const p1 = _hrzPolarToXY(cx, cy, rOuter, startDeg);
+      const p2 = _hrzPolarToXY(cx, cy, rOuter, endDeg);
+      const p3 = _hrzPolarToXY(cx, cy, rInner, endDeg);
+      const p4 = _hrzPolarToXY(cx, cy, rInner, startDeg);
+      return [
+        `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+        `A ${rOuter} ${rOuter} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+        `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+        `A ${rInner} ${rInner} 0 0 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+        'Z',
+      ].join(' ');
+    }
+
+    function renderHorizonPopover() {
+      const grid = document.getElementById('hrz-ring-grid');
+      if (!grid) return;
+
+      const genericAlt = Number(document.getElementById('plan-min-alt')?.value || 25);
+      const sourceProf = STATE.horizonProfile || getDefaultHorizonProfile(genericAlt);
+      _hrzDraftProfile = {};
+      AZ_CARDINALS_8.forEach(dir => {
+        const v = sourceProf[dir];
+        _hrzDraftProfile[dir] = (v === null || v === undefined) ? null : Number(v);
+      });
+
+      const size = 380;
+      const cx = size / 2;
+      const cy = size / 2;
+      const rOuter = 184;
+      const rInner = 58;
+      const rLabel = 124; // Center radius for label + input inside each slice
+
+      let pathsHtml = '';
+      let overlaysHtml = '';
+
+      AZ_CARDINALS_8.forEach((dir, idx) => {
+        const centerDeg = idx * 45;
+        const startDeg = centerDeg - 22.5;
+        const endDeg = centerDeg + 22.5;
+        const dPath = _hrzBuildWedgePath(cx, cy, rOuter, rInner, startDeg, endDeg);
+
+        const val = _hrzDraftProfile[dir];
+        const enabled = val !== null && val !== undefined;
+        const isPrimary = AZ_PRIMARY_SET.has(dir);
+
+        pathsHtml += `<path class="hrz-slice ${enabled ? 'active' : ''}" data-dir="${dir}" d="${dPath}" onclick="toggleHorizonSlice('${dir}')"></path>`;
+
+        const pos = _hrzPolarToXY(cx, cy, rLabel, centerDeg);
+        const leftPct = (pos.x / size) * 100;
+        const topPct = (pos.y / size) * 100;
+
+        overlaysHtml += `
+          <div class="hrz-slice-overlay" style="left:${leftPct.toFixed(1)}%; top:${topPct.toFixed(1)}%;">
+            <span class="hrz-slice-label ${isPrimary ? 'primary' : 'sub'}">${dir}</span>
+            <input type="number" min="0" max="89" step="1"
+                   class="hrz-slice-input hrz-val" data-dir="${dir}"
+                   value="${enabled ? val : genericAlt}"
+                   ${enabled ? '' : 'disabled'}
+                   onclick="event.stopPropagation()" />
+          </div>
+        `;
+      });
+
+      grid.innerHTML = `
+        <svg class="hrz-big-svg" viewBox="0 0 ${size} ${size}" aria-label="Horizon Profile Compass">
+          ${pathsHtml}
+        </svg>
+        ${overlaysHtml}
+        <div class="hrz-center-node">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-sky-400">ALL (°)</span>
+          <input id="hrz-generic-alt" type="number" min="0" max="89" step="1" value="${genericAlt}"
+                 class="w-14 bg-slate-950 border border-slate-700 rounded-md px-1 py-0.5 text-center font-mono text-xs text-slate-100" />
+        </div>
+      `;
+    }
+
+    function toggleHorizonSlice(dir) {
+      const slice = document.querySelector(`.hrz-slice[data-dir="${dir}"]`);
+      const input = document.querySelector(`.hrz-val[data-dir="${dir}"]`);
+      const gVal = Math.max(0, Math.min(89, Number(document.getElementById('hrz-generic-alt')?.value || 25)));
+      const wasEnabled = _hrzDraftProfile[dir] !== null && _hrzDraftProfile[dir] !== undefined;
+
+      if (wasEnabled) {
+        _hrzDraftProfile[dir] = null;
+        if (slice) slice.classList.remove('active');
+        if (input) input.disabled = true;
+      } else {
+        const nextVal = Number(input?.value ?? gVal);
+        _hrzDraftProfile[dir] = Math.max(0, Math.min(89, isNaN(nextVal) ? gVal : nextVal));
+        if (slice) slice.classList.add('active');
+        if (input) {
+          input.disabled = false;
+          input.value = _hrzDraftProfile[dir];
+        }
+      }
+    }
+
+    function applyAllHorizonSectors() {
+      const gVal = Math.max(0, Math.min(89, Number(document.getElementById('hrz-generic-alt')?.value || 25)));
+      AZ_CARDINALS_8.forEach(dir => {
+        _hrzDraftProfile[dir] = gVal;
+        const slice = document.querySelector(`.hrz-slice[data-dir="${dir}"]`);
+        const input = document.querySelector(`.hrz-val[data-dir="${dir}"]`);
+        if (slice) slice.classList.add('active');
+        if (input) {
+          input.disabled = false;
+          input.value = gVal;
+        }
+      });
+    }
+
+    function saveHorizonProfile() {
+      const gVal = Math.max(0, Math.min(89, Number(document.getElementById('hrz-generic-alt')?.value || 25)));
+      const mainMinAlt = document.getElementById('plan-min-alt');
+      if (mainMinAlt) mainMinAlt.value = gVal;
+
+      const nextProfile = {};
+      AZ_CARDINALS_8.forEach(dir => {
+        if (_hrzDraftProfile[dir] === null || _hrzDraftProfile[dir] === undefined) {
+          nextProfile[dir] = null;
+        } else {
+          const input = document.querySelector(`.hrz-val[data-dir="${dir}"]`);
+          const num = Number(input?.value ?? _hrzDraftProfile[dir]);
+          nextProfile[dir] = Math.max(0, Math.min(89, isNaN(num) ? gVal : num));
+        }
+      });
+
+      STATE.horizonProfile = nextProfile;
+      syncMiniCompassFromHorizon();
+      closeHorizonPopover();
+      if (typeof runPlanner === 'function') runPlanner();
+    }
+
     async function init() {
       document.getElementById('icon-slot-edit-target').innerHTML = ICON_PENCIL;
       document.getElementById('icon-slot-del-target').innerHTML = ICON_TRASH;
@@ -4222,6 +4690,11 @@
       }
       const res = await fetch('/api/bootstrap');
       const data = await res.json();
+
+      const cfgMinAlt = Number(data.config?.min_altitude_deg ?? 25);
+      STATE.horizonProfile = normalizeHorizonProfile(data.config?.horizon_profile, cfgMinAlt);
+      syncMiniCompassFromHorizon();
+
       const verBadge = document.getElementById('app-version-badge');
       if (verBadge && data.app_version) {
         verBadge.textContent = data.app_version === 'dev' ? 'dev' : `v${data.app_version}`;
@@ -6782,6 +7255,7 @@
         min_alt: parseFloat(document.getElementById('plan-min-alt').value || '25'),
         top_n: parseInt(document.getElementById('plan-top-n').value || '5'),
         source: document.getElementById('plan-source').value,
+        horizon_profile: STATE.horizonProfile || null,
         rig_ids: Array.from(STATE.activeRigIds)
       };
 
@@ -7109,6 +7583,13 @@
 
       const filtered = STATE.candidates.filter(c => {
         const isWish = (c.portfolio_status || '').toLowerCase() === 'wish list';
+        // Azimuth Sector Compass Filter (OR logic: pass if target visits at least one selected sector)
+        const activeAz = STATE.selectedAzSectors;
+        if (activeAz && activeAz.size > 0) {
+          const sectors = Array.isArray(c.visible_sectors) ? c.visible_sectors : [];
+          const matchesAny = sectors.some(sec => activeAz.has(sec));
+          if (!matchesAny) return false;
+        }
         if (onlyTop && !c.is_suggested) return false;
         if (onlyPortfolio && !c.portfolio_status) return false;
         if (onlyWish && !isWish) return false;
@@ -14010,5 +14491,35 @@
     });
 
 </script>
+  <!-- Custom Horizon Profile (Exploded Azimuth Compass) Popover -->
+  <div id="hrz-popover" class="hrz-popover hidden" onclick="if (event.target === this) closeHorizonPopover()">
+    <div class="hrz-card">
+      <div class="flex items-center justify-between mb-1">
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Custom Horizon Profile</h3>
+          <p class="text-[10px] text-slate-400">Click a slice to block/unblock a direction (trees, wall), or set custom Min Alt (°)</p>
+        </div>
+        <button type="button" onclick="closeHorizonPopover()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer">✕</button>
+      </div>
+
+      <div id="hrz-ring-grid" class="hrz-ring-grid">
+        <!-- Populated dynamically by renderHorizonPopover() -->
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+        <button type="button" onclick="applyAllHorizonSectors()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+          Reset All to Generic
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeHorizonPopover()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 cursor-pointer">
+            Cancel
+          </button>
+          <button type="button" onclick="saveHorizonProfile()" class="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[11px] cursor-pointer">
+            Save & Apply
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

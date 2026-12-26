@@ -2,6 +2,18 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.5.2] - 2026-12-26
+Add canonical band_group mapping for filter goals
+
+### Added
+- Add band_group column and backfill migration to filters table in database.py
+- Expose FILTER_BAND_GROUPS via /api/bootstrap and save band_group on add/edit filter endpoints
+- Join filters in get_target_filter_breakdown to return canonical band_group
+- Replace hardcoded datalists/inputs with shared selects in Equipment & Rigs and Filter Goals UI
+
+### Fixed
+- Fix edit filter modal bug where item.band_group was referenced instead of f.band_group
+
 ## [1.5.1] - 2026-12-26
 
 ### Fixed

@@ -2,6 +2,18 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.5.0] - 2026-12-26
+
+### Added
+- **Custom Horizon Profile:**
+  - Persist per-sector minimum altitude thresholds (`horizon_profile`) across 8 cardinal/intercardinal directions in `config.json` (`null` marks a blocked sector).
+  - Evaluate target visibility against sector-specific minimum altitude thresholds in `planner_engine.py`.
+  - Add interactive 380px Custom Horizon SVG popover with clickable slices (block/unblock), inline per-slice min altitude inputs, and a generic `ALL (°)` reset.
+  - Replace the main `Min Alt` input with a compact compass trigger featuring a dynamic hover tooltip and an `HRZ` badge when custom thresholds are active.
+
+### Fixed
+- Fixed `vis_cache` tuple unpacking (`visible_sectors`) in `evaluate_all_visible_targets`.
+
 ## [1.4.7] - 2026-12-25
 
 ### Added

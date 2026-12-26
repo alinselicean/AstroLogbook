@@ -104,4 +104,7 @@ jobs:
         with:
           name: AstroLogbook ${{ github.ref_name }}
           generate_release_notes: true
-          files: release-files/*
+          files: |
+            release-files/dist/*
+            release-files/VERSION
+          

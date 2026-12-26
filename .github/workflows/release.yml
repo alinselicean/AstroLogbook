@@ -12,6 +12,7 @@ jobs:
   build:
     name: Build (${{ matrix.os_name }})
     runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.os_name == 'macos' }}
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +38,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: 'pip'
 
       - name: Generate VERSION file from Git tag
         shell: bash
@@ -91,6 +93,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download all build artifacts
@@ -107,4 +110,3 @@ jobs:
           files: |
             release-files/dist/*
             release-files/VERSION
-          

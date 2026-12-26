@@ -1433,7 +1433,9 @@
             </div>
 
             <!-- BOTTOM INSPECTOR: TOP TARGET INFO BAR + SIDE-BY-SIDE DSS2 FOV & TONIGHT VISIBILITY CHART -->
-            <div class="p-3 border-t border-slate-800/80 bg-slate-950/85 flex flex-col gap-2.5 shrink-0">
+            <div ondblclick="openPlannerInspectorModal()"
+              title="Double-click to open larger Framing & Visibility inspector"
+              class="p-3 border-t border-slate-800/80 bg-slate-950/85 flex flex-col gap-2.5 shrink-0 cursor-zoom-in">
               <!-- 1. Separated Target Details Header Box -->
               <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 px-3 py-2 flex flex-col gap-1 text-xs">
                 <div data-help="planner_framing" class="flex items-center justify-between gap-2">
@@ -1475,12 +1477,12 @@
                     <div class="flex items-center gap-2 font-mono text-[9px]">
                     <span class="text-sky-400">━ Target</span>
                     <span class="text-amber-300">━ Moon</span>
+                    <span id="legend-horizon-target-vis-canvas" class="inline-flex items-center gap-1 text-rose-400"></span>
                     <span class="text-purple-300">┆ MF</span>
                     <span class="text-slate-400" title="Hourly Cloud Cover: bottom = 0% clear, top = 100% overcast">┅ Clouds (0–100%)</span>
                   </div>
-                  </div>
-                  <canvas id="target-vis-canvas" width="420" height="165" class="w-full h-[165px]"></canvas>
                 </div>
+                <canvas id="target-vis-canvas" width="420" height="165" class="w-full h-[165px]"></canvas>
               </div>
             </div>
           </div>
@@ -3963,6 +3965,42 @@
         <div class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-35">
           <div class="w-5 h-px bg-sky-400"></div>
           <div class="h-5 w-px bg-sky-400 -ml-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLANNER INSPECTOR ENLARGED MODAL (DBL-CLICK) -->
+  <div id="planner-inspector-modal" onclick="if(event.target===this) closePlannerInspectorModal()"
+    class="hidden fixed inset-0 z-50 bg-black/88 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()"
+      class="glass-card rounded-2xl p-5 w-[1080px] max-w-full flex flex-col gap-3.5 text-xs shadow-2xl border border-sky-400/35">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div class="min-w-0">
+          <h3 id="pm-fov-title" class="text-sm font-bold text-slate-100 truncate">--</h3>
+          <p id="pm-fov-details" class="text-[11px] text-slate-400 mt-0.5">--</p>
+        </div>
+        <button type="button" onclick="closePlannerInspectorModal()"
+          class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕ Close</button>
+      </div>
+
+      <div class="grid grid-cols-12 gap-4 items-stretch">
+        <div class="col-span-5 h-[360px] rounded-xl overflow-hidden border border-sky-500/35 bg-[#03060c]">
+          <canvas id="pm-fov-canvas" width="520" height="360" class="w-full h-full"></canvas>
+        </div>
+        <div class="col-span-7 rounded-xl bg-[#03060c] border border-slate-800/95 p-3 flex flex-col">
+          <div class="flex items-center justify-between text-[10px] mb-1.5">
+            <span class="font-bold uppercase tracking-wider text-slate-300">Tonight Visibility & Horizon Profile</span>
+            <div class="flex items-center gap-2 font-mono text-[9px]">
+              <span class="text-sky-400">━ Target</span>
+              <span class="text-amber-300">━ Moon</span>
+              <span class="inline-flex items-center gap-1 text-rose-400">
+                <span id="legend-horizon-pm-vis-canvas" class="inline-flex items-center gap-1 text-rose-400"></span>
+              <span class="text-purple-300">┆ MF</span>
+              <span class="text-slate-400" title="Hourly Cloud Cover: bottom = 0% clear, top = 100% overcast">┅ Clouds (0–100%)</span>
+            </div>
+          </div>
+          <canvas id="pm-vis-canvas" width="600" height="310" class="w-full h-[310px]"></canvas>
         </div>
       </div>
     </div>
@@ -8245,31 +8283,97 @@ async function addFilter() {
         ctx.fillText(`${deg}°`, padL - 4, y + 3);
       });
 
-      // Min Alt dashed threshold
-      const minY = toY(minAlt);
-      ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(padL, minY);
-      ctx.lineTo(w - padR, minY);
-      ctx.stroke();
-      ctx.restore();
+      const prof = STATE.horizonProfile;
+      // Consider custom horizon active ONLY if at least one direction has a numeric value
+      const hasCustomHorizon = Boolean(
+        prof &&
+        typeof prof === 'object' &&
+        Object.values(prof).some(v => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v)))
+      );
 
-      const pts = (rec && rec.alt_curve) ? rec.alt_curve : [];
-      if (pts.length < 2) return;
-
-      // X-axis time labels (18h, 21h, 00h, 03h, 06h)
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#64748b';
-      pts.forEach((p, idx) => {
-        if (idx % 3 === 0) {
-          const x = padL + (idx / (pts.length - 1)) * plotW;
-          ctx.fillText(p.t.slice(0, 2) + 'h', x, h - 5);
+      // Update legend dynamically for whichever canvas is being drawn
+      const legendEl = document.getElementById(`legend-horizon-${canvasId}`);
+      if (legendEl) {
+        if (hasCustomHorizon) {
+          legendEl.className = 'inline-flex items-center gap-1 text-rose-400';
+          legendEl.innerHTML = `
+            <span class="inline-block w-2.5 h-2.5 rounded-[2px] border border-rose-500/80"
+              style="background: repeating-linear-gradient(-45deg, rgba(244,63,94,0.12), rgba(244,63,94,0.12) 2px, rgba(244,63,94,0.45) 2px, rgba(244,63,94,0.45) 3.5px);"></span>
+            Horizon`;
+        } else {
+          legendEl.className = 'inline-flex items-center gap-1 text-rose-400/90';
+          legendEl.innerHTML = `<span class="font-bold">┈</span> Min Alt (${Math.round(minAlt)}°)`;
         }
-      });
+      }
 
+      if (hasCustomHorizon && Array.isArray(rec?.alt_curve) && rec.alt_curve.length >= 2) {
+        const ptsHrz = rec.alt_curve;
+
+        // Build diagonal hatch pattern (8x8 px)
+        const pCvs = document.createElement('canvas');
+        pCvs.width = 8;
+        pCvs.height = 8;
+        const pCtx = pCvs.getContext('2d');
+        pCtx.fillStyle = 'rgba(244, 63, 94, 0.08)';
+        pCtx.fillRect(0, 0, 8, 8);
+        pCtx.strokeStyle = 'rgba(244, 63, 94, 0.38)';
+        pCtx.lineWidth = 1;
+        pCtx.beginPath();
+        pCtx.moveTo(0, 8); pCtx.lineTo(8, 0);
+        pCtx.moveTo(-4, 4); pCtx.lineTo(4, -4);
+        pCtx.moveTo(4, 12); pCtx.lineTo(12, 4);
+        pCtx.stroke();
+        const hatchPattern = ctx.createPattern(pCvs, 'repeat');
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(padL, padT + plotH);
+        ptsHrz.forEach((p, i) => {
+          const x = padL + (i / (ptsHrz.length - 1)) * plotW;
+          const dir = p.dir || rec.current_dir || 'S';
+          const hVal = prof[dir];
+          // Use custom value if numeric; otherwise fall back to minAlt (never 90° unless explicitly blocked)
+          const altLimit = (hVal !== null && hVal !== undefined && hVal !== '' && !Number.isNaN(Number(hVal)))
+            ? Number(hVal)
+            : minAlt;
+          ctx.lineTo(x, toY(altLimit));
+        });
+        ctx.lineTo(padL + plotW, padT + plotH);
+        ctx.closePath();
+
+        ctx.fillStyle = hatchPattern;
+        ctx.fill();
+
+        // Stroke only the top silhouette edge
+        ctx.beginPath();
+        ptsHrz.forEach((p, i) => {
+          const x = padL + (i / (ptsHrz.length - 1)) * plotW;
+          const dir = p.dir || rec.current_dir || 'S';
+          const hVal = prof[dir];
+          const altLimit = (hVal !== null && hVal !== undefined && hVal !== '' && !Number.isNaN(Number(hVal)))
+            ? Number(hVal)
+            : minAlt;
+          i === 0 ? ctx.moveTo(x, toY(altLimit)) : ctx.lineTo(x, toY(altLimit));
+        });
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // No custom horizon set -> draw only the generic Min Alt dashed line
+        const minY = toY(minAlt);
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(padL, minY);
+        ctx.lineTo(w - padR, minY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const pts = rec.alt_curve;
       // 1. Clouds % curve (dashed slate/gray, scaled 0-100% -> 0-90° height)
       const cloudPts = pts.map((p, i) => ({ x: padL + (i / (pts.length - 1)) * plotW, c: p.cloud }))
         .filter(item => item.c !== null && item.c !== undefined);
@@ -8466,6 +8570,33 @@ async function addFilter() {
       }
 
       redrawCurrentFov();
+    }
+
+    function openPlannerInspectorModal() {
+      const rec = STATE.currentFovRec;
+      if (!rec) return;
+      document.getElementById('pm-fov-title').textContent =
+        rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
+      document.getElementById('pm-fov-details').innerHTML =
+        document.getElementById('fov-details')?.innerHTML || '';
+
+      document.getElementById('planner-inspector-modal')?.classList.remove('hidden');
+
+      requestAnimationFrame(() => {
+        drawTargetVisibilityChart(rec, 'pm-vis-canvas');
+        // Copy current DSS2 + framing rectangle into the larger modal canvas
+        const src = document.getElementById('fov-canvas');
+        const dst = document.getElementById('pm-fov-canvas');
+        if (src && dst) {
+          const ctx = dst.getContext('2d');
+          ctx.clearRect(0, 0, dst.width, dst.height);
+          ctx.drawImage(src, 0, 0, dst.width, dst.height);
+        }
+      });
+    }
+
+    function closePlannerInspectorModal() {
+      document.getElementById('planner-inspector-modal')?.classList.add('hidden');
     }
 
     function redrawCurrentFov() {

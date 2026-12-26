@@ -1094,6 +1094,11 @@ def evaluate_all_visible_targets(
     moon_illum = night_info["moon_illum_pct"]
     cloud_map = hourly_cloud_map or {}
 
+    has_custom_horizon = bool(
+        isinstance(horizon_profile, dict)
+        and any(v is not None and v != "" for v in horizon_profile.values())
+    )
+
     now_utc = datetime.now(timezone.utc)
     now_jd = _julian_date(now_utc)
 
@@ -1121,7 +1126,7 @@ def evaluate_all_visible_targets(
             alt, az = _alt_az_deg(ra, dec, lat_deg, lon_deg, jd)
             sec = _az_to_cardinal(az)
             # If horizon_profile is provided, use per-sector min_alt (None = blocked sector)
-            if horizon_profile is not None:
+            if has_custom_horizon:
                 sec_min = horizon_profile.get(sec, min_alt_deg)
                 is_visible = (sec_min is not None) and (alt >= float(sec_min))
             else:
@@ -1171,10 +1176,11 @@ def evaluate_all_visible_targets(
 
         curve_pts = []
         for h_lbl, h_jd, m_alt_h, c_pct_h in hourly_grid:
-            t_alt_h, _ = _alt_az_deg(ra, dec, lat_deg, lon_deg, h_jd)
+            t_alt_h, t_az_h = _alt_az_deg(ra, dec, lat_deg, lon_deg, h_jd)
             curve_pts.append({
                 "t": h_lbl,
                 "alt": round(t_alt_h, 1),
+                "dir": _az_to_cardinal(t_az_h),
                 "moon": m_alt_h,
                 "cloud": c_pct_h,
             })
@@ -1277,7 +1283,8 @@ def export_recommendations_to_ics(
             f"Target: {rec.canonical_name} ({rec.target_type})\\n"
             f"Coordinates (J2000): RA {rec.ra_deg:.4f} deg, DEC {rec.dec_deg:.4f} deg | Camera Rotation: {rot_val} deg\\n"
             f"Rig: {rec.rig.rig_name} ({rec.rig.optic_name} + {rec.rig.camera_name})\\n"
-            f"Filter: {rec.rig.filter_name} | Binning: {rec.recommended_binning}x{rec.recommended_binning} | FOV: {rec.rig.fov_w_arcmin:.1f}' x {rec.rig.fov_h_arcmin:.1f}' ({rec.rig.pixel_scale_arcsec}\"/px)\\n"            f"Visibility: {rec.useful_hours:.1f}h above horizon | Max Alt: {rec.max_alt_deg:.0f} deg at {rec.transit_utc_str}\\n"
+            f"Filter: {rec.rig.filter_name} | Binning: {rec.recommended_binning}x{rec.recommended_binning} | FOV: {rec.rig.fov_w_arcmin:.1f}' x {rec.rig.fov_h_arcmin:.1f}' ({rec.rig.pixel_scale_arcsec}\"/px)\\n"
+            f"Visibility: {rec.useful_hours:.1f}h above horizon | Max Alt: {rec.max_alt_deg:.0f} deg at {rec.transit_utc_str}\\n"
             f"Moon Separation: {rec.moon_sep_deg:.0f} deg | FOV Fill: {int(rec.fov_fill_pct)}%\\n"
             f"Notes: {rec.reason_summary}"
         )

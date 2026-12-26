@@ -4723,7 +4723,15 @@ let _hrzDraftProfile = {};
       const activeSessions = data.stats.active_sessions_count ?? 0;
       document.getElementById('kpi-targets').innerHTML =
         `${data.stats.targets_count} <span class="text-slate-500 text-sm">/</span> <span class="text-sm font-semibold text-slate-300">${activeSessions}</span>`;
-      document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
+      // Show active / total configured rigs with hidden count tooltip
+      const rigsActive = data.stats.rigs_count ?? 0;
+      const rigsTotal = data.stats.rigs_total ?? rigsActive;
+      const rigsHidden = Math.max(0, rigsTotal - rigsActive);
+      const kpiRigsEl = document.getElementById('kpi-rigs');
+      if (kpiRigsEl) {
+        kpiRigsEl.textContent = `${rigsActive} / ${rigsTotal}`;
+        kpiRigsEl.title = `${rigsTotal} total: ${rigsActive} active, ${rigsHidden} inactive (hidden)`;
+      };
       const kpiArch = document.getElementById('kpi-archived');
       if (kpiArch) kpiArch.textContent = (data.stats.archived_sessions_count ?? 0).toLocaleString();
       const kpiArchHrs = document.getElementById('kpi-archived-hrs');
@@ -5716,7 +5724,15 @@ let _hrzDraftProfile = {};
       const activeSessions = data.stats.active_sessions_count ?? 0;
       document.getElementById('kpi-targets').innerHTML =
         `${data.stats.targets_count} <span class="text-slate-500 text-sm">/</span> <span class="text-sm font-semibold text-slate-300">${activeSessions}</span>`;
-      document.getElementById('kpi-rigs').textContent = data.stats.rigs_count;
+      // Show active / total configured rigs with hidden count tooltip
+      const rigsActive = data.stats.rigs_count ?? 0;
+      const rigsTotal = data.stats.rigs_total ?? rigsActive;
+      const rigsHidden = Math.max(0, rigsTotal - rigsActive);
+      const kpiRigsEl = document.getElementById('kpi-rigs');
+      if (kpiRigsEl) {
+        kpiRigsEl.textContent = `${rigsActive} / ${rigsTotal}`;
+        kpiRigsEl.title = `${rigsTotal} total: ${rigsActive} active, ${rigsHidden} inactive (hidden)`;
+      }
       const kpiUniq = document.getElementById('kpi-unique-overrides');
       if (kpiUniq) kpiUniq.textContent = (data.stats.unique_overrides_count ?? 0).toLocaleString();
       const kpiArch = document.getElementById('kpi-archived');

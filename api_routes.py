@@ -521,6 +521,7 @@ def api_bootstrap():
                 "total_hours": total_hours,
                 "total_frames": total_frames,
                 "rigs_count": sum(1 for p in profiles if p["is_active"]),
+                "rigs_total": len(profiles),  # Active + hidden rigs
                 "local_catalog_count": len(local_entries),
                 "unique_overrides_count": int(unique_overrides_count or 0),
                 "archived_sessions_count": archived_sessions_count,

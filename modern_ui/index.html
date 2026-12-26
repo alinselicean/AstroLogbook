@@ -1214,6 +1214,9 @@
                 <option value="Dual-Band">Dual-Band (Ha+OIII / SII+OIII)</option>
                 <option value="Narrowband">Narrowband (Ha / OIII / SII)</option>
               </select>
+              <select id="flt-band-group" class="bg-slate-950 border border-slate-700 rounded px-2 py-1">
+                <option value="">Band Group</option>
+              </select>
               <button onclick="addFilter()" class="bg-purple-500/20 text-purple-300 border border-purple-400/30 rounded px-2 py-1 hover:bg-purple-500/30">+ Add Filter</button>
             </div>
             <div id="filters-list" class="divide-y divide-slate-800/50 text-xs mt-1"></div>
@@ -4005,6 +4008,7 @@
       rigs: [],
       activeRigIds: new Set(),
       equipment: { optics: [], cameras: [], filters: [] },
+      filterBandGroups: [],
       targetTypes: [],
       candidates: [],
       lookup: {},
@@ -4691,6 +4695,9 @@ let _hrzDraftProfile = {};
       const res = await fetch('/api/bootstrap');
       const data = await res.json();
 
+      STATE.filterBandGroups = data.filter_band_groups || [];
+      populateFilterBandGroupSelects();
+      
       const cfgMinAlt = Number(data.config?.min_altitude_deg ?? 25);
       STATE.horizonProfile = normalizeHorizonProfile(data.config?.horizon_profile, cfgMinAlt);
       syncMiniCompassFromHorizon();
@@ -5712,6 +5719,9 @@ let _hrzDraftProfile = {};
       if (!res.ok) return;
       const data = await res.json();
 
+      STATE.filterBandGroups = data.filter_band_groups || [];
+      populateFilterBandGroupSelects();
+
       STATE.config = data.config;
       STATE.stats = data.stats;
       STATE.portfolio = data.portfolio;
@@ -5756,6 +5766,23 @@ let _hrzDraftProfile = {};
       } else {
         STATE.selectedTargetId = null;
         hideLogbookPlannedInspector();
+      }
+    }
+
+    function buildBandGroupOptionsHtml(selectedVal = '', placeholder = 'Band Group (optional)') {
+      const groups = STATE.filterBandGroups || [];
+      const cur = String(selectedVal || '').trim();
+      return [
+        `<option value="">${placeholder}</option>`,
+        ...groups.map(v => `<option value="${escAttr(v)}" ${v === cur ? 'selected' : ''}>${v}</option>`)
+      ].join('');
+    }
+
+    function populateFilterBandGroupSelects() {
+      const addSel = document.getElementById('flt-band-group');
+      if (addSel) {
+        const prev = addSel.value || '';
+        addSel.innerHTML = buildBandGroupOptionsHtml(prev);
       }
     }
 
@@ -6155,11 +6182,14 @@ let _hrzDraftProfile = {};
       const goals = Array.isArray(target?.filter_goals) ? target.filter_goals : [];
       if (!goals.length) return '';
 
-      const loggedByBand = {};
+      const loggedByGroup = {};
+      const loggedByName = {};
       (filterBreakdown || []).forEach(row => {
-        const key = String(row.filter_name || row.filter_band || row.band || '').trim().toLowerCase();
         const hrs = Number(row.total_hours ?? row.hours ?? 0);
-        if (key) loggedByBand[key] = (loggedByBand[key] || 0) + hrs;
+        const bgKey = String(row.band_group || '').trim().toLowerCase();
+        const fnKey = String(row.filter_name || row.filter_band || row.band || '').trim().toLowerCase();
+        if (bgKey) loggedByGroup[bgKey] = (loggedByGroup[bgKey] || 0) + hrs;
+        if (fnKey) loggedByName[fnKey] = (loggedByName[fnKey] || 0) + hrs;
       });
 
       const rows = goals.map(g => {
@@ -6167,9 +6197,11 @@ let _hrzDraftProfile = {};
         const key = band.toLowerCase();
         const goalHrs = Number(g.goal_hours || 0);
         // Exact match first, fallback to partial match (e.g. "Ha" matching "Antlia Ha 3nm")
-        let loggedHrs = loggedByBand[key];
+        // Match canonical band_group first, then exact filter name, then partial substring fallback
+        let loggedHrs = loggedByGroup[key];
+        if (loggedHrs === undefined) loggedHrs = loggedByName[key];
         if (loggedHrs === undefined) {
-          loggedHrs = Object.entries(loggedByBand)
+          loggedHrs = Object.entries(loggedByName)
             .filter(([k]) => k.includes(key) || key.includes(k))
             .reduce((acc, [, v]) => acc + v, 0);
         }
@@ -6856,7 +6888,7 @@ let _hrzDraftProfile = {};
 
       document.getElementById('filters-list').innerHTML = STATE.equipment.filters.map(f => `
         <div ondblclick="openEditEquip('filters', ${f.id})" class="py-1.5 flex justify-between items-center hover:bg-slate-800/30 px-1.5 rounded cursor-pointer">
-          <span>${f.name} [${f.band_type}]</span>
+          <span>${f.name} [${f.band_type}]${f.band_group ? ` <span class="text-purple-300/90 font-mono text-[10px]">• ${f.band_group}</span>` : ''}</span>
           <span class="flex items-center gap-1 shrink-0">
             <button onclick="openEditEquip('filters', ${f.id})" title="Edit Filter" class="p-1 rounded hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 transition">${ICON_PENCIL}</button>
             <button onclick="delEquip('filters', ${f.id})" title="Delete Filter" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
@@ -6960,6 +6992,12 @@ let _hrzDraftProfile = {};
               <option value="Narrowband" ${f.band_type === 'Narrowband' ? 'selected' : ''}>Narrowband</option>
             </select>
           </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-slate-400">Band Group (for Goals)</span>
+            <select id="eq-flt-band-group" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5">
+              ${buildBandGroupOptionsHtml(f.band_group, '— None —')}
+            </select>
+          </label>
         `;
       } else if (kind === 'rigs') {
         const r = STATE.rigs.find(x => x.rig_id === id);
@@ -7007,7 +7045,8 @@ let _hrzDraftProfile = {};
       } else if (kind === 'filters') {
         body = {
           name: document.getElementById('eeq-name').value,
-          band_type: document.getElementById('eeq-band').value
+          band_type: document.getElementById('eeq-band').value,
+          band_group: (document.getElementById('eq-flt-band-group')?.value || '').trim()
         };
       } else if (kind === 'rigs') {
         body = {
@@ -7059,17 +7098,25 @@ let _hrzDraftProfile = {};
       init();
     }
 
-    async function addFilter() {
-      await fetch('/api/equipment/filters', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: document.getElementById('flt-name').value,
-          band_type: document.getElementById('flt-band').value
-        })
-      });
-      init();
-    }
+async function addFilter() {
+  const name = document.getElementById('flt-name').value.trim();
+  const band_type = document.getElementById('flt-band').value;
+  const band_group = (document.getElementById('flt-band-group')?.value || '').trim();
+  if (!name) return;
 
+  const res = await fetch('/api/equipment/filters', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, band_type, band_group })
+  });
+  if (res.ok) {
+    document.getElementById('flt-name').value = '';
+    if (document.getElementById('flt-band-group')) {
+      document.getElementById('flt-band-group').value = '';
+    }
+    init();
+  }
+}
     async function addRig() {
       await fetch('/api/equipment/rigs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -8624,9 +8671,10 @@ let _hrzDraftProfile = {};
       }
       box.innerHTML = EDIT_FILTER_GOALS.map((g, i) => `
         <div class="flex items-center gap-2">
-          <input type="text" value="${escAttr(g.filter_band || '')}" placeholder="Filter (e.g. Ha, OIII, L, RGB)"
-            oninput="EDIT_FILTER_GOALS[${i}].filter_band = this.value"
-            class="flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px]" />
+          <select onchange="EDIT_FILTER_GOALS[${i}].filter_band = this.value"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px]">
+            ${buildBandGroupOptionsHtml(g.filter_band || '', '— Select Band Group —')}
+          </select>
           <input type="number" step="0.5" min="0" value="${g.goal_hours ?? ''}" placeholder="Hours"
             oninput="EDIT_FILTER_GOALS[${i}].goal_hours = parseFloat(this.value || '0')"
             class="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono text-right" />

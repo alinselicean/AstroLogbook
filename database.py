@@ -63,6 +63,19 @@ WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "M13": ("Hercules Globular Cluster", "Globular Cluster"),
 }
 
+FILTER_BAND_GROUPS: list[str] = [
+    "OSC",
+    "L",
+    "R",
+    "G",
+    "B",
+    "Ha",
+    "OIII",
+    "SII",
+    "Ha/OIII",
+    "SII/OIII",
+]
+
 # Matches standard exoplanet host designations (e.g. TOI-3905, TOI-3905b, WASP-12 b, HD 189733 b)
 EXOPLANET_RE = re.compile(
     r"^(?:(?:WASP|HAT-P|TOI|KEPLER|K2|TRES|XO|QATAR|COROT|KELT|MASCARA|NGTS|HATS|TRAPPIST)\s*[-_ ]?\d+[A-Z]?(?:\s*[B-H])?|(?:GJ|HD|HIP|HR|51\s+PEG)\s*[-_ ]?\d+[A-Z]?\s*[B-H])$",
@@ -196,7 +209,8 @@ class LogbookDatabase:
             CREATE TABLE IF NOT EXISTS filters (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
-                band_type TEXT DEFAULT 'Broadband'
+                band_type TEXT DEFAULT 'Broadband',
+                band_group TEXT DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS rigs (
@@ -381,6 +395,39 @@ class LogbookDatabase:
         # ----------------------------------------------------------------
         # INCREMENTAL COLUMN MIGRATIONS (LOGBOOK)
         # ----------------------------------------------------------------
+        flt_cols = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(filters)").fetchall()
+        }
+        if "band_group" not in flt_cols:
+            self.conn.execute("ALTER TABLE filters ADD COLUMN band_group TEXT DEFAULT ''")
+            # Auto-populate band_group for existing filters based on common naming
+            for frow in self.conn.execute("SELECT id, name, band_type FROM filters").fetchall():
+                fn = (frow["name"] or "").strip().upper()
+                bt = (frow["band_type"] or "Broadband").strip()
+                if bt == "Dual-Band" or any(k in fn for k in ("EXTREME", "ENHANCE", "ULTIMATE", "ALP-T", "DUO", "DUAL")):
+                    bg = "SII/OIII" if any(k in fn for k in ("D2", "SII", "S2")) else "Ha/OIII"
+                elif re.search(r"\b(HA|H-ALPHA|HALPHA)\b", fn):
+                    bg = "Ha"
+                elif re.search(r"\b(OIII|O3)\b", fn):
+                    bg = "OIII"
+                elif re.search(r"\b(SII|S2)\b", fn):
+                    bg = "SII"
+                elif fn in ("L", "LUM", "LUMINANCE"):
+                    bg = "L"
+                elif fn in ("R", "RED"):
+                    bg = "R"
+                elif fn in ("G", "GREEN"):
+                    bg = "G"
+                elif fn in ("B", "BLUE"):
+                    bg = "B"
+                elif any(k in fn for k in ("UV", "IR", "NO FILTER")):
+                    bg = "OSC"
+                else:
+                    bg = ""
+                if bg:
+                    self.conn.execute("UPDATE filters SET band_group = ? WHERE id = ?", (bg, frow["id"]))
+                    
         opt_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(optics)").fetchall()
@@ -1325,12 +1372,14 @@ class LogbookDatabase:
         rows = self.conn.execute(
             """
             SELECT
-                COALESCE(NULLIF(TRIM(filter_name), ''), 'No Filter') AS filter_name,
-                SUM(frame_count) AS frames,
-                SUM(total_integration_sec) AS total_sec
-            FROM sessions
-            WHERE target_id = ?
-            GROUP BY LOWER(COALESCE(NULLIF(TRIM(filter_name), ''), 'No Filter'))
+                COALESCE(NULLIF(TRIM(s.filter_name), ''), 'No Filter') AS filter_name,
+                COALESCE(NULLIF(TRIM(f.band_group), ''), '') AS band_group,
+                SUM(s.frame_count) AS frames,
+                SUM(s.total_integration_sec) AS total_sec
+            FROM sessions s
+            LEFT JOIN filters f ON LOWER(TRIM(s.filter_name)) = LOWER(TRIM(f.name))
+            WHERE s.target_id = ?
+            GROUP BY LOWER(COALESCE(NULLIF(TRIM(s.filter_name), ''), 'No Filter'))
             ORDER BY total_sec DESC
             """,
             (target_id,),
@@ -1343,6 +1392,7 @@ class LogbookDatabase:
             fname = r["filter_name"]
             breakdown.append({
                 "filter_name": fname,
+                "band_group": r["band_group"],
                 "frames": int(r["frames"] or 0),
                 "hours": round(sec / 3600.0, 2),
                 "pct": round((sec / total_all_sec) * 100.0, 1),

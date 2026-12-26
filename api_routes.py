@@ -21,7 +21,7 @@ from pydantic import BaseModel
 import webview
 
 from config import detect_system_coordinates
-from database import LogbookDatabase
+from database import LogbookDatabase, FILTER_BAND_GROUPS
 from fits_inspector import (
     analyze_sensor_tilt,
     compute_fits_stats_and_histogram,
@@ -387,6 +387,7 @@ class CameraReq(BaseModel):
 class FilterReq(BaseModel):
     name: str
     band_type: str = "Broadband"
+    band_group: str = ""
 
 
 class RigReq(BaseModel):
@@ -531,6 +532,7 @@ def api_bootstrap():
             "portfolio": portfolio,
             "rigs": profiles,
             "target_types": db.get_target_types(),
+            "filter_band_groups": FILTER_BAND_GROUPS,
             "equipment": {
                 "optics": optics,
                 "cameras": cameras,
@@ -1288,8 +1290,8 @@ def api_edit_filter(item_id: int, req: FilterReq):
         old_name = (old_row["name"] or "").strip() if old_row else ""
 
         db.conn.execute(
-            "UPDATE filters SET name = ?, band_type = ? WHERE id = ?",
-            (new_name, req.band_type.strip(), item_id),
+            "UPDATE filters SET name = ?, band_type = ?, band_group = ? WHERE id = ?",
+            (new_name, req.band_type.strip(), req.band_group.strip(), item_id),
         )
         if old_name and new_name and old_name != new_name:
             db.conn.execute(
@@ -1300,6 +1302,7 @@ def api_edit_filter(item_id: int, req: FilterReq):
         return {"status": "ok"}
     finally:
         db.close()
+
 
 @router.put("/api/equipment/rigs/{rig_id}")
 def api_edit_rig(rig_id: int, req: RigReq):
@@ -1390,13 +1393,14 @@ def api_del_camera(item_id: int):
     finally:
         db.close()
 
+
 @router.post("/api/equipment/filters")
 def api_add_filter(req: FilterReq):
     db = get_db()
     try:
         db.conn.execute(
-            "INSERT INTO filters (name, band_type) VALUES (?, ?)",
-            (req.name.strip(), req.band_type.strip()),
+            "INSERT INTO filters (name, band_type, band_group) VALUES (?, ?, ?)",
+            (req.name.strip(), req.band_type.strip(), req.band_group.strip()),
         )
         db.conn.commit()
         return {"status": "ok"}

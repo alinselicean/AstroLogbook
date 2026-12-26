@@ -2,6 +2,17 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.5.3] - 2026-12-26
+
+### Added
+Custom horizon profile & enlarged inspector modal:
+- Renders the custom **Horizon Profile** as a hatched area silhouette on the Target Planner's **Tonight Visibility** chart, tracking the target's azimuth (`dir`) hour by hour.
+- Adds an enlarged Framing & Visibility inspector modal triggered via **double-click** on the docked inspector panel.
+- Dynamically updates the chart legend between the hatched **Horizon** indicator and the generic **Min Alt** threshold.
+
+### Credits
+Idea for rendering the custom horizon profile on the **Tonight Visibility** chart and opening the framing/visibility inspector in an enlarged modal via double-click suggested by **Fabio Silvi**.
+
 ## [1.5.2] - 2026-12-26
 Add canonical band_group mapping for filter goals
 

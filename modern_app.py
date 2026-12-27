@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 import uvicorn
 import webview
+from fastapi.staticfiles import StaticFiles
 
 from api_routes import init_routes, router
 from config import ConfigManager
@@ -121,7 +122,8 @@ init_routes(
     dedupe=dedupe_engine,
 )
 app.include_router(router)
-
+# Serve static UI assets (i18n.js, locales/*.json)
+app.mount("/static", StaticFiles(directory=str(BUNDLE_DIR / "modern_ui")), name="static")
 
 def find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:

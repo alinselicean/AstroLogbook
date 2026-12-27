@@ -1,0 +1,23 @@
+{
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "clear": "Clear",
+    "help": "Help"
+  },
+  "horizon": {
+    "legend": "Horizon"
+  },
+  "trash": {
+    "move_to_rejected": "Move to _Rejected",
+    "move_to_quarantine": "Move to _Quarantine",
+    "recycle": "Recycle"
+  },
+  "history": {
+    "tab_title": "Session History",
+    "today": "Today",
+    "month": "Month",
+    "week": "Week"
+  }
+}

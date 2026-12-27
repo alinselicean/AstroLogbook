@@ -8,6 +8,7 @@ DEFAULT_CONFIG = {
     "obs_lat": 46.57,
     "obs_lon": 23.79,
     "min_altitude_deg": 25.0,
+    "language": "en",           # default UI langauge
     "horizon_profile": {
         "N": 25, "NE": 25, "E": 25, "SE": 25,
         "S": 25, "SW": 25, "W": 25, "NW": 25,

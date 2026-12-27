@@ -404,6 +404,7 @@ class SettingsReq(BaseModel):
     min_altitude_deg: float
     min_total_exposure_min: float
     exclude_keywords: list[str]
+    language: str = "en"
 
 
 class PlanRequest(BaseModel):
@@ -1477,6 +1478,7 @@ def api_save_settings(req: SettingsReq):
         "min_altitude_deg": req.min_altitude_deg,
         "min_total_exposure_min": req.min_total_exposure_min,
         "exclude_keywords": [k.strip() for k in req.exclude_keywords if k.strip()],
+        "language": (req.language or "en").strip().lower(),
     })
     return {"status": "ok", "config": config_mgr.data}
 

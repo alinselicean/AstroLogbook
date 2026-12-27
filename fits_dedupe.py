@@ -291,6 +291,22 @@ class FitsDedupeEngine:
     def _connect(self) -> sqlite3.Connection:
         return connect_db(self.db_path, check_same_thread=True)
 
+    def _is_in_library(self, file_path: str) -> bool:
+        """Return True if file_path resides inside any configured calibration library folder."""
+        if not file_path:
+            return False
+        lib_dirs = self.config.get("library_dirs") or []
+        if not lib_dirs:
+            return False
+        norm_file = os.path.normcase(os.path.abspath(file_path))
+        for d in lib_dirs:
+            if not d:
+                continue
+            norm_dir = os.path.normcase(os.path.abspath(d))
+            if norm_file == norm_dir or norm_file.startswith(norm_dir + os.sep):
+                return True
+        return False
+
     def _load_meta_state(self):
         conn = self._connect()
         try:

@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Load i18n helper before inline application scripts -->
+  <script src="/static/js/i18n.js"></script>
   <style>
     :root {
       --bg-main: #070b14;
@@ -3594,6 +3596,14 @@
           <option value="imperial">Imperial (°F, mph, in)</option>
         </select>
       </label>
+      <label class="flex flex-col gap-1">
+        <span class="text-slate-400" data-i18n="settings.language">Language</span>
+        <select id="set-language" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 cursor-pointer">
+          <option value="en">English</option>
+          <!-- Uncomment once ro.json is added: -->
+          <!-- <option value="ro">Română</option> -->
+        </select>
+      </label>
       <div class="pt-2 border-t border-slate-800/80 flex flex-col gap-1.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-slate-300 font-semibold">Calibration Library Folders (D / F / B / DF)</span>
@@ -4747,6 +4757,11 @@ let _hrzDraftProfile = {};
       }
       const knownIds = new Set(STATE.rigs.map(r => r.rig_id));
       STATE.config = data.config;
+
+      // Initialize i18n dictionary with saved language (fallback to "en")
+      if (window.i18n) {
+        await window.i18n.init(STATE.config.language || localStorage.getItem('astrologbook_lang') || 'en');
+      }
       initResizablePanels();
       STATE.stats = data.stats;
       STATE.portfolio = data.portfolio;
@@ -9050,6 +9065,8 @@ async function addFilter() {
     function openSettingsModal() {
       EDIT_CALIB_DIRS = [...((STATE.config?.dedupe?.library_dirs) || [])];
       renderSettingsCalibDirsList();
+      const langSel = document.getElementById('set-language');
+      if (langSel) langSel.value = (STATE.config && STATE.config.language) || localStorage.getItem('astrologbook_lang') || 'en';
       const unitsEl = document.getElementById('set-units');
       if (unitsEl) unitsEl.value = UNIT_SYS.get();
 
@@ -9107,6 +9124,9 @@ async function addFilter() {
       if (unitsEl) {
         localStorage.setItem('astro_units', unitsEl.value);
       }
+      const newLang = document.getElementById('set-language')?.value || 'en';
+      localStorage.setItem('astrologbook_lang', newLang);
+      if (window.i18n) await window.i18n.init(newLang);
       await fetch('/api/settings', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -9114,7 +9134,8 @@ async function addFilter() {
           obs_lon: parseFloat(document.getElementById('set-lon').value),
           min_altitude_deg: parseFloat(document.getElementById('set-alt').value),
           min_total_exposure_min: parseFloat(document.getElementById('set-min-exp').value),
-          exclude_keywords: document.getElementById('set-excl').value.split(',')
+          exclude_keywords: document.getElementById('set-excl').value.split(','),
+          language: document.getElementById('set-language')?.value || 'en'
         })
       });
 

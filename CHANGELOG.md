@@ -2,6 +2,11 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.5.4] - 2026-12-27
+
+### Fixed
+- **FITS Dedupe**: Restored missing `FitsDedupeEngine._is_in_library()` helper checking `self.config["library_dirs"]` to prevent `AttributeError` on query after scan (`#69`).
+
 ## [1.5.3] - 2026-12-26
 
 ### Added

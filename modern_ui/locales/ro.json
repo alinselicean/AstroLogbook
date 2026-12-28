@@ -1,0 +1,46 @@
+{
+  "_meta": {
+    "code": "ro",
+    "name": "Română"
+  },
+  "common": {
+    "save": "Salvează",
+    "cancel": "Anulează",
+    "close": "Închide",
+    "clear": "Șterge",
+    "help": "Ajutor",
+    "ok": "OK",
+    "yes": "Da",
+    "no": "Nu",
+    "dedupe": "Deduplicare",
+    "calibration_libraries": "Biblioteci de Calibrare"
+  },
+  "horizon": {
+    "legend": "Orizont"
+  },
+  "trash": {
+    "move_to_rejected": "Mută în _Rejected",
+    "move_to_quarantine": "Mută în _Quarantine",
+    "restore": "Restaurează",
+    "recycle": "Coș de reciclare"
+  },
+  "history": {
+    "tab_title": "Istoric Sesiuni",
+    "today": "Astăzi",
+    "month": "Lună",
+    "week": "Săptămână"
+  },
+  "planner": {
+    "radec": {
+      "title": "Căutare RA / DEC (J2000)",
+      "placeholder": "05:35:17 -05:23:28  sau  83.82 -5.39",
+      "hint": "Lipește HMS/DMS sau grade zecimale.",
+      "invalid": "Format invalid. Folosește HMS/DMS sau grade.",
+      "ready": "Pregătit: RA {ra}°, DEC {dec}° (±{radius}°)",
+      "active": "Activ: RA {ra}°, DEC {dec}° (±{radius}°)",
+      "vicinity": "În zona generală (vecinătate)",
+      "tooltipEmpty": "RA/DEC: Fără coordonate",
+      "tooltipActive": "RA/DEC: {ra}°, {dec}° (±{radius}°)"
+    }
+  }
+}

@@ -1,10 +1,19 @@
 {
+  "_meta": {
+    "code": "en",
+    "name": "English"
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",
     "close": "Close",
     "clear": "Clear",
-    "help": "Help"
+    "help": "Help",
+    "ok": "OK",
+    "yes": "Yes",
+    "no": "No",
+    "dedupe": "Dedupe",
+    "calibration_libraries": "Calibration Libraries"
   },
   "horizon": {
     "legend": "Horizon"
@@ -20,5 +29,18 @@
     "today": "Today",
     "month": "Month",
     "week": "Week"
+  },
+  "planner": {
+    "radec": {
+      "title": "RA / DEC Search (J2000)",
+      "placeholder": "05:35:17 -05:23:28  or  83.82 -5.39",
+      "hint": "Paste HMS/DMS or decimal degrees.",
+      "invalid": "Invalid format. Use HMS/DMS or decimal deg.",
+      "ready": "Ready: RA {ra}°, DEC {dec}° (±{radius}°)",
+      "active": "Active: RA {ra}°, DEC {dec}° (±{radius}°)",
+      "vicinity": "In the general area (vicinity)",
+      "tooltipEmpty": "RA/DEC: No coords",
+      "tooltipActive": "RA/DEC: {ra}°, {dec}° (±{radius}°)"
+    }
   }
 }

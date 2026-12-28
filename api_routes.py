@@ -3748,3 +3748,25 @@ def api_create_target(req: TargetCreateReq):
         return {"status": "ok", "target_id": new_id}
     finally:
         db.close()
+
+@router.get("/api/i18n/languages")
+def list_available_languages():
+    locales_dir = BUNDLE_DIR / "modern_ui" / "locales"
+    langs = []
+    if locales_dir.exists():
+        for f in sorted(locales_dir.glob("*.json")):
+            code = f.stem.lower()
+            label = code.upper()
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+                meta = data.get("_meta") or {}
+                if meta.get("hidden"):
+                    continue
+                if meta.get("name"):
+                    label = meta["name"]
+            except Exception:
+                pass
+            langs.append({"code": code, "name": label})
+    if not langs:
+        langs.append({"code": "en", "name": "English"})
+    return {"languages": langs}

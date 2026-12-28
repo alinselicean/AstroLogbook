@@ -1,0 +1,46 @@
+{
+  "_meta": {
+    "code": "de",
+    "name": "Deutsch"
+  },
+  "common": {
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "clear": "Leeren",
+    "help": "Hilfe",
+    "ok": "OK",
+    "yes": "Ja",
+    "no": "Nein",
+    "dedupe": "Deduplizierung",
+    "calibration_libraries": "Kalibrierungsbibliotheken"
+  },
+  "horizon": {
+    "legend": "Horizont"
+  },
+  "trash": {
+    "move_to_rejected": "Nach _Rejected verschieben",
+    "move_to_quarantine": "Nach _Quarantine verschieben",
+    "restore": "Wiederherstellen",
+    "recycle": "Papierkorb"
+  },
+  "history": {
+    "tab_title": "Sitzungsverlauf",
+    "today": "Heute",
+    "month": "Monat",
+    "week": "Woche"
+  },
+  "planner": {
+    "radec": {
+      "title": "RA / DEC Suche (J2000)",
+      "placeholder": "05:35:17 -05:23:28  oder  83.82 -5.39",
+      "hint": "HMS/DMS oder Dezimalgrad einfügen.",
+      "invalid": "Ungültiges Format. HMS/DMS oder Dezimalgrad nutzen.",
+      "ready": "Bereit: RA {ra}°, DEC {dec}° (±{radius}°)",
+      "active": "Aktiv: RA {ra}°, DEC {dec}° (±{radius}°)",
+      "vicinity": "In der Nähe (Umgebung)",
+      "tooltipEmpty": "RA/DEC: Keine Koordinaten",
+      "tooltipActive": "RA/DEC: {ra}°, {dec}° (±{radius}°)"
+    }
+  }
+}

@@ -1311,13 +1311,7 @@
               <div class="flex items-center gap-2.5 pt-1 pr-1">
                 <!-- RA/DEC Spatial Search Button & Popover (J2000) — matched to compass size -->
                 <div class="relative inline-block" id="planner-radec-wrap">
-                  <button
-                    type="button"
-                    id="planner-radec-btn"
-                    onclick="toggleRadecPopover(event)"
-                    title="RA/DEC: No coords"
-                    class="relative flex flex-col items-center justify-center w-[92px] h-[92px] rounded-xl border border-slate-700 bg-slate-950/85 hover:border-sky-400/60 hover:bg-slate-900 transition-colors text-slate-300 cursor-pointer"
-                  >
+                  <button type="button" id="planner-radec-btn" onclick="toggleRadecPopover(event)" title="RA/DEC: No coords" class="relative flex flex-col items-center justify-center w-[92px] h-[92px] rounded-xl border border-slate-700 bg-slate-950/85 hover:border-sky-400/60 hover:bg-slate-900 transition-colors text-slate-300 cursor-pointer">
                     <!-- Mini Telrad SVG (3 concentric rings + crosshair ticks) -->
                     <svg viewBox="0 0 24 24" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
                       <circle cx="12" cy="12" r="9" opacity="0.55" />
@@ -1330,35 +1324,27 @@
                     </svg>
                     <span class="text-[10px] font-mono font-bold tracking-wider leading-none mt-1.5 text-slate-400">RA/DEC</span>
                     <!-- LED Indicator (bottom-left): hollow ring when OFF, glowing filled dot when ON -->
-                    <span
-                      id="planner-radec-led"
-                      class="absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full border border-slate-500 bg-transparent transition-all"
-                    ></span>
+                    <span id="planner-radec-led" class="absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full border border-slate-500 bg-transparent transition-all"></span>
                   </button>
 
                   <!-- Popover Panel -->
-                  <div
-                    id="planner-radec-popover"
-                    onclick="event.stopPropagation()"
-                    class="hidden absolute right-0 top-[98px] z-50 w-72 rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl backdrop-blur"
-                  >
+                  <div id="planner-radec-popover" onclick="event.stopPropagation()" class="hidden absolute right-0 top-[98px] z-50 w-72 rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl backdrop-blur">
                     <div class="flex items-center justify-between mb-2">
-                      <span class="text-xs font-bold text-sky-300 tracking-wide">RA / DEC Search (J2000)</span>
-                      <button type="button" onclick="clearRadecFilter()" class="text-[11px] text-slate-400 hover:text-rose-400 cursor-pointer">
-                        Clear
+                      <span data-i18n="planner.radec.title" class="text-xs font-bold text-sky-300 tracking-wide">RA / DEC Search (J2000)</span>
+                      <button type="button" onclick="clearRadecFilter()" data-i18n="common.clear" class="text-[11px] text-slate-400 hover:text-rose-400 cursor-pointer">Clear</button>
                       </button>
                     </div>
 
-                    <input type="text" id="planner-radec-input" placeholder="05:35:17 -05:23:28  or  83.82 -5.39" oninput="onRadecInputChange()"
+                    <input type="text" id="planner-radec-input" data-i18n-placeholder="planner.radec.placeholder" placeholder="05:35:17 -05:23:28  or  83.82 -5.39" oninput="onRadecInputChange()"
                       class="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:border-sky-400 focus:outline-none"/>
-                    <p id="planner-radec-status" class="mt-1 text-[10px] text-slate-500">
+                    <p id="planner-radec-status" data-i18n="planner.radec.hint" class="mt-1 text-[10px] text-slate-500">
                       Paste HMS/DMS or decimal degrees.
                     </p>
 
                     <div class="mt-2.5 pt-2.5 border-t border-slate-800">
                       <label class="flex items-center gap-2 cursor-pointer select-none">
                         <input type="checkbox" id="planner-radec-vicinity" onchange="onRadecVicinityToggle()" class="accent-sky-400 cursor-pointer"/>
-                        <span class="text-[11px] text-slate-300">In the general area (vicinity)</span>
+                        <span data-i18n="planner.radec.vicinity" class="text-[11px] text-slate-300">In the general area (vicinity)</span>
                       </label>
 
                       <div id="planner-radec-radius-wrap" class="hidden mt-2 flex items-center gap-2">
@@ -1370,12 +1356,8 @@
                     </div>
                     <!-- Footer Actions: Cancel / OK -->
                     <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-end gap-2">
-                      <button type="button" onclick="cancelRadecPopover()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-medium cursor-pointer">
-                        Cancel
-                      </button>
-                      <button type="button" onclick="applyRadecPopover()" class="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-bold cursor-pointer">
-                        OK
-                      </button>
+                      <button type="button" onclick="cancelRadecPopover()" data-i18n="common.cancel" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-medium cursor-pointer">Cancel</button>
+                      <button type="button" onclick="applyRadecPopover()" data-i18n="common.ok" class="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-bold cursor-pointer">OK</button>
                     </div>
                   </div>
                 </div>
@@ -4899,21 +4881,26 @@ let _hrzDraftProfile = {};
 
       if (f.active) {
         const effRadius = f.vicinity ? f.radiusDeg : 0.5;
+        const vars = {
+          ra: f.raDeg.toFixed(3),
+          dec: f.decDeg.toFixed(3),
+          radius: effRadius.toFixed(1)
+        };
         led.className = 'absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full border border-amber-500 bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.55)] transition-all';
-        btn.title = `RA/DEC: ${f.raDeg.toFixed(3)}°, ${f.decDeg.toFixed(3)}° (±${effRadius.toFixed(1)}°)`;
+        btn.title = _tr('planner.radec.tooltipActive', 'RA/DEC: {ra}°, {dec}° (±{radius}°)', vars);
         if (status) {
-          status.textContent = `Active: RA ${f.raDeg.toFixed(3)}°, DEC ${f.decDeg.toFixed(3)}° (±${effRadius.toFixed(1)}°)`;
+          status.textContent = _tr('planner.radec.active', 'Active: RA {ra}°, DEC {dec}° (±{radius}°)', vars);
           status.className = 'mt-1 text-[10px] text-sky-400 font-mono';
         }
       } else {
-        led.className = 'absolute bottom-1 left-1 w-2 h-2 rounded-full border border-slate-500 bg-transparent transition-all';
-        btn.title = 'RA/DEC: No coords';
+        led.className = 'absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full border border-slate-500 bg-transparent transition-all';
+        btn.title = _tr('planner.radec.tooltipEmpty', 'RA/DEC: No coords');
         if (status) {
           if (f.raw.trim()) {
-            status.textContent = 'Invalid format. Use HMS/DMS or decimal deg.';
+            status.textContent = _tr('planner.radec.invalid', 'Invalid format. Use HMS/DMS or decimal deg.');
             status.className = 'mt-1 text-[10px] text-amber-400';
           } else {
-            status.textContent = 'Paste HMS/DMS or decimal degrees.';
+            status.textContent = _tr('planner.radec.hint', 'Paste HMS/DMS or decimal degrees.');
             status.className = 'mt-1 text-[10px] text-slate-500';
           }
         }
@@ -4946,13 +4933,17 @@ let _hrzDraftProfile = {};
 
       if (parsed) {
         const effRadius = vic ? rad : 0.5;
-        status.textContent = `Ready: RA ${parsed.raDeg.toFixed(3)}°, DEC ${parsed.decDeg.toFixed(3)}° (±${effRadius.toFixed(1)}°)`;
+        status.textContent = _tr(
+          'planner.radec.ready',
+          'Ready: RA {ra}°, DEC {dec}° (±{radius}°)',
+          { ra: parsed.raDeg.toFixed(3), dec: parsed.decDeg.toFixed(3), radius: effRadius.toFixed(1) }
+        );
         status.className = 'mt-1 text-[10px] text-sky-400 font-mono';
       } else if (val.trim()) {
-        status.textContent = 'Invalid format. Use HMS/DMS or decimal deg.';
+        status.textContent = _tr('planner.radec.invalid', 'Invalid format. Use HMS/DMS or decimal deg.');
         status.className = 'mt-1 text-[10px] text-amber-400';
       } else {
-        status.textContent = 'Paste HMS/DMS or decimal degrees.';
+        status.textContent = _tr('planner.radec.hint', 'Paste HMS/DMS or decimal degrees.');
         status.className = 'mt-1 text-[10px] text-slate-500';
       }
     }
@@ -5067,6 +5058,31 @@ let _hrzDraftProfile = {};
       }
     });
 
+    // Safe i18n helper with {var} interpolation fallback
+    function _tr(key, fallback, vars = {}) {
+      let s = (window.i18n && typeof window.i18n.t === 'function')
+        ? window.i18n.t(key, fallback)
+        : fallback;
+      if (!s || s === key) s = fallback;
+      return String(s).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : `{${k}}`));
+    }
+
+    // Dynamically populate Language dropdown from modern_ui/locales/*.json
+    async function populateLanguageSelect() {
+      const sel = document.getElementById('set-language');
+      if (!sel) return;
+      try {
+        const res = await fetch('/api/i18n/languages');
+        const data = await res.json();
+        const curLang = STATE.config?.language || localStorage.getItem('astrologbook_lang') || 'en';
+        sel.innerHTML = (data.languages || [])
+          .map(l => `<option value="${l.code}" ${l.code === curLang ? 'selected' : ''}>${l.name}</option>`)
+          .join('');
+      } catch (err) {
+        console.warn('Could not load language list:', err);
+      }
+    }
+
     async function init() {
       document.getElementById('icon-slot-edit-target').innerHTML = ICON_PENCIL;
       document.getElementById('icon-slot-del-target').innerHTML = ICON_TRASH;
@@ -5098,6 +5114,7 @@ let _hrzDraftProfile = {};
       if (window.i18n) {
         await window.i18n.init(STATE.config.language || localStorage.getItem('astrologbook_lang') || 'en');
       }
+      await populateLanguageSelect();
       initResizablePanels();
       STATE.stats = data.stats;
       STATE.portfolio = data.portfolio;

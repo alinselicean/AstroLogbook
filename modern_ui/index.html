@@ -5060,11 +5060,13 @@ let _hrzDraftProfile = {};
 
     // Safe i18n helper with {var} interpolation fallback
     function _tr(key, fallback, vars = {}) {
-      let s = (window.i18n && typeof window.i18n.t === 'function')
-        ? window.i18n.t(key, fallback)
-        : fallback;
-      if (!s || s === key) s = fallback;
-      return String(s).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : `{${k}}`));
+      const s = (window.i18n && typeof window.i18n.t === 'function')
+        ? window.i18n.t(key, vars)
+        : key;
+      if (!s || s === key) {
+        return String(fallback).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : `{${k}}`));
+      }
+      return s;
     }
 
     // Dynamically populate Language dropdown from modern_ui/locales/*.json

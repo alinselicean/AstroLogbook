@@ -9519,12 +9519,12 @@ async function addFilter() {
 
     async function saveSettingsModal() {
       const unitsEl = document.getElementById('set-units');
-      if (unitsEl) {
-        localStorage.setItem('astro_units', unitsEl.value);
-      }
+      if (unitsEl) localStorage.setItem('astro_units', unitsEl.value);
+
       const newLang = document.getElementById('set-language')?.value || 'en';
+      const prevLang = STATE.config?.language || localStorage.getItem('astrologbook_lang') || 'en';
       localStorage.setItem('astrologbook_lang', newLang);
-      if (window.i18n) await window.i18n.init(newLang);
+
       await fetch('/api/settings', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -9533,20 +9533,24 @@ async function addFilter() {
           min_altitude_deg: parseFloat(document.getElementById('set-alt').value),
           min_total_exposure_min: parseFloat(document.getElementById('set-min-exp').value),
           exclude_keywords: document.getElementById('set-excl').value.split(','),
-          language: document.getElementById('set-language')?.value || 'en'
+          language: newLang
         })
       });
 
       await fetch('/api/calib-libraries/dirs', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ library_dirs: EDIT_CALIB_DIRS })
       });
       await loadCalibLibraries();
       closeModals();
-      init();
 
-      // Re-render weather displays immediately with the new unit system
+      if (newLang !== prevLang) {
+        if (STATE.config) STATE.config.language = newLang;
+        if (window.i18n) await window.i18n.init(newLang);
+        if (typeof updateRadecIndicatorUi === 'function') updateRadecIndicatorUi();
+      }
+      await init();
+
       if (typeof OUTLOOK_7D !== 'undefined' && OUTLOOK_7D.length) {
         _renderSingleDayToSidebar(OUTLOOK_7D[OUTLOOK_IDX], null, null);
       }

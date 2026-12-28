@@ -233,13 +233,16 @@
       font-size: 7px;
       font-weight: 600;
     }
-    /* Exploded Horizon Profile Popover */
+
+    /* Exploded Horizon Profile Popover Badge (anchored to compass bottom-right) */
+    /* Exploded Horizon Profile Popover Badge (anchored to compass bottom-right) */
     .hrz-badge {
       position: absolute;
       bottom: -2px;
-      left: -2px;
-      background: #f59e0b;
-      color: #0f172a;
+      right: -2px;
+      background: transparent;
+      color: #64748b;
+      border: 1px solid #64748b;
       font-family: 'JetBrains Mono', monospace;
       font-size: 7px;
       font-weight: 800;
@@ -247,6 +250,12 @@
       border-radius: 999px;
       letter-spacing: 0.04em;
       pointer-events: none;
+      transition: all 0.15s ease;
+    }
+    .hrz-badge.active {
+      background: #f59e0b;
+      color: #0f172a;
+      border-color: #f59e0b;
       box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
     }
     .hrz-popover {
@@ -1232,7 +1241,7 @@
       <main id="view-planner" class="hidden flex-1 flex-col gap-3 overflow-hidden">
         <div class="flex gap-3.5 shrink-0 items-stretch min-w-0">
           <!-- LEFT BOX: NIGHT, LOCATION & CATALOG SETTINGS (DYNAMIC FLEX-1) -->
-          <div class="flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex items-start gap-4 text-xs">
+          <div class="relative z-30 flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex items-start gap-4 text-xs">
             <!-- Left column: compact filter rows -->
             <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
               <!-- Row 1: Night Date & Observatory Coordinates -->
@@ -1297,44 +1306,118 @@
               </div>
             </div>
 
-            <!-- Right column: Azimuth compass with Help badge (top-right) + Load Targets CTA (bottom, right-aligned) -->
-            <div class="flex flex-col items-end justify-between gap-2 shrink-0 self-stretch">
-              <div class="relative pt-1 pr-1">
-                <div id="planner-az-compass-wrap" onclick="openHorizonPopover()" class="az-compass-wrap cursor-pointer" title="Click to configure custom per-direction Min Alt horizon profile">
-                  <svg id="planner-az-compass" class="az-compass-svg" viewBox="0 0 100 100" width="92" height="92" role="group" aria-label="Azimuth direction filter">
-                    <circle cx="50" cy="50" r="46" class="az-compass-ring" />
+            <!-- Right column: RA/DEC + Azimuth Compass + Full-width Load Targets CTA -->
+            <div class="flex flex-col items-stretch justify-between gap-2 shrink-0 self-stretch">
+              <div class="flex items-center gap-2.5 pt-1 pr-1">
+                <!-- RA/DEC Spatial Search Button & Popover (J2000) — matched to compass size -->
+                <div class="relative inline-block" id="planner-radec-wrap">
+                  <button
+                    type="button"
+                    id="planner-radec-btn"
+                    onclick="toggleRadecPopover(event)"
+                    title="RA/DEC: No coords"
+                    class="relative flex flex-col items-center justify-center w-[92px] h-[92px] rounded-xl border border-slate-700 bg-slate-950/85 hover:border-sky-400/60 hover:bg-slate-900 transition-colors text-slate-300 cursor-pointer"
+                  >
+                    <!-- Mini Telrad SVG (3 concentric rings + crosshair ticks) -->
+                    <svg viewBox="0 0 24 24" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                      <circle cx="12" cy="12" r="9" opacity="0.55" />
+                      <circle cx="12" cy="12" r="5.5" opacity="0.85" />
+                      <circle cx="12" cy="12" r="2" />
+                      <line x1="12" y1="1.5" x2="12" y2="4" />
+                      <line x1="12" y1="20" x2="12" y2="22.5" />
+                      <line x1="1.5" y1="12" x2="4" y2="12" />
+                      <line x1="20" y1="12" x2="22.5" y2="12" />
+                    </svg>
+                    <span class="text-[10px] font-mono font-bold tracking-wider leading-none mt-1.5 text-slate-400">RA/DEC</span>
+                    <!-- LED Indicator (bottom-left): hollow ring when OFF, glowing filled dot when ON -->
+                    <span
+                      id="planner-radec-led"
+                      class="absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full border border-slate-500 bg-transparent transition-all"
+                    ></span>
+                  </button>
 
-                    <g id="az-compass-sectors">
-                      <path data-sector="N"  class="az-sector" d="M 50 50 L 32.4 7.5 A 46 46 0 0 1 67.6 7.5 Z" />
-                      <path data-sector="NE" class="az-sector" d="M 50 50 L 67.6 7.5 A 46 46 0 0 1 92.5 32.4 Z" />
-                      <path data-sector="E"  class="az-sector" d="M 50 50 L 92.5 32.4 A 46 46 0 0 1 92.5 67.6 Z" />
-                      <path data-sector="SE" class="az-sector" d="M 50 50 L 92.5 67.6 A 46 46 0 0 1 67.6 92.5 Z" />
-                      <path data-sector="S"  class="az-sector" d="M 50 50 L 67.6 92.5 A 46 46 0 0 1 32.4 92.5 Z" />
-                      <path data-sector="SW" class="az-sector" d="M 50 50 L 32.4 92.5 A 46 46 0 0 1 7.5 67.6 Z" />
-                      <path data-sector="W"  class="az-sector" d="M 50 50 L 7.5 67.6 A 46 46 0 0 1 7.5 32.4 Z" />
-                      <path data-sector="NW" class="az-sector" d="M 50 50 L 7.5 32.4 A 46 46 0 0 1 32.4 7.5 Z" />
-                    </g>
+                  <!-- Popover Panel -->
+                  <div
+                    id="planner-radec-popover"
+                    onclick="event.stopPropagation()"
+                    class="hidden absolute right-0 top-[98px] z-50 w-72 rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl backdrop-blur"
+                  >
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="text-xs font-bold text-sky-300 tracking-wide">RA / DEC Search (J2000)</span>
+                      <button type="button" onclick="clearRadecFilter()" class="text-[11px] text-slate-400 hover:text-rose-400 cursor-pointer">
+                        Clear
+                      </button>
+                    </div>
 
-                    <text x="50" y="14" class="az-label" text-anchor="middle" dominant-baseline="central">N</text>
-                    <text x="75" y="25" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">NE</text>
-                    <text x="86" y="50" class="az-label" text-anchor="middle" dominant-baseline="central">E</text>
-                    <text x="75" y="75" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">SE</text>
-                    <text x="50" y="86" class="az-label" text-anchor="middle" dominant-baseline="central">S</text>
-                    <text x="25" y="75" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">SW</text>
-                    <text x="14" y="50" class="az-label" text-anchor="middle" dominant-baseline="central">W</text>
-                    <text x="25" y="25" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">NW</text>
+                    <input type="text" id="planner-radec-input" placeholder="05:35:17 -05:23:28  or  83.82 -5.39" oninput="onRadecInputChange()"
+                      class="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:border-sky-400 focus:outline-none"/>
+                    <p id="planner-radec-status" class="mt-1 text-[10px] text-slate-500">
+                      Paste HMS/DMS or decimal degrees.
+                    </p>
 
-                    <circle id="az-compass-reset" cx="50" cy="50" r="14" class="az-center-btn" />
-                    <text x="50" y="50" class="az-center-label" text-anchor="middle" dominant-baseline="central">ALL</text>
-                  </svg>
-                  <span id="hrz-custom-badge" class="hrz-badge hidden">HRZ</span>
+                    <div class="mt-2.5 pt-2.5 border-t border-slate-800">
+                      <label class="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="planner-radec-vicinity" onchange="onRadecVicinityToggle()" class="accent-sky-400 cursor-pointer"/>
+                        <span class="text-[11px] text-slate-300">In the general area (vicinity)</span>
+                      </label>
+
+                      <div id="planner-radec-radius-wrap" class="hidden mt-2 flex items-center gap-2">
+                        <input type="range" id="planner-radec-radius" min="0.5" max="30" step="0.5" value="5" oninput="onRadecRadiusChange()" class="flex-1 accent-sky-400 cursor-pointer"/>
+                        <span id="planner-radec-radius-val" class="w-12 text-right text-[11px] font-mono text-sky-300">
+                          ±5.0°
+                        </span>
+                      </div>
+                    </div>
+                    <!-- Footer Actions: Cancel / OK -->
+                    <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-end gap-2">
+                      <button type="button" onclick="cancelRadecPopover()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-medium cursor-pointer">
+                        Cancel
+                      </button>
+                      <button type="button" onclick="applyRadecPopover()" class="px-3.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-bold cursor-pointer">
+                        OK
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                <!-- Contextual help badge anchored top-right of compass -->
-                <div data-help="planner_controls" class="absolute -top-0.5 -right-0.5 flex items-center"></div>
+                <!-- Azimuth Compass + HRZ Badge + Help Badge grouped together -->
+                <div class="relative">
+                  <div id="planner-az-compass-wrap" onclick="openHorizonPopover()" class="az-compass-wrap cursor-pointer relative" title="Click to configure custom per-direction Min Alt horizon profile">
+                    <svg id="planner-az-compass" class="az-compass-svg" viewBox="0 0 100 100" width="92" height="92" role="group" aria-label="Azimuth direction filter">
+                      <circle cx="50" cy="50" r="46" class="az-compass-ring" />
+
+                      <g id="az-compass-sectors">
+                        <path data-sector="N"  class="az-sector" d="M 50 50 L 32.4 7.5 A 46 46 0 0 1 67.6 7.5 Z" />
+                        <path data-sector="NE" class="az-sector" d="M 50 50 L 67.6 7.5 A 46 46 0 0 1 92.5 32.4 Z" />
+                        <path data-sector="E"  class="az-sector" d="M 50 50 L 92.5 32.4 A 46 46 0 0 1 92.5 67.6 Z" />
+                        <path data-sector="SE" class="az-sector" d="M 50 50 L 92.5 67.6 A 46 46 0 0 1 67.6 92.5 Z" />
+                        <path data-sector="S"  class="az-sector" d="M 50 50 L 67.6 92.5 A 46 46 0 0 1 32.4 92.5 Z" />
+                        <path data-sector="SW" class="az-sector" d="M 50 50 L 32.4 92.5 A 46 46 0 0 1 7.5 67.6 Z" />
+                        <path data-sector="W"  class="az-sector" d="M 50 50 L 7.5 67.6 A 46 46 0 0 1 7.5 32.4 Z" />
+                        <path data-sector="NW" class="az-sector" d="M 50 50 L 7.5 32.4 A 46 46 0 0 1 32.4 7.5 Z" />
+                      </g>
+
+                      <text x="50" y="14" class="az-label" text-anchor="middle" dominant-baseline="central">N</text>
+                      <text x="75" y="25" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">NE</text>
+                      <text x="86" y="50" class="az-label" text-anchor="middle" dominant-baseline="central">E</text>
+                      <text x="75" y="75" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">SE</text>
+                      <text x="50" y="86" class="az-label" text-anchor="middle" dominant-baseline="central">S</text>
+                      <text x="25" y="75" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">SW</text>
+                      <text x="14" y="50" class="az-label" text-anchor="middle" dominant-baseline="central">W</text>
+                      <text x="25" y="25" class="az-label az-label-sub" text-anchor="middle" dominant-baseline="central">NW</text>
+
+                      <circle id="az-compass-reset" cx="50" cy="50" r="14" class="az-center-btn" />
+                      <text x="50" y="50" class="az-center-label" text-anchor="middle" dominant-baseline="central">ALL</text>
+                    </svg>
+                    <span id="hrz-custom-badge" class="hrz-badge">HRZ</span>
+                  </div>
+
+                  <!-- Contextual help badge anchored top-right of compass -->
+                  <div data-help="planner_controls" class="absolute -top-0.5 -right-0.5 flex items-center"></div>
+                </div>
               </div>
 
-              <button id="btn-load-targets" onclick="runPlanner()" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20 cursor-pointer whitespace-nowrap">
+              <button id="btn-load-targets" onclick="runPlanner()" class="w-full px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/20 cursor-pointer whitespace-nowrap">
                 Load Targets
               </button>
             </div>
@@ -4552,9 +4635,9 @@ const AZ_CARDINALS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
         path.classList.toggle('active', val !== null && val !== undefined);
       });
 
-      // Show HRZ badge only when profile deviates from uniform generic min_alt
+      // Always show HRZ badge: hollow outline when default, filled amber when custom
       if (badge) {
-        badge.classList.toggle('hidden', !isCustomHorizonProfile(prof, genericAlt));
+        badge.classList.toggle('active', isCustomHorizonProfile(prof, genericAlt));
       }
 
       // Dynamic hover tooltip showing exact per-sector Min Alt
@@ -4722,6 +4805,267 @@ let _hrzDraftProfile = {};
       closeHorizonPopover();
       if (typeof runPlanner === 'function') runPlanner();
     }
+
+    // =========================================================================
+    // PLANNER: RA/DEC SPATIAL SEARCH (J2000) — HMS/DMS & DECIMAL + HAVERSINE
+    // =========================================================================
+    STATE.radecFilter = {
+      active: false,
+      raw: '',
+      raDeg: null,
+      decDeg: null,
+      vicinity: false,
+      radiusDeg: 5.0
+    };
+
+    function _parseSingleRaToDeg(token) {
+      const s = String(token || '').trim().toLowerCase().replace(/[hms]/g, ':').replace(/:+/g, ':').replace(/:$/, '');
+      if (!s) return null;
+      if (s.includes(':')) {
+        const parts = s.split(':').map(Number);
+        if (parts.some(Number.isNaN) || parts.length < 2) return null;
+        const h = Math.abs(parts[0]);
+        const m = parts[1] || 0;
+        const sec = parts[2] || 0;
+        const deg = (h + m / 60 + sec / 3600) * 15;
+        return (deg >= 0 && deg <= 360) ? deg : null;
+      }
+      const num = Number(s);
+      return (!Number.isNaN(num) && num >= 0 && num <= 360) ? num : null;
+    }
+
+    function _parseSingleDecToDeg(token) {
+      const raw = String(token || '').trim();
+      if (!raw) return null;
+      const sign = raw.startsWith('-') ? -1 : 1;
+      const cleaned = raw
+        .replace(/^[+-]/, '')
+        .toLowerCase()
+        .replace(/[°d'"′″ms]/g, ':')
+        .replace(/:+/g, ':')
+        .replace(/:$/, '');
+      if (!cleaned) return null;
+      if (cleaned.includes(':')) {
+        const parts = cleaned.split(':').map(Number);
+        if (parts.some(Number.isNaN) || parts.length < 2) return null;
+        const d = Math.abs(parts[0]);
+        const m = parts[1] || 0;
+        const sec = parts[2] || 0;
+        const deg = sign * (d + m / 60 + sec / 3600);
+        return (deg >= -90 && deg <= 90) ? deg : null;
+      }
+      const num = Number(raw);
+      return (!Number.isNaN(num) && num >= -90 && num <= 90) ? num : null;
+    }
+
+    function parseRaDecQuery(text) {
+      const cleaned = String(text || '').trim().replace(/[,;|]+/g, ' ').replace(/\s+/g, ' ');
+      if (!cleaned) return null;
+      const tokens = cleaned.split(' ').filter(Boolean);
+      if (tokens.length < 2) return null;
+
+      // Support either "05:35:17 -05:23:28" (2 tokens) or "05 35 17 -05 23 28" (6 tokens)
+      let raTok = tokens[0];
+      let decTok = tokens[1];
+      if (tokens.length >= 6) {
+        raTok = `${tokens[0]}:${tokens[1]}:${tokens[2]}`;
+        decTok = `${tokens[3]}:${tokens[4]}:${tokens[5]}`;
+      } else if (tokens.length === 4) {
+        raTok = `${tokens[0]}:${tokens[1]}`;
+        decTok = `${tokens[2]}:${tokens[3]}`;
+      }
+
+      const raDeg = _parseSingleRaToDeg(raTok);
+      const decDeg = _parseSingleDecToDeg(decTok);
+      if (raDeg === null || decDeg === null) return null;
+      return { raDeg, decDeg };
+    }
+
+    function angularSeparationDeg(ra1Deg, dec1Deg, ra2Deg, dec2Deg) {
+      const toRad = Math.PI / 180;
+      const d1 = dec1Deg * toRad;
+      const d2 = dec2Deg * toRad;
+      const dRa = (ra2Deg - ra1Deg) * toRad;
+      const cosSep = Math.sin(d1) * Math.sin(d2) + Math.cos(d1) * Math.cos(d2) * Math.cos(dRa);
+      return Math.acos(Math.max(-1, Math.min(1, cosSep))) / toRad;
+    }
+
+    function updateRadecIndicatorUi() {
+      const btn = document.getElementById('planner-radec-btn');
+      const led = document.getElementById('planner-radec-led');
+      const status = document.getElementById('planner-radec-status');
+      const f = STATE.radecFilter;
+      if (!btn || !led) return;
+
+      if (f.active) {
+        const effRadius = f.vicinity ? f.radiusDeg : 0.5;
+        led.className = 'absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full border border-amber-500 bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.55)] transition-all';
+        btn.title = `RA/DEC: ${f.raDeg.toFixed(3)}°, ${f.decDeg.toFixed(3)}° (±${effRadius.toFixed(1)}°)`;
+        if (status) {
+          status.textContent = `Active: RA ${f.raDeg.toFixed(3)}°, DEC ${f.decDeg.toFixed(3)}° (±${effRadius.toFixed(1)}°)`;
+          status.className = 'mt-1 text-[10px] text-sky-400 font-mono';
+        }
+      } else {
+        led.className = 'absolute bottom-1 left-1 w-2 h-2 rounded-full border border-slate-500 bg-transparent transition-all';
+        btn.title = 'RA/DEC: No coords';
+        if (status) {
+          if (f.raw.trim()) {
+            status.textContent = 'Invalid format. Use HMS/DMS or decimal deg.';
+            status.className = 'mt-1 text-[10px] text-amber-400';
+          } else {
+            status.textContent = 'Paste HMS/DMS or decimal degrees.';
+            status.className = 'mt-1 text-[10px] text-slate-500';
+          }
+        }
+      }
+    }
+
+    let _radecDraftSnapshot = null;
+
+    function _syncRadecPopoverInputsFromState() {
+      const f = STATE.radecFilter;
+      const inp = document.getElementById('planner-radec-input');
+      const chk = document.getElementById('planner-radec-vicinity');
+      const rng = document.getElementById('planner-radec-radius');
+      const lbl = document.getElementById('planner-radec-radius-val');
+      const wrap = document.getElementById('planner-radec-radius-wrap');
+      if (inp) inp.value = f.raw || '';
+      if (chk) chk.checked = Boolean(f.vicinity);
+      if (rng) rng.value = String(f.radiusDeg ?? 5.0);
+      if (lbl) lbl.textContent = `±${Number(f.radiusDeg ?? 5.0).toFixed(1)}°`;
+      if (wrap) wrap.classList.toggle('hidden', !f.vicinity);
+    }
+
+    function _updateRadecStatusPreviewOnly() {
+      const status = document.getElementById('planner-radec-status');
+      if (!status) return;
+      const val = document.getElementById('planner-radec-input')?.value || '';
+      const vic = Boolean(document.getElementById('planner-radec-vicinity')?.checked);
+      const rad = Number(document.getElementById('planner-radec-radius')?.value || 5);
+      const parsed = parseRaDecQuery(val);
+
+      if (parsed) {
+        const effRadius = vic ? rad : 0.5;
+        status.textContent = `Ready: RA ${parsed.raDeg.toFixed(3)}°, DEC ${parsed.decDeg.toFixed(3)}° (±${effRadius.toFixed(1)}°)`;
+        status.className = 'mt-1 text-[10px] text-sky-400 font-mono';
+      } else if (val.trim()) {
+        status.textContent = 'Invalid format. Use HMS/DMS or decimal deg.';
+        status.className = 'mt-1 text-[10px] text-amber-400';
+      } else {
+        status.textContent = 'Paste HMS/DMS or decimal degrees.';
+        status.className = 'mt-1 text-[10px] text-slate-500';
+      }
+    }
+
+    function toggleRadecPopover(ev) {
+      if (ev) ev.stopPropagation();
+      const pop = document.getElementById('planner-radec-popover');
+      if (!pop) return;
+      const willOpen = pop.classList.contains('hidden');
+      if (willOpen) {
+        // Save current applied state so Cancel can restore it cleanly
+        _radecDraftSnapshot = { ...STATE.radecFilter };
+        _syncRadecPopoverInputsFromState();
+        _updateRadecStatusPreviewOnly();
+        pop.classList.remove('hidden');
+        setTimeout(() => document.getElementById('planner-radec-input')?.focus(), 20);
+      } else {
+        cancelRadecPopover();
+      }
+    }
+
+    function onRadecInputChange() {
+      _updateRadecStatusPreviewOnly();
+    }
+
+    function onRadecVicinityToggle() {
+      const checked = Boolean(document.getElementById('planner-radec-vicinity')?.checked);
+      document.getElementById('planner-radec-radius-wrap')?.classList.toggle('hidden', !checked);
+      _updateRadecStatusPreviewOnly();
+    }
+
+    function onRadecRadiusChange() {
+      const v = Number(document.getElementById('planner-radec-radius')?.value || 5);
+      const lbl = document.getElementById('planner-radec-radius-val');
+      if (lbl) lbl.textContent = `±${v.toFixed(1)}°`;
+      _updateRadecStatusPreviewOnly();
+    }
+
+    function onRadecKeydown(ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        applyRadecPopover();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        cancelRadecPopover();
+      }
+    }
+
+    function applyRadecPopover() {
+      const val = document.getElementById('planner-radec-input')?.value || '';
+      const vic = Boolean(document.getElementById('planner-radec-vicinity')?.checked);
+      const rad = Number(document.getElementById('planner-radec-radius')?.value || 5);
+      const parsed = parseRaDecQuery(val);
+
+      if (val.trim() && !parsed) {
+        _updateRadecStatusPreviewOnly();
+        return;
+      }
+
+      if (parsed) {
+        STATE.radecFilter = {
+          active: true,
+          raw: val,
+          raDeg: parsed.raDeg,
+          decDeg: parsed.decDeg,
+          vicinity: vic,
+          radiusDeg: rad
+        };
+      } else {
+        STATE.radecFilter = {
+          active: false,
+          raw: '',
+          raDeg: null,
+          decDeg: null,
+          vicinity: false,
+          radiusDeg: 5.0
+        };
+      }
+
+      _radecDraftSnapshot = null;
+      updateRadecIndicatorUi();
+      document.getElementById('planner-radec-popover')?.classList.add('hidden');
+      if (typeof renderCandidates === 'function') renderCandidates(true);
+    }
+
+    function cancelRadecPopover() {
+      if (_radecDraftSnapshot) {
+        STATE.radecFilter = { ..._radecDraftSnapshot };
+        _radecDraftSnapshot = null;
+      }
+      _syncRadecPopoverInputsFromState();
+      updateRadecIndicatorUi();
+      document.getElementById('planner-radec-popover')?.classList.add('hidden');
+    }
+
+    function clearRadecFilter() {
+      const inp = document.getElementById('planner-radec-input');
+      const chk = document.getElementById('planner-radec-vicinity');
+      if (inp) inp.value = '';
+      if (chk) chk.checked = false;
+      document.getElementById('planner-radec-radius-wrap')?.classList.add('hidden');
+      _updateRadecStatusPreviewOnly();
+      inp?.focus();
+    }
+
+    // Close RA/DEC popover when clicking anywhere outside
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('planner-radec-wrap');
+      const pop = document.getElementById('planner-radec-popover');
+      if (pop && !pop.classList.contains('hidden') && wrap && !wrap.contains(e.target)) {
+        pop.classList.add('hidden');
+      }
+    });
 
     async function init() {
       document.getElementById('icon-slot-edit-target').innerHTML = ICON_PENCIL;
@@ -7715,7 +8059,7 @@ async function addFilter() {
       if (!box) return;
       box.innerHTML = '';
 
-      const filtered = STATE.candidates.filter(c => {
+      let filtered = STATE.candidates.filter(c => {
         const isWish = (c.portfolio_status || '').toLowerCase() === 'wish list';
         // Azimuth Sector Compass Filter (OR logic: pass if target visits at least one selected sector)
         const activeAz = STATE.selectedAzSectors;
@@ -7734,13 +8078,30 @@ async function addFilter() {
         return (`${c.canonical_name} ${c.common_name} ${c.target_type} ${c.type_acronym} ${c.rig.rig_name} ${c.constellation || ''}`.toLowerCase().includes(q));
       });
 
-      // Pin Wish List targets at the top, keeping the existing sort order inside each group
+      // Apply RA/DEC spatial filter (J2000) when active
+      const rf = STATE.radecFilter;
+      if (rf && rf.active && rf.raDeg !== null && rf.decDeg !== null) {
+        const maxSep = rf.vicinity ? rf.radiusDeg : 0.5;
+        filtered = filtered
+          .map(item => ({
+            ...item,
+            _sepDeg: angularSeparationDeg(rf.raDeg, rf.decDeg, Number(item.ra_deg), Number(item.dec_deg))
+          }))
+          .filter(item => !Number.isNaN(item._sepDeg) && item._sepDeg <= maxSep)
+          .sort((a, b) => a._sepDeg - b._sepDeg);
+      }
+
+      // Pin Wish List targets at the top, preserving angular separation order when RA/DEC filter is active
       filtered.sort((a, b) => {
         const wa = (a.portfolio_status || '').toLowerCase() === 'wish list' ? 0 : 1;
         const wb = (b.portfolio_status || '').toLowerCase() === 'wish list' ? 0 : 1;
-        return wa - wb;
+        if (wa !== wb) return wa - wb;
+        if (rf && rf.active && a._sepDeg !== undefined && b._sepDeg !== undefined) {
+          return a._sepDeg - b._sepDeg;
+        }
+        return 0;
       });
-      
+
       document.getElementById('left-visible-count').textContent = `${filtered.length.toLocaleString()}`;
 
       const pag = STATE.pagination.planner;
@@ -7813,24 +8174,24 @@ async function addFilter() {
             onContextMenu: (e) => {
               setFovTarget(c);
               const rigMenuItems = STATE.rigs
-                  .filter(r => STATE.activeRigIds.has(r.rig_id))
-                  .map(r => ({
+                .filter(r => STATE.activeRigIds.has(r.rig_id))
+                .map(r => ({
                   label: `Add with ${r.is_optic_preferred ? '★ ' : ''}${r.rig_name} (${r.filter_name})`,
                   action: async () => {
-                  let alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
-                  if (!alt) {
-                    STATE.activeRigIds.add(r.rig_id);
-                    renderPlannerRigsStrip();
-                    await runPlanner();
-                    alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
+                    let alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
+                    if (!alt) {
+                      STATE.activeRigIds.add(r.rig_id);
+                      renderPlannerRigsStrip();
+                      await runPlanner();
+                      alt = STATE.lookup[`${r.rig_id}:${c.canonical_name.toLowerCase()}`];
+                    }
+                    if (!alt) {
+                      alt = JSON.parse(JSON.stringify(c));
+                      alt.rig = JSON.parse(JSON.stringify(r));
+                    }
+                    addToPlan(alt);
                   }
-                  if (!alt) {
-                    alt = JSON.parse(JSON.stringify(c));
-                    alt.rig = JSON.parse(JSON.stringify(r));
-                  }
-                  addToPlan(alt);
-                }
-              }));
+                }));
               showContextMenu(e, [
                 { label: `Add "${c.canonical_name}" to Plan →`, hint: '2x Click', action: () => addToPlan(c) },
                 { separator: true },

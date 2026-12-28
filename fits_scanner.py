@@ -16,8 +16,11 @@ IGNORED_DIR_NAMES = {
     "reject",
     "rejected",
     "trash",
-    "_quarantine_duplicates",
+    "_rejected",
+    "_quarantine",
+    "_archive",
 }
+
 
 POSTPROC_KEYWORDS = (
     "starless",

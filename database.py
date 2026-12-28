@@ -6,6 +6,8 @@ from models import Session, Target
 import os
 from datetime import datetime, timezone, timedelta
 
+ARCHIVE_DIR_NAME = "_Archive"
+
 WELL_KNOWN_FRIENDLY_TARGETS: dict[str, tuple[str, str]] = {
     "AE AURIGAE": ("AE Aurigae Star", "Star"),
     "AE-AURIGAE": ("AE Aurigae Star", "Star"),
@@ -1570,7 +1572,6 @@ class LogbookDatabase:
         }
 
     def archive_session(self, session_id: int, get_label_fn, remove_empty_folder: bool = False) -> dict:
-        from datetime import datetime
 
         preview = self.get_session_archive_preview(session_id, get_label_fn)
         if not preview.get("ok"):
@@ -1590,7 +1591,14 @@ class LogbookDatabase:
                 continue
             try:
                 sz = p.stat().st_size
-                p.unlink()
+                # Move file into local _Archive subfolder instead of deleting it
+                archive_dir = p.parent / ARCHIVE_DIR_NAME
+                archive_dir.mkdir(parents=True, exist_ok=True)
+                dest = archive_dir / p.name
+                if dest.exists():
+                    ts_suffix = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    dest = archive_dir / f"{p.stem}_{ts_suffix}{p.suffix}"
+                shutil.move(str(p), str(dest))
                 deleted_files += 1
                 freed_bytes += sz
             except Exception as exc:
@@ -1641,6 +1649,99 @@ class LogbookDatabase:
             "errors": errors,
         }
 
+    def restore_session(self, session_id: int) -> dict:
+        """
+        Restore an ARCHIVED session by moving files back from folder_path/_Archive,
+        setting source_type='FITS', and re-indexing the restored files in scanned_files.
+        """
+        conn = self.conn
+        cur = conn.cursor()
+        row = cur.execute(
+            "SELECT id, folder_path, source_type, exposure_sec, notes FROM sessions WHERE id = ?",
+            (int(session_id),),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "error": "Session not found."}
+        if str(row["source_type"] or "").upper() != "ARCHIVED":
+            return {"ok": False, "error": "Session is not archived."}
+
+        folder_raw = (row["folder_path"] or "").strip()
+        if not folder_raw:
+            return {"ok": False, "error": "Session has no folder path recorded."}
+
+        session_dir = Path(folder_raw)
+        if not session_dir.exists() or not session_dir.is_dir():
+            return {"ok": False, "error": f"Session folder is offline or missing: {session_dir}"}
+
+        # Locate _Archive case-insensitively
+        archive_dir = None
+        for entry in session_dir.iterdir():
+            if entry.is_dir() and entry.name.lower() == ARCHIVE_DIR_NAME.lower():
+                archive_dir = entry
+                break
+
+        if archive_dir is None or not archive_dir.exists():
+            return {"ok": False, "error": f"No {ARCHIVE_DIR_NAME} folder found in {session_dir}"}
+
+        archived_files = [p for p in sorted(archive_dir.iterdir()) if p.is_file()]
+        if not archived_files:
+            return {"ok": False, "error": f"{ARCHIVE_DIR_NAME} folder is empty."}
+
+        restored_paths: list[Path] = []
+        errors: list[str] = []
+        for src in archived_files:
+            dest = session_dir / src.name
+            if dest.exists():
+                errors.append(f"{src.name}: destination already exists.")
+                continue
+            try:
+                shutil.move(str(src), str(dest))
+                restored_paths.append(dest)
+            except Exception as exc:
+                errors.append(f"{src.name}: {exc}")
+
+        if not restored_paths:
+            return {"ok": False, "error": "No files could be restored.", "errors": errors}
+
+        # Re-index restored files into scanned_files
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.executemany(
+            "INSERT OR IGNORE INTO scanned_files (session_id, file_path) VALUES (?, ?)",
+            [(int(session_id), str(p)) for p in restored_paths],
+        )
+
+        # Update session status and frame count
+        exp_sec = float(row["exposure_sec"] or 0.0)
+        total_int = round(len(restored_paths) * exp_sec, 2)
+        existing_notes = (row["notes"] or "").strip()
+        restore_note = f"[Restored on {now_str}: {len(restored_paths)} file(s)]"
+        new_notes = f"{existing_notes}\n{restore_note}".strip() if existing_notes else restore_note
+
+        cur.execute(
+            """
+            UPDATE sessions
+            SET source_type = 'FITS',
+                frame_count = ?,
+                total_integration_sec = ?,
+                notes = ?
+            WHERE id = ?
+            """,
+            (len(restored_paths), total_int, new_notes, int(session_id)),
+        )
+        conn.commit()
+
+        # Remove _Archive folder if now empty
+        try:
+            if not any(archive_dir.iterdir()):
+                archive_dir.rmdir()
+        except Exception:
+            pass
+
+        return {
+            "ok": True,
+            "restored_count": len(restored_paths),
+            "errors": errors,
+        }
 
     # =========================================================================
     # CALIBRATION LIBRARIES (v1.3.0)

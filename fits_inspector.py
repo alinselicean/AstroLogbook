@@ -34,6 +34,7 @@ from PIL import Image, ImageDraw
 import sep
 
 FITS_EXTENSIONS = {".fits", ".fit", ".fts"}
+REJECTED_DIR_NAME = "_Rejected"
 
 def _get_first_image_hdu(hdul):
     for h in hdul:
@@ -337,15 +338,16 @@ def scan_fits_folder(folder_path: str) -> dict:
         return {"error": f"Folder not found: {folder_path}", "frames": []}
 
     frames: list[dict] = []
-    # Scan active folder (and any Light/ filter subfolders, skipping calibration & _rejected)
-    skip_dirs = {"dark", "darks", "bias", "biases", "flat", "flats", "master", "masters", "_rejected"}
+    # Scan active folder (and any Light/ filter subfolders, skipping calibration & app-managed folders)
+    skip_dirs = {"dark", "darks", "bias", "biases", "flat", "flats", "master", "masters"}
+    skip_prefixes = ("_quarantine", "_archive", "_rejected")
 
     errors = []
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in FITS_EXTENSIONS:
             continue
         rel_parts = {part.lower() for part in p.relative_to(root).parts[:-1]}
-        if rel_parts & skip_dirs:
+        if (rel_parts & skip_dirs) or any(part.startswith(skip_prefixes) for part in rel_parts):
             continue
         try:
             frames.append(inspect_single_fits_file(p, is_rejected=False))
@@ -353,14 +355,13 @@ def scan_fits_folder(folder_path: str) -> dict:
             if len(errors) < 3:
                 errors.append(f"{p.name}: {exc}")
 
-    # Also list frames inside _rejected if present so user can inspect or restore them
-    rej_dir = root / "_rejected"
-    if rej_dir.exists() and rej_dir.is_dir():
+    # Also list frames inside _Rejected (case-insensitive) at any depth under root
+    for rej_dir in sorted(d for d in root.rglob("*") if d.is_dir() and d.name.lower() == REJECTED_DIR_NAME.lower()):
         for p in sorted(rej_dir.iterdir()):
             if p.is_file() and p.suffix.lower() in FITS_EXTENSIONS:
                 try:
                     frames.append(inspect_single_fits_file(p, is_rejected=True))
-                except Exception:
+                except Exception as exc:
                     continue
 
     frames.sort(key=lambda f: (f["date_obs"] or f["filename"]))
@@ -447,8 +448,8 @@ def toggle_reject_fits_file(file_path: str, base_folder: str) -> dict:
     if not p.exists():
         return {"ok": False, "error": "File not found"}
 
-    rej_dir = root / "_rejected"
-    if p.parent.name == "_rejected":
+    rej_dir = root / REJECTED_DIR_NAME
+    if p.parent.name.lower() == REJECTED_DIR_NAME.lower():
         dest = root / p.name
         shutil.move(str(p), str(dest))
         return {"ok": True, "new_path": str(dest), "is_rejected": False}
@@ -460,7 +461,7 @@ def toggle_reject_fits_file(file_path: str, base_folder: str) -> dict:
 
 def set_reject_state_batch(file_paths: list[str], base_folder: str, reject: bool = True) -> dict:
     root = Path(base_folder)
-    rej_dir = root / "_rejected"
+    rej_dir = root / REJECTED_DIR_NAME
     if reject:
         rej_dir.mkdir(parents=True, exist_ok=True)
 
@@ -469,7 +470,7 @@ def set_reject_state_batch(file_paths: list[str], base_folder: str, reject: bool
         p = Path(raw_p)
         if not p.exists() or not p.is_file():
             continue
-        in_rej = p.parent.name == "_rejected"
+        in_rej = p.parent.name.lower() == REJECTED_DIR_NAME.lower()
         if reject and not in_rej:
             dest = rej_dir / p.name
             shutil.move(str(p), str(dest))

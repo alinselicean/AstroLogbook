@@ -8,3 +8,4 @@ Pillow
 sep
 certifi
 python-multipart
+send2trash

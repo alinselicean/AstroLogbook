@@ -8,10 +8,11 @@ from datetime import datetime
 from pathlib import Path
 from database import connect_db
 from logger import get_logger
+from fs_utils import safe_recycle
 
 log = get_logger("dedupe")
 FITS_EXTENSIONS = (".fit", ".fits", ".fts")
-
+QUARANTINE_DIR_NAME = "_Quarantine"
 
 def _strip_ref_prefix(filename: str) -> str:
     """Strips AstroLogbook / Siril reference prefixes (!REF_, _REF_, REF_) for clean duplicate matching."""
@@ -181,7 +182,6 @@ class FitsDedupeEngine:
 
         self.config = {
             "last_scan_dir": "",
-            "quarantine_dir": normalize_path(str(app_dir / "_Quarantine_Duplicates")),
             "library_dirs": [],
             "cache_retention_days": 90,
         }
@@ -203,9 +203,8 @@ class FitsDedupeEngine:
         self._load_meta_state()
 
     def _normalize_config(self):
-        for k in ("last_scan_dir", "quarantine_dir"):
-            if self.config.get(k):
-                self.config[k] = normalize_path(self.config[k])
+        if self.config.get("last_scan_dir"):
+            self.config["last_scan_dir"] = normalize_path(self.config["last_scan_dir"])
         raw_libs = self.config.get("library_dirs") or []
         if isinstance(raw_libs, list):
             cleaned = []
@@ -225,7 +224,6 @@ class FitsDedupeEngine:
             dedupe_cfg = self.config_mgr.data.get("dedupe")
             if isinstance(dedupe_cfg, dict) and (
                 dedupe_cfg.get("last_scan_dir")
-                or dedupe_cfg.get("quarantine_dir")
                 or dedupe_cfg.get("library_dirs")
             ):
                 loaded = dedupe_cfg
@@ -248,15 +246,14 @@ class FitsDedupeEngine:
 
         if isinstance(loaded, dict):
             self.config.update(loaded)
-        if not self.config.get("quarantine_dir"):
-            self.config["quarantine_dir"] = normalize_path(str(self.app_dir / "_Quarantine_Duplicates"))
+
+        self.config.pop("quarantine_dir", None)
         self._normalize_config()
 
     def save_config(self, updates: dict) -> dict:
         if "last_scan_dir" in updates:
             self.config["last_scan_dir"] = normalize_path(updates["last_scan_dir"])
-        if "quarantine_dir" in updates and str(updates["quarantine_dir"]).strip():
-            self.config["quarantine_dir"] = normalize_path(updates["quarantine_dir"])
+        
         if "library_dirs" in updates and isinstance(updates["library_dirs"], list):
             self.config["library_dirs"] = updates["library_dirs"]
         if "cache_retention_days" in updates:
@@ -365,9 +362,8 @@ class FitsDedupeEngine:
         finally:
             conn.close()
 
-        quarantine_norm = os.path.normcase(os.path.abspath(self.config["quarantine_dir"]))
         target_fn = self._scan_logbook_worker if mode == "logbook" else self._scan_folder_worker
-        args = (bool(force_rescan),) if mode == "logbook" else (norm_dir, quarantine_norm, bool(force_rescan))
+        args = (bool(force_rescan),) if mode == "logbook" else (norm_dir, "", bool(force_rescan))
         t = threading.Thread(target=target_fn, args=args, daemon=True)
         t.start()
         return {"ok": True, "scan_dir": active_label}
@@ -631,7 +627,8 @@ class FitsDedupeEngine:
 
                             entry_path = normalize_path(entry.path)
                             entry_norm = os.path.normcase(os.path.abspath(entry_path))
-                            if entry_norm == quarantine_norm or entry.name in ("_Quarantine_Duplicates", "_rejected"):
+                            # Skip app-managed non-destructive folders (case-insensitive prefix match)
+                            if entry_norm == quarantine_norm or entry.name.lower().startswith(("_rejected", "_quarantine", "_archive")):
                                 continue
 
                             try:
@@ -1153,9 +1150,6 @@ class FitsDedupeEngine:
             ]
 
     def move_to_quarantine(self, paths: list[str] | None = None, all_duplicates_filters: dict | None = None) -> dict:
-        quarantine_dir = Path(normalize_path(self.config["quarantine_dir"]))
-        quarantine_dir.mkdir(parents=True, exist_ok=True)
-
         conn = self._connect()
         try:
             target_paths = list(paths or [])
@@ -1181,15 +1175,18 @@ class FitsDedupeEngine:
                 if self._is_in_library(str(old_path)):
                     skipped_masters += 1
                     continue
-                if not old_path.exists() or old_path == quarantine_dir:
+                local_quarantine_dir = old_path.parent / QUARANTINE_DIR_NAME
+                if not old_path.exists() or old_path.name.lower() == QUARANTINE_DIR_NAME.lower() or old_path.parent.name.lower() == QUARANTINE_DIR_NAME.lower():
                     continue
                 try:
                     item_size, item_files = get_path_size_and_count(old_path)
 
-                    new_path = quarantine_dir / old_path.name
+                    # Store quarantined item next to its source folder
+                    local_quarantine_dir.mkdir(parents=True, exist_ok=True)
+                    new_path = local_quarantine_dir / old_path.name
                     if new_path.exists():
                         ts_suffix = datetime.now().strftime("%Y%m%d_%H%M%S")
-                        new_path = quarantine_dir / f"{old_path.stem}_{ts_suffix}{old_path.suffix}"
+                        new_path = local_quarantine_dir / f"{old_path.stem}_{ts_suffix}{old_path.suffix}"
 
                     shutil.move(str(old_path), str(new_path))
                     is_dir_flag = 1 if new_path.is_dir() else 0
@@ -1217,7 +1214,7 @@ class FitsDedupeEngine:
             size_label = format_size(moved_bytes)
             self.log_event(
                 "QUARANTINE",
-                f"Moved {moved_count} item(s) ({size_label}) to \"{quarantine_dir}\" | SyncedSessions={synced_sessions} | SkippedMasters={skipped_masters} | Errors={len(errors)}",
+                f"Moved {moved_count} item(s) ({size_label}) to local \"{QUARANTINE_DIR_NAME}\" folders | SyncedSessions={synced_sessions} | SkippedMasters={skipped_masters} | Errors={len(errors)}",
                 log_details,
             )
             return {
@@ -1227,7 +1224,7 @@ class FitsDedupeEngine:
                 "size_label": size_label,
                 "synced_sessions": synced_sessions,
                 "skipped_masters": skipped_masters,
-                "quarantine_dir": str(quarantine_dir),
+                "quarantine_dir": QUARANTINE_DIR_NAME,
                 "errors": errors,
             }
         finally:
@@ -1265,17 +1262,15 @@ class FitsDedupeEngine:
                 kind = "FOLDER" if is_dir else "FILE"
                 try:
                     sz, f_cnt = get_path_size_and_count(target_path)
-                    if is_dir:
-                        shutil.rmtree(target_path)
-                    else:
-                        target_path.unlink()
+                    # Move item to OS Recycle Bin instead of hard deleting it
+                    safe_recycle(target_path)
 
                     self._remove_path_and_sync_logbook(
                         cur, target_path, removed_files=f_cnt, affected_sessions=affected_sessions
                     )
                     deleted_count += 1
                     freed_bytes += sz
-                    log_details.append(f"DELETED [{kind}] ({format_size(sz)}): {target_path}")
+                    log_details.append(f"RECYCLED [{kind}] ({format_size(sz)}): {target_path}")
                 except Exception as exc:
                     errors.append(f"{target_path.name}: {exc}")
                     log_details.append(f"ERROR deleting [{kind}] {target_path}: {exc}")
@@ -1285,7 +1280,7 @@ class FitsDedupeEngine:
             size_label = format_size(freed_bytes)
             self.log_event(
                 "DELETE",
-                f"Permanently deleted {deleted_count} item(s) | Space freed: {size_label} | SyncedSessions={synced_sessions} | SkippedMasters={skipped_masters} | Errors={len(errors)}",
+                f"Moved {deleted_count} item(s) to Recycle Bin | Size: {size_label} | SyncedSessions={synced_sessions} | SkippedMasters={skipped_masters} | Errors={len(errors)}",
                 log_details,
             )
             return {
@@ -1382,69 +1377,35 @@ class FitsDedupeEngine:
                 "count": cnt,
                 "total_bytes": total_bytes,
                 "total_gb": round(total_bytes / (1024 ** 3), 2),
-                "quarantine_dir": self.config["quarantine_dir"],
+                "quarantine_dir": QUARANTINE_DIR_NAME,
             }
         finally:
             conn.close()
 
     def sync_quarantine_with_disk(self) -> dict:
-        """
-        Reconciles quarantine_items in SQLite with the actual files/folders on disk:
-        - Removes DB records whose quarantine_path no longer exists on disk.
-        - Registers untracked items found directly inside the quarantine directory.
-        """
-        quarantine_dir = Path(normalize_path(self.config["quarantine_dir"]))
-        quarantine_dir.mkdir(parents=True, exist_ok=True)
+     """
+     Reconciles quarantine_items in SQLite with the actual files/folders on disk
+     by verifying each tracked quarantine_path directly (no single global folder).
+     """
+     conn = self._connect()
+     try:
+        cur = conn.cursor()
+        rows = cur.execute("SELECT id, quarantine_path FROM quarantine_items").fetchall()
+        removed_stale = 0
 
-        conn = self._connect()
-        try:
-            cur = conn.cursor()
-            rows = cur.execute("SELECT id, quarantine_path FROM quarantine_items").fetchall()
-            removed_stale = 0
-            known_norm_paths: set[str] = set()
+        for r in rows:
+            qp = Path(normalize_path(r["quarantine_path"]))
+            if not qp.exists():
+                cur.execute("DELETE FROM quarantine_items WHERE id = ?", (r["id"],))
+                removed_stale += 1
 
-            for r in rows:
-                qp = Path(normalize_path(r["quarantine_path"]))
-                if not qp.exists():
-                    cur.execute("DELETE FROM quarantine_items WHERE id = ?", (r["id"],))
-                    removed_stale += 1
-                else:
-                    known_norm_paths.add(os.path.normcase(os.path.abspath(str(qp))))
-
-            added_untracked = 0
-            try:
-                with os.scandir(quarantine_dir) as it:
-                    for entry in it:
-                        ep = Path(normalize_path(entry.path))
-                        norm_ep = os.path.normcase(os.path.abspath(str(ep)))
-                        if norm_ep in known_norm_paths:
-                            continue
-                        is_dir_flag = 1 if entry.is_dir(follow_symlinks=False) else 0
-                        sz, f_cnt = get_path_size_and_count(ep)
-                        try:
-                            mtime = entry.stat(follow_symlinks=False).st_mtime
-                            q_ts = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
-                        except Exception:
-                            q_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                        cur.execute(
-                            """
-                            INSERT OR IGNORE INTO quarantine_items (
-                                is_folder, source_path, quarantine_path, quarantined_at, size_bytes, file_count
-                            ) VALUES (?, ?, ?, ?, ?, ?)
-                            """,
-                            (is_dir_flag, "", str(ep), q_ts, int(sz), int(max(1, f_cnt))),
-                        )
-                        added_untracked += 1
-            except Exception:
-                pass
-
-            conn.commit()
-            summary = self.get_quarantine_summary()
-            summary["removed_stale"] = removed_stale
-            summary["added_untracked"] = added_untracked
-            return summary
-        finally:
-            conn.close()
+        conn.commit()
+        summary = self.get_quarantine_summary()
+        summary["removed_stale"] = removed_stale
+        summary["added_untracked"] = 0
+        return summary
+     finally:
+         conn.close()
 
     def list_quarantine_items(self, sync_disk: bool = True) -> dict:
         sync_info = self.sync_quarantine_with_disk() if sync_disk else self.get_quarantine_summary()
@@ -1619,22 +1580,19 @@ class FitsDedupeEngine:
             for r in rows:
                 q_path = Path(normalize_path(r["quarantine_path"]))
                 try:
-                    if q_path.exists():
-                        if q_path.is_dir():
-                            shutil.rmtree(q_path)
-                        else:
-                            q_path.unlink()
+                    # Move quarantined item to OS Recycle Bin instead of hard deleting it
+                    safe_recycle(q_path)
                     cur.execute("DELETE FROM quarantine_items WHERE id = ?", (r["id"],))
                     deleted_count += 1
                     freed_bytes += int(r["size_bytes"] or 0)
-                    log_details.append(f"PURGED FROM QUARANTINE: {q_path}")
+                    log_details.append(f"RECYCLED FROM QUARANTINE: {q_path}")
                 except Exception as exc:
                     errors.append(f"{q_path.name}: {exc}")
 
             conn.commit()
             self.log_event(
                 "QUARANTINE_DELETE",
-                f"Permanently purged {deleted_count} item(s) ({format_size(freed_bytes)}) from quarantine | Errors={len(errors)}",
+                f"Moved {deleted_count} item(s) ({format_size(freed_bytes)}) from quarantine to Recycle Bin | Errors={len(errors)}",
                 log_details,
             )
             return {

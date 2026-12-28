@@ -1579,7 +1579,7 @@
                   <option value="keep">Keep (Score ≥ 80)</option>
                   <option value="warn">Acceptable (55–79)</option>
                   <option value="reject">Suggest Reject (< 55)</option>
-                  <option value="moved_rej">In _rejected Folder</option>
+                  <option value="moved_rej">In _Rejected Folder</option>
                 </select>
                 <select id="fits-sort-mode" onchange="renderFitsFramesTable()" title="Sort subframes"
                   class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] text-slate-200 cursor-pointer">
@@ -1606,7 +1606,7 @@
               <span id="fits-selected-count" class="font-mono font-bold text-sky-300">0 selected</span>
               <div class="flex items-center gap-1.5">
                 <button type="button" onclick="batchSetFitsReject(true)"
-                  class="px-2.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 font-semibold cursor-pointer">Move to _rejected</button>
+                  class="px-2.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/35 font-semibold cursor-pointer">Move to _Rejected</button>
                 <button type="button" onclick="batchSetFitsReject(false)"
                   class="px-2.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 font-semibold cursor-pointer">Restore</button>
                 <button type="button" onclick="batchDeleteFitsFiles()"
@@ -1753,10 +1753,6 @@
               class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
               <span>Filters</span>
               <span id="dedupe-filters-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-sky-500 text-slate-950">0</span>
-            </button>
-            <button type="button" onclick="openDedupeSettingsModal()" title="Library Folders & Quarantine Settings"
-              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
-              ⚙ Settings
             </button>
             <button type="button" onclick="openDedupeLogModal()" title="View Audit Log"
               class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
@@ -2064,7 +2060,7 @@
               </button>
               <button id="btn-dd-q-delete" type="button" onclick="deleteSelectedQuarantineItems()" disabled
                 class="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-red-300 border border-red-400/35 font-semibold cursor-pointer">
-                Delete Permanently
+                Move to Recycle Bin
               </button>
             </div>
           </div>
@@ -3069,22 +3065,18 @@
         </div>
 
         <div class="bg-red-950/20 border border-red-400/35 rounded-xl p-3 flex flex-col gap-1.5 text-[11px]">
-          <div class="text-[10px] uppercase tracking-wider text-red-400 font-bold">Permanently Deleted from Disk</div>
+          <div class="text-[10px] uppercase tracking-wider text-red-400 font-bold">Moved to Local _Archive Folder</div>
           <div id="arch-s-delete-info" class="text-slate-200 font-mono">--</div>
           <div id="arch-s-folder" class="text-[10px] font-mono text-slate-400 truncate" title="">--</div>
         </div>
 
-        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
-          <input id="arch-s-remove-empty" type="checkbox" class="accent-amber-400 cursor-pointer" />
-          <span>Remove folder if completely empty after deleting raw files</span>
-        </label>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-slate-800/80">
         <button type="button" onclick="closeModals()"
           class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">Cancel</button>
         <button id="btn-confirm-archive" type="button" onclick="confirmArchiveSession()"
           class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer">
-          Archive & Delete RAWs
+          Archive & Move RAWs
         </button>
       </div>
     </div>
@@ -6580,6 +6572,9 @@ let _hrzDraftProfile = {};
           if (!isPlanned && !isArchived) {
             menuItems.push({ label: 'Archive Raw Frames (Keep History)...', action: () => openArchiveSessionModal(s.id) });
           }
+          if (isArchived) {
+            menuItems.push({ label: 'Restore Session from _Archive...', action: () => restoreArchivedSession(s.id) });
+          }
           menuItems.push(
             { separator: true },
             { label: `Delete Session (${s.session_date} • ${s.filter_name})`, danger: true, action: () => deleteSession(s.id) }
@@ -6613,9 +6608,9 @@ let _hrzDraftProfile = {};
           : '';
 
         const actionSlotIcon = isArchived
-          ? `<span title="Archived session (raw frames removed, history kept)" class="inline-flex items-center justify-center p-1 text-slate-400">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
-            </span>`
+          ? `<button onclick="event.stopPropagation(); restoreArchivedSession(${s.id})" title="Restore Session from local _Archive folder" class="p-1 rounded hover:bg-emerald-500/20 text-purple-300 hover:text-emerald-300 transition cursor-pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>`
           : (folderPath
               ? `${inspectBtnHtml}<button onclick="event.stopPropagation(); openSessionFolder('${escapedFolder}', '${escapedLabel}')" title="Open folder${labelTag}:\n${folderPath}" class="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -6806,7 +6801,6 @@ let _hrzDraftProfile = {};
         const folderEl = document.getElementById('arch-s-folder');
         folderEl.textContent = data.folder_path || 'No folder path stored';
         folderEl.title = data.folder_path || '';
-        document.getElementById('arch-s-remove-empty').checked = false;
 
         // Hide spinner, show content, enable confirm button
         document.getElementById('arch-s-loading').classList.add('hidden');
@@ -6827,7 +6821,7 @@ let _hrzDraftProfile = {};
       btn.textContent = 'Archiving...';
 
       try {
-        const removeEmpty = Boolean(document.getElementById('arch-s-remove-empty').checked);
+        const removeEmpty = false;
         const res = await fetch(`/api/sessions/${ARCHIVE_SESSION_ID}/archive`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -6859,6 +6853,30 @@ let _hrzDraftProfile = {};
       }
     }
 
+    async function restoreArchivedSession(sessionId) {
+      if (!confirm('Restore raw frames from the local _Archive folder back into this session?')) return;
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}/restore`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          alert(data.error || data.detail || 'Could not restore session.');
+          return;
+        }
+        alert(
+          `Session restored!\n` +
+          `• Restored files: ${data.restored_count}` +
+          (data.errors && data.errors.length ? `\n• Warnings: ${data.errors.length}` : '')
+        );
+        if (typeof refreshLogbookData === 'function') {
+          await refreshLogbookData();
+        } else {
+          init();
+        }
+      } catch (err) {
+        alert(`Network error while restoring session: ${err.message || err}`);
+      }
+    }
+ 
     async function deleteSession(sessionId) {
       if (!confirm('Delete this session entry?')) return;
       await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
@@ -9764,7 +9782,7 @@ async function addFilter() {
     async function batchDeleteFitsFiles() {
       const paths = Array.from(FITS_STATE.checkedPaths);
       if (!paths.length) return;
-      if (!confirm(`⚠️ Permanently delete ${paths.length} selected FITS file(s) from disk?\n\nThis cannot be undone!`)) return;
+      if (!confirm(`⚠️ Move ${paths.length} selected FITS file(s) to the Recycle Bin?`)) return;
       const res = await fetch('/api/fits/delete-batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -9805,7 +9823,7 @@ async function addFilter() {
         ? `<span class="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-200 border border-amber-300/50 font-mono text-[10px] font-bold">★ Best Score</span>`
         : '';
       const rejHtml = f.is_rejected
-        ? `<span class="px-1.5 py-0.2 rounded bg-red-500/25 text-red-300 border border-red-400/40 font-mono text-[10px] font-bold">In _rejected</span>`
+        ? `<span class="px-1.5 py-0.2 rounded bg-red-500/25 text-red-300 border border-red-400/40 font-mono text-[10px] font-bold">In _Rejected</span>`
         : '';
       const scCls = sc >= 80
         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
@@ -9885,9 +9903,9 @@ async function addFilter() {
             },
             { separator: true },
             { label: 'Open Containing Folder', action: () => openSessionFolder(f.path, '', true) },
-            { label: f.is_rejected ? 'Restore Frame from _rejected' : 'Move Frame to _rejected', action: () => toggleRejectSelectedFits() },
+            { label: f.is_rejected ? 'Restore Frame from _Rejected' : 'Move Frame to _Rejected', action: () => toggleRejectSelectedFits() },
             { separator: true },
-            { label: 'Delete File Permanently...', danger: true, action: () => deleteFitsFile(idx) }
+            { label: 'Move to Recycle Bin...', danger: true, action: () => deleteFitsFile(idx) }
           ]);        };
 
         const eccCls = f.eccentricity > 0.65 ? 'text-red-400 font-bold' : (f.eccentricity > 0.52 ? 'text-amber-300' : 'text-slate-300');
@@ -9895,7 +9913,7 @@ async function addFilter() {
 
         let qualityCellHtml = '';
         if (f.is_rejected) {
-          qualityCellHtml = `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 font-mono text-[10px] font-bold" title="Moved to _rejected folder (Score ${sc})">REJ</span>`;
+          qualityCellHtml = `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 font-mono text-[10px] font-bold" title="Moved to _Rejected folder (Score ${sc})">REJ</span>`;
         } else if (f.is_manual_ref) {
           qualityCellHtml = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400/30 text-amber-100 border border-amber-300 font-mono text-[10px] font-extrabold shadow-sm" title="📌 Active Reference File (!REF_ prefix on disk) • Score ${sc}/100">📌 ${sc}</span>`;
         } else if (f.is_best_ref) {
@@ -9963,7 +9981,7 @@ async function addFilter() {
       const f = FITS_STATE.frames[idx];
       if (!f) return;
       if (f.is_rejected) {
-        alert('Restore the frame from _rejected before setting it as the reference frame.');
+        alert('Restore the frame from _Rejected before setting it as the reference frame.');
         return;
       }
 
@@ -10065,7 +10083,7 @@ async function addFilter() {
     async function deleteFitsFile(idx) {
       const f = FITS_STATE.frames[idx];
       if (!f) return;
-      if (!confirm(`⚠️ Permanently delete this FITS file from disk?\n\n${f.filename}\n\nThis cannot be undone!`)) {
+      if (!confirm(`⚠️ Move this file to the Recycle Bin?\n\n${f.filename}`)) {
         return;
       }
       const res = await fetch('/api/fits/delete', {
@@ -10530,8 +10548,8 @@ async function addFilter() {
         updateQuarantineTabBadge(data.quarantine.count, data.quarantine.total_bytes);
       }
       const qHint = document.getElementById('dd-quarantine-dir-hint');
-      if (qHint && DEDUPE_STATE.config.quarantine_dir) {
-        qHint.textContent = `Quarantine folder: ${DEDUPE_STATE.config.quarantine_dir}`;
+      if (qHint) {
+        qHint.textContent = 'Quarantine: local _Quarantine folder per source directory';
       }
 
       const scan = data.scan || {};
@@ -10566,10 +10584,8 @@ async function addFilter() {
       await queryDedupe(true);
     }
 
-    async function browseDedupeFolder(target = 'scan') {
-      const inp = target === 'quarantine'
-        ? document.getElementById('dd-set-quarantine')
-        : document.getElementById('dedupe-folder-input');
+    async function browseDedupeFolder() {
+      const inp = document.getElementById('dedupe-folder-input');
       const cur = inp ? inp.value.trim() : '';
       const qs = cur ? `?initial_dir=${encodeURIComponent(cur)}` : '';
       const res = await fetch(`/api/fits/browse${qs}`);
@@ -11062,7 +11078,7 @@ async function addFilter() {
             menuItems.push(
               { separator: true },
               { label: 'Move to Quarantine', action: () => runDedupeCleanup('quarantine', [dup.path]) },
-              { label: 'Delete Permanently...', danger: true, action: () => runDedupeCleanup('delete', [dup.path]) }
+              { label: 'Move to Recycle Bin...', danger: true, action: () => runDedupeCleanup('delete', [dup.path]) }
             );
           }
           showContextMenu(e, menuItems);
@@ -11588,28 +11604,6 @@ async function addFilter() {
       openDedupeCompareModal();
     }
 
-    async function openDedupeSettingsModal() {
-      const res = await fetch('/api/dedupe/status');
-      const data = await res.json();
-      const cfg = data.config || {};
-      const qDir = prompt('Quarantine Folder Path:', cfg.quarantine_dir || '');
-      if (qDir === null) return;
-      const libsStr = prompt(
-        'Immutable Library Folders (comma-separated paths; files inside are protected as MASTER):',
-        (cfg.library_dirs || []).join(', ')
-      );
-      if (libsStr === null) return;
-      await fetch('/api/dedupe/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          quarantine_dir: qDir.trim(),
-          library_dirs: libsStr.split(',').map(s => s.trim()).filter(Boolean)
-        })
-      });
-      await initDedupeTab();
-    }
-
     async function openDedupeLogModal() {
       const res = await fetch('/api/dedupe/log');
       const data = await res.json();
@@ -11698,7 +11692,7 @@ async function addFilter() {
           }
           menuItems.push(
             { separator: true },
-            { label: 'Delete Permanently...', danger: true, action: () => deleteQuarantineIds([item.id]) }
+            { label: 'Move to Recycle Bin...', danger: true, action: () => deleteQuarantineIds([item.id]) }
           );
           showContextMenu(e, menuItems);
         };
@@ -11757,7 +11751,7 @@ async function addFilter() {
       }
       if (btnD) {
         btnD.disabled = cnt === 0;
-        btnD.textContent = cnt > 0 ? `Delete Permanently (${cnt})` : 'Delete Permanently';
+        btnD.textContent = cnt > 0 ? `Moved to Recycle Bin (${cnt})` : 'Move to Recycle Bin';
       }
       if (hdrChk) {
         const total = QUARANTINE_STATE.items.length;
@@ -11964,7 +11958,7 @@ async function addFilter() {
     }
 
     async function deleteQuarantineIds(ids) {
-      if (!confirm(`⚠️ Permanently delete ${ids.length} quarantined item(s) from disk?\n\nThis cannot be undone!`)) return;
+      if (!confirm(`⚠️ Move ${ids.length} quarantined item(s) to the Recycle Bin?`)) return;
       const res = await fetch('/api/dedupe/quarantine/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -13935,9 +13929,8 @@ async function addFilter() {
 
     async function deleteCalibDuplicate(id, folderPath, frameCount) {
       const ok = confirm(
-        `Delete this duplicate calibration library from disk and database?\n\n` +
-        `Folder: ${folderPath}\nFrames: ${frameCount}\n\n` +
-        `This cannot be undone.`
+        `Move this duplicate calibration library to the Recycle Bin and remove from database?\n\n` +
+        `Folder: ${folderPath}\nFrames: ${frameCount}\n\n`
       );
       if (!ok) return;
 

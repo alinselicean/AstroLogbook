@@ -17,7 +17,6 @@ DEFAULT_CONFIG = {
     "exclude_keywords": ["dark", "flat", "bias", "calib", "master", "reject", "bad", "trash", "test"],
     "dedupe": {
         "last_scan_dir": "",
-        "quarantine_dir": "",
         "library_dirs": [],
         "cache_retention_days": 90,
     },

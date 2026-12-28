@@ -12,6 +12,7 @@
   "trash": {
     "move_to_rejected": "Move to _Rejected",
     "move_to_quarantine": "Move to _Quarantine",
+    "restore": "Restore",
     "recycle": "Recycle"
   },
   "history": {

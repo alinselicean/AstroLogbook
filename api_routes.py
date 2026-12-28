@@ -20,8 +20,10 @@ from fastapi.responses import (FileResponse, Response, RedirectResponse, JSONRes
 from pydantic import BaseModel
 import webview
 
+from fs_utils import safe_recycle
 from config import detect_system_coordinates
 from database import LogbookDatabase, FILTER_BAND_GROUPS
+
 from fits_inspector import (
     analyze_sensor_tilt,
     compute_fits_stats_and_histogram,
@@ -1622,6 +1624,12 @@ def api_archive_session(session_id: int, req: ArchiveSessionReq):
     finally:
         db.close()
 
+@router.post("/api/sessions/{session_id}/restore")
+def api_restore_session(session_id: int):
+    """Restore an archived session by moving files back from its local _Archive folder."""
+    db=get_db()
+    return db.restore_session(session_id)
+
 # =============================================================================
 # PLANNER, CATALOG & EXPORTS (N.I.N.A. .JSON & iCALENDAR .ICS)
 # =============================================================================
@@ -1960,7 +1968,8 @@ def api_fits_delete(body: dict):
     if p.suffix.lower() not in {".fit", ".fits", ".fts"}:
         return {"ok": False, "error": "Safety check: only FITS files (.fit/.fits/.fts) can be deleted."}
     try:
-        p.unlink()
+        # Move file to OS Recycle Bin instead of permanently deleting it
+        safe_recycle(p)
         db = get_db()
         try:
             db.conn.execute("DELETE FROM scanned_files WHERE file_path = ?", (str(p),))
@@ -1991,7 +2000,8 @@ def api_fits_delete_batch(body: dict):
             if not p.is_file() or p.suffix.lower() not in {".fit", ".fits", ".fts"}:
                 continue
             try:
-                p.unlink()
+                # Move file to OS Recycle Bin instead of permanently deleting it
+                safe_recycle(p)
                 deleted_paths.append(str(p))
                 db.conn.execute("DELETE FROM scanned_files WHERE file_path = ?", (str(p),))
             except Exception as exc:
@@ -3561,7 +3571,8 @@ def api_delete_calib_library(lib_id: int, delete_files: bool = False):
         if delete_files and folder_path:
             p = Path(folder_path)
             if p.exists() and p.is_dir():
-                shutil.rmtree(p)
+                # Move library folder to OS Recycle Bin instead of permanently deleting it
+                safe_recycle(p)
                 files_deleted = True
 
         return {

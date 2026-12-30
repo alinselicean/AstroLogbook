@@ -96,11 +96,18 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-files
           merge-multiple: true
+
+      - name: Pack i18n assets
+        run: |
+          zip -r release-files/AstroLogbook-i18n-assets.zip modern_ui/js modern_ui/locales -x "*.bak" "*.tmp" "*/__pycache__/*"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -110,3 +117,4 @@ jobs:
           files: |
             release-files/dist/*
             release-files/VERSION
+            release-files/AstroLogbook-i18n-assets.zip

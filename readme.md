@@ -17,6 +17,16 @@ No Python setup or command line required:
 
 *(For developers running from source, see [Running from Source](#running-from-source-developers) below.)*
 
+## ⚠️ Important — Updating / Fresh Install (i18n files)
+To enable full multi-language support (**EN / RO / FR / DE**), make sure the following folders are kept in the same directory structure alongside the main application:
+- **`modern_ui/js/`** (i18n JavaScript helpers)
+- **`modern_ui/locales/`** containing:
+  - `en.json`
+  - `ro.json`
+  - `fr.json`
+  - `de.json`
+
+> **Note:** On a fresh install, the app defaults to English (`en.json`). If these files are missing, it will still work normally by falling back to built-in English strings.
 ---
 
 ## Key Features

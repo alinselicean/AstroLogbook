@@ -2,6 +2,20 @@
 
 All notable changes to **AstroLogbook** will be documented in this file.
 
+## [1.6.0] - 2026-12-30
+
+### Added
+Full internationalization (i18n) support to AstroLogbook, allowing the UI and dynamic messages to be displayed in multiple languages with proper Unicode/diacritic handling.
+
+- **Localization Engine Integration:** Replaced hardcoded strings across `index.html` with `_tr(key, fallback, vars)` calls powered by `window.i18n.t()`.
+- **Locale Files Added:**
+  - `en.json` — English (default fallback for fresh installs)
+  - `ro.json` — Romanian (`ă, â, î, ș, ț`)
+  - `fr.json` — French (`é, è, ê, ç, à, « »`)
+  - `de.json` — German (`ä, ö, ü, ß, „ “`)
+  - All translations use an informal, astrophotographer-friendly tone.
+- **Dynamic Night Verdict Localization:** Implemented `_getVerdictArray()` and converted `headlines` / `quips` in `VERDICT_CATALOG` to getters so localized text updates seamlessly without hardcoded overrides.
+
 ## [1.5.4] - 2026-12-27
 
 ### Fixed

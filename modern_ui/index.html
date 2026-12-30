@@ -463,7 +463,7 @@
   <!-- ======================================================================= -->
   <!-- PERSISTENT APP SHELL: GLOBAL LEFT SIDEBAR (FULL HEIGHT) + TAB CONTENT   -->
   <!-- ======================================================================= -->
-  <div class="flex-1 flex gap-3.5 p-3.5 overflow-hidden">
+  <div class="flex-1 min-h-0 flex gap-3.5 p-3.5 overflow-hidden">
 
     <!-- GLOBAL LEFT SIDEBAR -->
     <aside class="w-[255px] shrink-0 glass-card rounded-2xl p-3.5 flex flex-col justify-between overflow-y-auto gap-3.5">
@@ -637,12 +637,12 @@
     </aside>
 
     <!-- RIGHT WORKSPACE AREA -->
-    <div class="flex-1 flex flex-col overflow-hidden">
+    <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
 
       <!-- =================================================================== -->
       <!-- TAB 1: SESSION LOGBOOK                                              -->
       <!-- =================================================================== -->
-      <main id="view-logbook" class="flex-1 flex flex-col gap-3 overflow-hidden">
+      <main id="view-logbook" class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
         <section class="grid grid-cols-7 gap-3 shrink-0">
           <div class="glass-card rounded-xl px-4 py-2 text-center">
             <div class="text-[10px] uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
@@ -723,7 +723,7 @@
               <span id="lb-calib-tab-badge" class="px-1.5 py-0.2 rounded-full font-mono text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">0</span>
             </button>
           </div>
-          <span id="lb-calib-dirs-hint" class="text-[11px] font-mono text-slate-500 truncate pb-1.5"></span>
+          <span id="lb-calib-dirs-hint" class="hidden text-[11px] font-mono text-slate-500 truncate pb-1.5"></span>
         </div>
 
         <!-- SUB-TAB 1: TARGETS & SESSIONS -->
@@ -1071,7 +1071,7 @@
       <!-- =================================================================== -->
       <!-- TAB 2: SMART TARGET PLANNER                                         -->
       <!-- =================================================================== -->
-      <main id="view-planner" class="hidden flex-1 flex-col gap-3 overflow-hidden">
+      <main id="view-planner" class="hidden flex-1 min-h-0 flex-col gap-3 overflow-hidden">
         <div class="flex gap-3.5 shrink-0 items-stretch min-w-0">
           <!-- LEFT BOX: NIGHT, LOCATION & CATALOG SETTINGS (DYNAMIC FLEX-1) -->
           <div class="relative z-30 flex-1 min-w-0 glass-card rounded-2xl px-4 py-2.5 flex items-start gap-4 text-xs">
@@ -1207,11 +1207,15 @@
           </div>
         </div>
 
-        <div id="split-planner" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
+        <div id="split-planner" class="flex-1 min-h-0 flex gap-1.5 overflow-hidden min-w-0">
           <!-- Left Pane: Suggestions & Visible Pool -->
           <div id="split-planner-left" style="width: 52%" class="min-w-[340px] max-w-[78%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <div data-help="planner_candidates" class="p-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
-              <input id="plan-filter" oninput="renderCandidates(true)" type="text" data-i18n-placeholder="planner.filterVisiblePlaceholder" placeholder="Filter visible targets..." class="flex-1 min-w-0 bg-slate-950/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs" />
+              <div class="relative flex-1 min-w-0">
+                <input id="plan-filter" oninput="onPlannerFilterInput(this)" type="text" data-i18n-placeholder="planner.filterVisiblePlaceholder" placeholder="Filter visible targets..." class="w-full bg-slate-950/70 border border-slate-700 rounded-lg pl-2.5 pr-6 py-1 text-xs" />
+                <button type="button" id="plan-filter-clear" onclick="clearPlannerFilter()" data-i18n-title="logbook.portfolio.clearSearch" title="Clear search"
+                  class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 text-sm leading-none px-1 cursor-pointer">×</button>
+              </div>
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap"><input id="plan-only-top" onchange="renderCandidates(true)" type="checkbox" class="accent-amber-400" /><span>★</span></label>
               <label class="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap"><input id="plan-only-portfolio" onchange="renderCandidates(true)" type="checkbox" class="accent-emerald-400" /><span data-i18n="planner.portfolio">Portfolio</span></label>
               <span id="left-visible-count" class="text-[11px] text-slate-400 whitespace-nowrap">0</span>
@@ -1279,8 +1283,12 @@
                   </div>
                   <div class="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2 text-[11px]">
                     <span data-i18n="planner.rotation" class="text-slate-400 shrink-0">Rot:</span>
-                    <input id="slider-rotation" type="range" min="0" max="180" value="0" oninput="onRotationChange(this.value)" class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
+                    <input id="slider-rotation" type="range" min="0" max="180" step="1" value="0"
+                      oninput="onRotationChange(this.value)"
+                      class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
                     <b id="rot-angle-lbl" class="text-amber-300 font-mono w-8 text-right">0°</b>
+                    <button type="button" onclick="onRotationChange(0)" title="Reset camera rotation to 0°"
+                      class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-mono text-[10px] cursor-pointer">0°</button>
                   </div>
                 </div>
 
@@ -1306,7 +1314,7 @@
       <!-- =================================================================== -->
       <!-- TAB 3: FITS SUBFRAME & HEADER INSPECTOR                             -->
       <!-- =================================================================== -->
-      <main id="view-fits" class="hidden flex-1 flex-col gap-3 overflow-hidden">
+      <main id="view-fits" class="hidden flex-1 min-h-0 flex-col gap-3 overflow-hidden">
         <!-- Top Control Bar -->
         <div class="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
           <div class="flex items-center gap-2 flex-1 min-w-[300px]">
@@ -1326,7 +1334,7 @@
         </div>
 
         <!-- Split Workspace: Left (Telemetry Chart + Frame Inspector Card + Subframe Table) | Right (STF Preview + Header) -->
-        <div id="split-fits" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
+        <div id="split-fits" class="flex-1 min-h-0 flex gap-1.5 overflow-hidden min-w-0">
           <!-- Left Pane -->
           <div id="split-fits-left" style="width: 50%" class="relative min-w-[340px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
             <!-- FITS Inspector Scanning Overlay -->
@@ -1443,7 +1451,11 @@
             <!-- FITS Header Explorer -->
             <div class="p-2 border-b border-slate-800/80 flex items-center justify-between gap-2 shrink-0">
               <span data-i18n="fits.headerTitle" class="text-[10px] font-bold uppercase tracking-wider text-amber-300">FITS Header Telemetry</span>
-              <input id="fits-header-filter" oninput="renderFitsHeaderTable()" type="text" data-i18n-placeholder="fits.headerFilterPlaceholder" placeholder="Filter keys (FOCPOS, GAIN...)" class="w-44 bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-[11px]" />
+              <div class="relative w-44">
+                <input id="fits-header-filter" oninput="onFitsHeaderFilterInput(this)" type="text" data-i18n-placeholder="fits.headerFilterPlaceholder" placeholder="Filter keys (FOCPOS, GAIN...)" class="w-full bg-slate-950 border border-slate-700 rounded pl-2 pr-6 py-0.5 text-[11px]" />
+                <button type="button" id="fits-header-filter-clear" onclick="clearFitsHeaderFilter()" data-i18n-title="logbook.portfolio.clearSearch" title="Clear search"
+                  class="hidden absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 text-xs leading-none px-1 cursor-pointer">×</button>
+              </div>
             </div>
             <div class="flex-1 overflow-y-auto">
               <table class="w-full text-left border-collapse text-[11px] font-mono">
@@ -1460,7 +1472,7 @@
       <!-- =================================================================== -->
       <!-- TAB 4: FITS DEDUPE & ORGANIZER (DUAL-PANE + DUAL STF PREVIEW)       -->
       <!-- =================================================================== -->
-      <main id="view-dedupe" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+      <main id="view-dedupe" class="hidden min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
         <!-- SUB-TABS NAVIGATION BAR (FOLDER-STYLE TABS) -->
         <div class="flex items-end justify-between gap-3 border-b border-amber-200/45 px-1 shrink-0">
           <div class="flex items-end gap-1 -mb-px">
@@ -1496,6 +1508,7 @@
               <button id="btn-dedupe-filters" type="button" onclick="toggleDedupeFiltersPanel()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
                 <span data-i18n="common.filters">Filters</span>
                 <span id="dedupe-filters-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-sky-500 text-slate-950">0</span>
+                <span id="dedupe-filters-caret" class="text-[9px] leading-none text-slate-400">▼</span>
               </button>
               <button type="button" onclick="openDedupeLogModal()" data-i18n="dedupe.logBtn" title="View Audit Log" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">Log</button>
             </div>
@@ -1511,7 +1524,7 @@
                 </select>
               </label>
               <label class="flex flex-col gap-1"><span class="text-[10px] uppercase tracking-wider text-slate-400">Object (Target)</span><input id="dd-flt-object" type="text" placeholder="e.g. M 31, NGC..." class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" /></label>
-              <label class="flex flex-col gap-1"><span data-i18n="logbook.detail.columns.filter" class="text-[10px] uppercase tracking-wider text-slate-400">Filter</span><input id="dd-flt-filter" type="text" placeholder="e.g. Ha, L-Ext..." class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs" /></label>
+              <label class="flex flex-col gap-1"><span data-i18n="logbook.detail.columns.filter" class="text-[10px] uppercase tracking-wider text-slate-400">Filter</span><select id="dd-flt-filter" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs"><option value="">All Filters / Bands</option></select></label>
               <label class="flex flex-col gap-1"><span class="text-[10px] uppercase tracking-wider text-slate-400">Exposure (s)</span><input id="dd-flt-exp" type="number" step="0.1" placeholder="e.g. 300" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" /></label>
               <label class="flex flex-col gap-1"><span class="text-[10px] uppercase tracking-wider text-slate-400">Focal (±5 mm)</span><input id="dd-flt-focal" type="number" step="1" placeholder="e.g. 360" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" /></label>
               <label class="flex flex-col gap-1"><span data-i18n="logbook.detail.columns.gain" class="text-[10px] uppercase tracking-wider text-slate-400">Gain</span><input id="dd-flt-gain" type="number" step="1" placeholder="e.g. 100" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono" /></label>
@@ -1584,7 +1597,7 @@
           </div>
 
           <!-- DUAL-PANE WORKSPACE -->
-          <div id="split-dedupe" class="flex-1 flex gap-1.5 overflow-hidden min-w-0">
+          <div id="split-dedupe" class="flex-1 min-h-0 flex gap-1.5 overflow-hidden min-w-0">
             <!-- LEFT PANE: ORIGINALS -->
             <div id="split-dedupe-left" style="width: 50%" class="min-w-[340px] max-w-[75%] glass-card rounded-2xl flex flex-col overflow-hidden">
               <div class="p-2.5 border-b border-slate-800/80 bg-slate-950/75 flex flex-col gap-1.5 shrink-0">
@@ -2544,8 +2557,14 @@
         </label>
         <label class="flex flex-col gap-1">
           <span data-i18n="modals.editSession.cameraRotation" class="text-slate-400">Camera Rotation (°)</span>
-          <input id="edit-s-rotation" type="number" step="0.1" min="0" max="360" data-i18n-placeholder="modals.editSession.rotationPlaceholder" placeholder="e.g. 0 or 45.0"
-            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono" />
+          <div class="flex items-center gap-2 h-[30px] px-2 bg-slate-950 border border-slate-700 rounded-lg">
+            <input id="edit-s-rotation-slider" type="range" min="0" max="180" step="1" value="0"
+              oninput="syncEditSessionRotation(this.value)"
+              class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400" />
+            <input id="edit-s-rotation" type="number" step="1" min="0" max="180" placeholder="0"
+              oninput="syncEditSessionRotation(this.value)"
+              class="w-12 bg-transparent text-right font-mono text-amber-300 focus:outline-none" />
+          </div>
         </label>
       </div>
 
@@ -2572,6 +2591,15 @@
         <span data-i18n="modals.editSession.notesLabel" class="text-slate-400">Session Notes</span>
         <textarea id="edit-s-notes" rows="2" data-i18n-placeholder="modals.editSession.notesPlaceholder" placeholder="Optional notes..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5"></textarea>
       </label>
+      <div id="edit-s-planned-fov-wrap" class="hidden rounded-xl bg-slate-950/75 border border-amber-400/30 p-2.5 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between text-[10px]">
+          <span class="font-bold uppercase tracking-wider text-amber-300">Planned Framing FOV</span>
+          <span id="edit-s-fov-meta" class="font-mono text-slate-400">--</span>
+        </div>
+        <div class="relative w-full h-[145px] rounded-lg overflow-hidden border border-slate-800 bg-[#03060c]">
+          <canvas id="edit-s-fov-canvas" width="380" height="145" class="w-full h-full"></canvas>
+        </div>
+      </div>
       <div class="flex justify-end gap-2 mt-1">
         <button onclick="closeModals()" data-i18n="common.cancel" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
         <button onclick="saveSessionEdit()" data-i18n="modals.editSession.saveBtn" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Session</button>
@@ -2830,6 +2858,30 @@
         <button onclick="closeModals()" data-i18n="common.cancel" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
         <button onclick="saveSettingsModal()" data-i18n="settings.saveSettings" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Settings</button>
       </div>
+    </div>
+  </div>
+
+  <!-- GENERIC CONFIRM / ALERT MODAL -->
+  <div id="app-dialog-backdrop" class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="app-dialog-card" role="dialog" aria-modal="true" class="glass-card rounded-2xl p-5 w-[460px] max-w-full flex flex-col gap-3.5 text-xs border border-slate-700/80 shadow-2xl">
+      <!-- Header: Icon + Title + Close button -->
+      <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="app-dialog-icon" class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"></div>
+          <h3 id="app-dialog-title" data-i18n="dialog.confirmTitle" class="text-sm font-bold text-slate-100 truncate">Confirm</h3>
+        </div>
+        <button type="button" id="app-dialog-close" data-i18n-title="common.close" title="Close" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <!-- Body: plain message + optional bulleted list + optional custom HTML -->
+      <div class="flex flex-col gap-2 text-slate-200 leading-relaxed max-h-[55vh] overflow-y-auto pr-1">
+        <p id="app-dialog-message" class="whitespace-pre-line"></p>
+        <ul id="app-dialog-list" class="hidden list-disc list-inside space-y-1 text-slate-300 bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5"></ul>
+        <div id="app-dialog-html" class="hidden"></div>
+      </div>
+
+      <!-- Footer: dynamic action buttons -->
+      <div id="app-dialog-buttons" class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80"></div>
     </div>
   </div>
 
@@ -3360,14 +3412,35 @@
     
     async function pickCustomThumb() {
       if (!STATE.selectedTargetId) return;
-      const res = await fetch(`/api/targets/${STATE.selectedTargetId}/thumbnail/pick`, { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(data.detail || _tr('logbook.detail.customThumbError', 'Could not set custom thumbnail.'));
-        return;
+      const btn = document.getElementById('btn-set-thumb');
+      const prevText = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = _tr('logbook.detail.settingThumb', '⏳ ...');
       }
-      if (data.ok) {
-        await refreshLogbookData();
+      setGlobalScanOverlay(true, _tr('logbook.detail.pickingThumbOverlay', 'Reading image from disk...'));
+      try {
+        const res = await fetch(`/api/targets/${STATE.selectedTargetId}/thumbnail/pick`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          await showAlert(
+            data.detail || _tr('logbook.detail.customThumbError', 'Could not set custom thumbnail.'),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
+          return;
+        }
+        if (data.ok) {
+          await refreshLogbookData();
+        }
+      } finally {
+        setGlobalScanOverlay(false);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText || _tr('logbook.detail.setThumb', 'Set thumb');
+        }
       }
     }
 
@@ -3514,6 +3587,112 @@
       }
     }
     
+    let EDIT_SESSION_CTX = null;
+
+    function syncEditSessionRotation(val) {
+      let deg = parseFloat(val);
+      if (Number.isNaN(deg)) deg = 0;
+      deg = Math.max(0, Math.min(180, Math.round(deg)));
+
+      const slider = document.getElementById('edit-s-rotation-slider');
+      const numInp = document.getElementById('edit-s-rotation');
+      if (slider && Number(slider.value) !== deg) slider.value = deg;
+      if (numInp && numInp.value !== '' && Number(numInp.value) !== deg) numInp.value = deg;
+
+      if (EDIT_SESSION_CTX && String(EDIT_SESSION_CTX.source_type || '').toUpperCase() === 'PLANNED') {
+        renderEditSessionPlannedFov(deg);
+      }
+    }
+
+    function renderEditSessionPlannedFov(rotDeg) {
+      const wrap = document.getElementById('edit-s-planned-fov-wrap');
+      const cvs = document.getElementById('edit-s-fov-canvas');
+      const metaEl = document.getElementById('edit-s-fov-meta');
+      if (!wrap || !cvs || !EDIT_SESSION_CTX) return;
+
+      const target = STATE.portfolio.find(t => t.id === STATE.selectedTargetId);
+      const rigId = parseInt(document.getElementById('edit-s-rig')?.value || '0', 10) || EDIT_SESSION_CTX.rig_id;
+      const rig = STATE.rigs.find(r => r.rig_id === rigId) || STATE.rigs[0];
+
+      if (!target || target.ra_deg == null || target.dec_deg == null || !rig) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      const fovDeg = Math.max(0.6, (Math.max(rig.fov_w_arcmin, rig.fov_h_arcmin) / 60.0) * 1.55);
+      const cacheKey = `${Number(target.ra_deg).toFixed(3)}_${Number(target.dec_deg).toFixed(3)}_${fovDeg.toFixed(2)}`;
+
+      if (metaEl) {
+        metaEl.textContent = `${rig.rig_name} • ${rig.fov_w_arcmin}'×${rig.fov_h_arcmin}' • Rot ${rotDeg}°`;
+      }
+
+      const draw = () => {
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          cvs.width = Math.round(rect.width);
+          cvs.height = Math.round(rect.height);
+        }
+        const ctx = cvs.getContext('2d');
+        const cw = cvs.width, ch = cvs.height;
+        const cx = cw / 2, cy = ch / 2;
+        ctx.clearRect(0, 0, cw, ch);
+
+        const sky = STATE.skyImageCache?.[cacheKey];
+        if (sky && sky.loaded && sky.img) {
+          const imgRatio = sky.img.width / sky.img.height;
+          const boxRatio = cw / ch;
+          let sx = 0, sy = 0, sw = sky.img.width, sh = sky.img.height;
+          if (imgRatio > boxRatio) {
+            sw = sky.img.height * boxRatio;
+            sx = (sky.img.width - sw) / 2;
+          } else {
+            sh = sky.img.width / boxRatio;
+            sy = (sky.img.height - sh) / 2;
+          }
+          ctx.drawImage(sky.img, sx, sy, sw, sh, 0, 0, cw, ch);
+          ctx.fillStyle = 'rgba(3, 6, 14, 0.18)';
+          ctx.fillRect(0, 0, cw, ch);
+        } else {
+          ctx.fillStyle = '#060c18';
+          ctx.fillRect(0, 0, cw, ch);
+        }
+
+        const pxPerArcmin = cw / (fovDeg * 60.0);
+        const rw = rig.fov_w_arcmin * pxPerArcmin;
+        const rh = rig.fov_h_arcmin * pxPerArcmin;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((rotDeg * Math.PI) / 180);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+
+        ctx.beginPath();
+        ctx.moveTo(0, -rh / 2);
+        ctx.lineTo(0, -rh / 2 - 7);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      if (!STATE.skyImageCache?.[cacheKey]) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: false };
+        img.onload = () => {
+          STATE.skyImageCache[cacheKey].loaded = true;
+          draw();
+        };
+        img.src = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&ra=${target.ra_deg}&dec=${target.dec_deg}&fov=${fovDeg}&width=640&height=440&format=jpg`;
+      }
+      draw();
+    }
+
     function openEditSessionModal(sessionId) {
       const s = (STATE.currentSessions || []).find(x => x.id === sessionId);
       if (!s) return;
@@ -3521,7 +3700,7 @@
 
       document.getElementById('edit-s-date').value = s.session_date || getLocalTodayIso();
 
-      const rigSel = document.getElementById('bs-rig');
+      const rigSel = document.getElementById('edit-s-rig')
       const camSel = document.getElementById('edit-s-camera');
       const rigObj = STATE.rigs.find(r => r.rig_id === s.rig_id);
       const defaultCamLabel = rigObj
@@ -3532,6 +3711,10 @@
           `<option value="${c.id}" ${c.id === s.camera_id ? 'selected' : ''}>${c.name} ${Boolean(c.is_mono) ? '[MONO]' : '[OSC]'}</option>`
         ).join('');
 
+      const rotDeg = Math.max(0, Math.min(180, Math.round(parseFloat(s.rotation_angle ?? 0) || 0)));
+      document.getElementById('edit-s-rotation').value = (s.rotation_angle !== null && s.rotation_angle !== undefined) ? rotDeg : '';
+      document.getElementById('edit-s-rotation-slider').value = rotDeg;
+      
       const unassignedRigLabel = _tr('modals.editSession.unassignedRig', 'Unassigned Rig');
       rigSel.innerHTML = `<option value="">${unassignedRigLabel}</option>` +
         STATE.rigs.map(r => `<option value="${r.rig_id}" ${r.rig_id === s.rig_id ? 'selected' : ''}>${r.is_optic_preferred ? '★ ' : ''}${r.rig_name}</option>`).join('');
@@ -3559,6 +3742,12 @@
 
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-edit-session').classList.remove('hidden');
+
+      if (String(s.source_type || '').toUpperCase() === 'PLANNED') {
+        renderEditSessionPlannedFov(rotDeg);
+      } else {
+        document.getElementById('edit-s-planned-fov-wrap')?.classList.add('hidden');
+      }
     }
 
     async function openSessionFolder(folderPath, expectedLabel = '', selectFile = false) {
@@ -3570,11 +3759,23 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.detail || _tr('modals.editSession.folderNotFound', 'Folder not found on disk:\n{path}', { path: folderPath }));
+        await showAlert(
+          data.detail || _tr('modals.editSession.folderNotFound', 'Folder not found on disk:\n{path}', { path: folderPath }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
       if (data.warning) {
-        alert(_tr('modals.editSession.noticePrefix', 'Notice: {warning}', { warning: data.warning }));
+        await showAlert(
+          _tr('modals.editSession.noticePrefix', '{warning}', { warning: data.warning }),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
       }
     }
 
@@ -3591,6 +3792,11 @@
       const camVal = document.getElementById('edit-s-camera').value;
       const gainRaw = document.getElementById('edit-s-gain').value.trim();
       const rotRaw = document.getElementById('edit-s-rotation').value.trim();
+      const rotParsed = rotRaw !== '' ? parseFloat(rotRaw) : NaN;
+      const rotationAngle = Number.isNaN(rotParsed)
+        ? null
+        : Math.max(0, Math.min(180, rotParsed));
+
       const body = {
         session_date: document.getElementById('edit-s-date').value,
         rig_id: rigVal ? parseInt(rigVal, 10) : null,
@@ -3601,7 +3807,7 @@
         exposure_sec: parseFloat(document.getElementById('edit-s-exp').value || '0'),
         gain: gainRaw !== '' ? parseInt(gainRaw, 10) : null,
         binning: parseInt(document.getElementById('edit-s-binning').value || '1', 10),
-        rotation_angle: rotRaw !== '' ? parseFloat(rotRaw) : null,
+        rotation_angle: rotationAngle,
         folder_path: document.getElementById('edit-s-folder').value.trim(),
         drive_label: document.getElementById('edit-s-drive-label').value.trim(),
         notes: document.getElementById('edit-s-notes').value
@@ -3617,7 +3823,13 @@
         init();
       } else {
         const err = await res.json();
-        alert(_tr('modals.editSession.updateFailed', 'Failed to update session: {detail}', { detail: err.detail }));
+        await showAlert(
+          _tr('modals.editSession.updateFailed', 'Failed to update session: {detail}', { detail: err.detail }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -3743,6 +3955,36 @@
       if (!inp) return;
       inp.value = '';
       onLogbookSearchInput(inp);
+      inp.focus();
+    }
+
+    function onPlannerFilterInput(inputEl) {
+      const clearBtn = document.getElementById('plan-filter-clear');
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', !inputEl.value.trim());
+      }
+      renderCandidates(true);
+    }
+
+    function clearPlannerFilter() {
+      const inp = document.getElementById('plan-filter');
+      if (!inp) return;
+      inp.value = '';
+      onPlannerFilterInput(inp);
+      inp.focus();
+    }
+
+    function onFitsHeaderFilterInput(inputEl) {
+      const clearBtn = document.getElementById('fits-header-filter-clear');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !inputEl.value.trim());
+      renderFitsHeaderTable();
+    }
+
+    function clearFitsHeaderFilter() {
+      const inp = document.getElementById('fits-header-filter');
+      if (!inp) return;
+      inp.value = '';
+      onFitsHeaderFilterInput(inp);
       inp.focus();
     }
 
@@ -4243,6 +4485,167 @@
         return String(fallback).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : `{${k}}`));
       }
       return s;
+    }
+
+    const DIALOG_ICONS = {
+      info: {
+        wrap: 'bg-sky-500/20 text-sky-300 border border-sky-400/35',
+        border: 'border-sky-400/35',
+        title: 'text-sky-300',
+        svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+      },
+      warning: {
+        wrap: 'bg-amber-500/20 text-amber-300 border border-amber-400/35',
+        border: 'border-amber-400/40',
+        title: 'text-amber-300',
+        svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+      },
+      danger: {
+        wrap: 'bg-red-500/20 text-red-300 border border-red-400/35',
+        border: 'border-red-400/40',
+        title: 'text-red-300',
+        svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>'
+      },
+      success: {
+        wrap: 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35',
+        border: 'border-emerald-400/35',
+        title: 'text-emerald-300',
+        svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
+      }
+    };
+
+    const DIALOG_BTN_STYLES = {
+      primary: 'bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold',
+      danger:  'bg-red-500 hover:bg-red-400 text-white font-bold',
+      warning: 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold',
+      neutral: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium'
+    };
+
+    /**
+     * Reusable generic modal dialog.
+     * @returns {Promise<any>} Resolves to the clicked button's value (e.g., 'yes' | 'no' | 'cancel' | true | false)
+     */
+    function showDialog({
+      title = _tr('dialog.confirmTitle', 'Confirm'),
+      message = '',
+      items = [],          // Optional array of strings rendered as a bulleted list
+      html = '',           // Optional custom HTML (use only for trusted content)
+      icon = 'info',       // 'info' | 'warning' | 'danger' | 'success'
+      buttons = [
+        { label: _tr('common.cancel', 'Cancel'), value: false, variant: 'neutral' },
+        { label: _tr('common.ok', 'OK'), value: true, variant: 'primary' }
+      ],
+      dismissValue = null  // Value returned when dismissed via X, Esc, or backdrop click
+    } = {}) {
+      return new Promise((resolve) => {
+        const backdrop = document.getElementById('app-dialog-backdrop');
+        const card = document.getElementById('app-dialog-card');
+        const iconEl = document.getElementById('app-dialog-icon');
+        const titleEl = document.getElementById('app-dialog-title');
+        const msgEl = document.getElementById('app-dialog-message');
+        const listEl = document.getElementById('app-dialog-list');
+        const htmlEl = document.getElementById('app-dialog-html');
+        const btnsEl = document.getElementById('app-dialog-buttons');
+        const closeBtn = document.getElementById('app-dialog-close');
+
+        const theme = DIALOG_ICONS[icon] || DIALOG_ICONS.info;
+
+        // Apply theme styling to card, icon, and title
+        card.className = `glass-card rounded-2xl p-5 w-[460px] max-w-full flex flex-col gap-3.5 text-xs border shadow-2xl ${theme.border}`;
+        iconEl.className = `w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${theme.wrap}`;
+        iconEl.innerHTML = theme.svg;
+        titleEl.className = `text-sm font-bold truncate ${theme.title}`;
+        titleEl.textContent = title;
+
+        // Render plain message
+        msgEl.textContent = message;
+        msgEl.classList.toggle('hidden', !message);
+
+        // Render optional bulleted list (HTML-escaped)
+        if (Array.isArray(items) && items.length > 0) {
+          listEl.innerHTML = items.map(t => `<li>${String(t).replace(/</g, '<').replace(/>/g, '>')}</li>`).join('');
+          listEl.classList.remove('hidden');
+        } else {
+          listEl.innerHTML = '';
+          listEl.classList.add('hidden');
+        }
+
+        // Render optional custom HTML block
+        if (html) {
+          htmlEl.innerHTML = html;
+          htmlEl.classList.remove('hidden');
+        } else {
+          htmlEl.innerHTML = '';
+          htmlEl.classList.add('hidden');
+        }
+
+        const cleanupAndResolve = (val) => {
+          backdrop.classList.add('hidden');
+          document.removeEventListener('keydown', onKey);
+          backdrop.onclick = null;
+          closeBtn.onclick = null;
+          resolve(val);
+        };
+
+        const onKey = (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            cleanupAndResolve(dismissValue);
+          }
+        };
+
+        // Build dynamic footer buttons
+        btnsEl.innerHTML = '';
+        buttons.forEach(btn => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          const cls = DIALOG_BTN_STYLES[btn.variant || 'neutral'] || DIALOG_BTN_STYLES.neutral;
+          el.className = `px-3.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${cls}`;
+          el.textContent = btn.label;
+          el.onclick = () => cleanupAndResolve(btn.value);
+          btnsEl.appendChild(el);
+        });
+
+        closeBtn.onclick = () => cleanupAndResolve(dismissValue);
+        backdrop.onclick = (e) => { if (e.target === backdrop) cleanupAndResolve(dismissValue); };
+        document.addEventListener('keydown', onKey);
+
+        backdrop.classList.remove('hidden');
+      });
+    }
+
+    // Shorthand helper for alert() replacement (single OK button)
+    function showAlert(message, { title = _tr('dialog.noticeTitle', 'Notice'), icon = 'info', items = [] } = {}) {
+      return showDialog({
+        title,
+        message,
+        items,
+        icon,
+        buttons: [{ label: _tr('common.ok', 'OK'), value: true, variant: 'primary' }],
+        dismissValue: true
+      });
+    }
+
+    // Shorthand helper for confirm() replacement (Cancel + OK/Delete)
+    function showConfirm(message, {
+      title = _tr('dialog.confirmTitle', 'Confirm'),
+      icon = 'warning',
+      items = [],
+      confirmLabel = _tr('common.ok', 'OK'),
+      cancelLabel = _tr('common.cancel', 'Cancel'),
+      danger = false
+    } = {}) {
+      return showDialog({
+        title,
+        message,
+        items,
+        icon: danger ? 'danger' : icon,
+        buttons: [
+          { label: cancelLabel, value: false, variant: 'neutral' },
+          { label: confirmLabel, value: true, variant: danger ? 'danger' : 'primary' }
+        ],
+        dismissValue: false
+      });
     }
 
     const STATUS_KEY = {
@@ -5323,7 +5726,13 @@
       const res = await fetch('/api/targets/enrich', { method: 'POST' });
       const data = await res.json();
       if (res.ok) {
-        alert(_tr('logbook.portfolio.enrichComplete', 'Catalog enrichment complete: updated {count} target(s).', { count: data.updated }));
+        await showAlert(
+          _tr('logbook.portfolio.enrichComplete', 'Catalog enrichment complete: updated {count} target(s).', { count: data.updated }),
+          {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          }
+        );
         init();
       }
     }
@@ -5334,19 +5743,31 @@
         const res = await fetch('/api/sessions/resync-disk', { method: 'POST' });
         const data = await res.json();
         if (!data.ok) {
-          alert(_tr('logbook.portfolio.resyncFailed', 'Resync failed.'));
+          await showAlert(
+            _tr('logbook.portfolio.resyncFailed', 'Resync failed.'),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
-        alert(_tr(
-          'logbook.portfolio.resyncComplete',
-          'Disk Resync complete:\n• Checked sessions: {checked}\n• Skipped (offline / label mismatch): {skipped}\n• Newly marked missing (soft-deleted): {missing}\n• Restored (found again): {restored}',
+        await showAlert(
+          _tr(
+            'logbook.portfolio.resyncComplete',
+            'Disk Resync complete:\n• Checked sessions: {checked}\n• Skipped (offline / label mismatch): {skipped}\n• Newly marked missing (soft-deleted): {missing}\n• Restored (found again): {restored}',
+            {
+              checked: data.checked_sessions,
+              skipped: data.skipped_offline_or_mismatch,
+              missing: data.marked_missing,
+              restored: data.restored_found
+            }
+          ),
           {
-            checked: data.checked_sessions,
-            skipped: data.skipped_offline_or_mismatch,
-            missing: data.marked_missing,
-            restored: data.restored_found
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
           }
-        ));
+        );
         if (typeof loadBootstrap === 'function') {
           await loadBootstrap();
         } else if (typeof refreshLogbookData === 'function') {
@@ -5382,7 +5803,13 @@
         } else if (action === 'enrich') {
           const res = await fetch('/api/targets/enrich', { method: 'POST' });
           const data = await res.json();
-          alert(_tr('logbook.portfolio.metaEnrichComplete', 'Metadata enrichment complete: updated {count} target(s).', { count: data.updated ?? 0 }));
+          await showAlert(
+            _tr('logbook.portfolio.metaEnrichComplete', 'Metadata enrichment complete: updated {count} target(s).', { count: data.updated ?? 0 }),
+            {
+              title: _tr('dialog.successTitle', 'Success'),
+              icon: 'success'
+            }
+          );
           if (typeof loadBootstrap === 'function') {
             await loadBootstrap();
           } else if (typeof refreshLogbookData === 'function') {
@@ -5391,7 +5818,13 @@
         }
       } catch (err) {
         console.error('Portfolio action failed:', err);
-        alert(_tr('logbook.portfolio.actionFailed', 'Action failed. Check logs for details.'));
+        await showAlert(
+          _tr('logbook.portfolio.actionFailed', 'Action failed. Check logs for details.'),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -6435,7 +6868,13 @@
       }
       const ids = sessions.map(s => s.id);
       if (ids.length === 0) {
-        alert(_tr('logbook.detail.noSessionsToEdit', 'This target has no sessions to edit.'));
+        await showAlert(
+          _tr('logbook.detail.noSessionsToEdit', 'This target has no sessions to edit.'),
+          {
+            title: _tr('dialog.infoTitle', 'Info'),
+            icon: 'info'
+          }
+        );
         return;
       }
       if (ids.length === 1) {
@@ -6471,18 +6910,38 @@
         ? STATE.currentSessions.length
         : (t.session_count || 0);
       if (sessCount > 0) {
-        alert(_tr(
-          'logbook.detail.cannotDeleteTargetAlert',
-          'Cannot delete "{name}" because it still has {count} associated session(s).\n\nDelete all sessions first if you want to remove this target.',
-          { name: t.canonical_name, count: sessCount }
-        ));
+        await showAlert(
+          _tr(
+            'logbook.detail.cannotDeleteTargetAlert',
+            'Cannot delete "{name}" because it still has {count} associated session(s).\n\nDelete all sessions first if you want to remove this target.',
+            { name: t.canonical_name, count: sessCount }
+          ),
+          {
+            title: _tr('dialog.warningTitle', 'Cannot Delete'),
+            icon: 'warning'
+          }
+        );
         return;
       }
-      if (!confirm(_tr('logbook.detail.confirmDeleteTarget', 'Delete empty target "{name}"?', { name: t.canonical_name }))) return;
+      const ok = await showConfirm(
+        _tr('logbook.detail.confirmDeleteTarget', 'Delete empty target "{name}"?', { name: t.canonical_name }),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
+      if (!ok) return;
       const res = await fetch(`/api/targets/${t.id}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.detail || _tr('logbook.detail.deleteBlocked', 'Delete blocked by referential integrity constraint.'));
+        await showAlert(
+          err.detail || _tr('logbook.detail.deleteBlocked', 'Delete blocked by referential integrity constraint.'),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
       STATE.selectedTargetId = null;
@@ -6510,7 +6969,13 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
           closeModals();
-          alert(data.error || data.detail || _tr('modals.archiveSession.previewFailed', 'Could not prepare archive preview.'));
+          await showAlert(
+            data.error || data.detail || _tr('modals.archiveSession.previewFailed', 'Could not prepare archive preview.'),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
 
@@ -6547,7 +7012,13 @@
         confirmBtn.classList.remove('opacity-40', 'cursor-not-allowed');
       } catch (err) {
         closeModals();
-        alert(_tr('modals.archiveSession.scanNetworkError', 'Network error while scanning session: {err}', { err: err.message || err }));
+        await showAlert(
+          _tr('modals.archiveSession.scanNetworkError', 'Network error while scanning session: {err}', { err: err.message || err }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -6567,22 +7038,34 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
-          alert(data.error || data.detail || _tr('modals.archiveSession.archiveFailed', 'Archive failed.'));
+          await showAlert(
+            data.error || data.detail || _tr('modals.archiveSession.archiveFailed', 'Archive failed.'),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
         closeModals();
         const freedTxt = data.freed_gb >= 1 ? `${data.freed_gb.toFixed(2)} GB` : `${data.freed_mb.toFixed(1)} MB`;
-        alert(_tr(
-          'modals.archiveSession.archiveSuccess',
-          'Session archived on {date}!\n• Deleted files: {deleted}\n• Space freed: {freed}\n{folderRemoved}{errors}',
+        await showAlert(
+          _tr(
+            'modals.archiveSession.archiveSuccess',
+            'Session archived on {date}!\n• Deleted files: {deleted}\n• Space freed: {freed}\n{folderRemoved}{errors}',
+            {
+              date: data.archived_date,
+              deleted: data.deleted_files,
+              freed: freedTxt,
+              folderRemoved: data.folder_removed ? _tr('modals.archiveSession.folderRemovedLine', '• Empty folder removed.\n') : '',
+              errors: (data.errors && data.errors.length) ? _tr('modals.archiveSession.errorsLine', '• Errors: {count}', { count: data.errors.length }) : ''
+            }
+          ),
           {
-            date: data.archived_date,
-            deleted: data.deleted_files,
-            freed: freedTxt,
-            folderRemoved: data.folder_removed ? _tr('modals.archiveSession.folderRemovedLine', '• Empty folder removed.\n') : '',
-            errors: (data.errors && data.errors.length) ? _tr('modals.archiveSession.errorsLine', '• Errors: {count}', { count: data.errors.length }) : ''
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
           }
-        ));
+        );
         if (typeof refreshLogbookData === 'function') {
           await refreshLogbookData();
         } else {
@@ -6596,34 +7079,68 @@
     }
 
     async function restoreArchivedSession(sessionId) {
-      if (!confirm(_tr('modals.archiveSession.confirmRestore', 'Restore raw frames from the local _Archive folder back into this session?'))) return;
+      const ok = await showConfirm(
+        _tr('modals.archiveSession.confirmRestore', 'Restore raw frames from the local _Archive folder back into this session?'),
+        {
+          title: _tr('common.restore', 'Restore'),
+          icon: 'info',
+          confirmLabel: _tr('common.restore', 'Restore')
+        }
+      );
+      if (!ok) return;
       try {
         const res = await fetch(`/api/sessions/${sessionId}/restore`, { method: 'POST' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
-          alert(data.error || data.detail || _tr('modals.archiveSession.restoreFailed', 'Could not restore session.'));
+          await showAlert(
+            data.error || data.detail || _tr('modals.archiveSession.restoreFailed', 'Could not restore session.'),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
-        alert(_tr(
-          'modals.archiveSession.restoreSuccess',
-          'Session restored!\n• Restored files: {count}{warnings}',
+        await showAlert(
+          _tr(
+            'modals.archiveSession.restoreSuccess',
+            'Session restored!\n• Restored files: {count}{warnings}',
+            {
+              count: data.restored_count,
+              warnings: (data.errors && data.errors.length) ? _tr('modals.archiveSession.warningsLine', '\n• Warnings: {count}', { count: data.errors.length }) : ''
+            }
+          ),
           {
-            count: data.restored_count,
-            warnings: (data.errors && data.errors.length) ? _tr('modals.archiveSession.warningsLine', '\n• Warnings: {count}', { count: data.errors.length }) : ''
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
           }
-        ));
+        );
         if (typeof refreshLogbookData === 'function') {
           await refreshLogbookData();
         } else {
           init();
         }
       } catch (err) {
-        alert(_tr('modals.archiveSession.restoreNetworkError', 'Network error while restoring session: {err}', { err: err.message || err }));
+        await showAlert(
+          _tr('modals.archiveSession.restoreNetworkError', 'Network error while restoring session: {err}', { err: err.message || err }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
  
     async function deleteSession(sessionId) {
-      if (!confirm(_tr('logbook.detail.confirmDeleteSession', 'Delete this session entry?'))) return;
+      const ok = await showConfirm(
+        _tr('logbook.detail.confirmDeleteSession', 'Delete this session entry?'),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
+      if (!ok) return;
       await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
       hideLogbookPlannedInspector();
       init();
@@ -6883,7 +7400,13 @@
         init();
       } else {
         const err = await res.json();
-        alert(_tr('rigs.updateFailed', 'Update failed: {detail}', { detail: err.detail }));
+        await showAlert(
+          _tr('rigs.updateFailed', 'Update failed: {detail}', { detail: err.detail }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -6947,11 +7470,25 @@ async function addFilter() {
     }
 
     async function delEquip(kind, id) {
-      if (!confirm(_tr('rigs.confirmDeleteItem', 'Delete this equipment item?'))) return;
+      const ok = await showConfirm(
+        _tr('rigs.confirmDeleteItem', 'Delete this equipment item?'),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
+      if (!ok) return;
       const res = await fetch(`/api/equipment/${kind}/${id}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(err.detail || _tr('rigs.cannotDeleteReferenced', 'Cannot delete item: it is still referenced.'));
+        await showAlert(
+          err.detail || _tr('rigs.cannotDeleteReferenced', 'Cannot delete item: it is still referenced.'),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
       init();
@@ -7083,7 +7620,13 @@ async function addFilter() {
         ? _tr('planner.downloadCsvLocalTip', 'Download or update local OpenNGC CSV catalog')
         : _tr('planner.downloadCsvOnlyLocalTip', 'Available only when Local CSV (OpenNGC) is selected');
       } else {
-        alert(data.detail);
+        await showAlert(
+          data.detail,
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -7098,25 +7641,50 @@ async function addFilter() {
       if (res.ok) {
         STATE.stats.local_catalog_count = data.count;
         updateCatalogStatusText();
-        alert(_tr('planner.downloadedEntries', 'Downloaded {count} DSO entries!', {
-          count: data.count.toLocaleString()
-        }));
+        await showAlert(
+          _tr('planner.downloadedEntries', 'Downloaded {count} DSO entries!', {
+            count: data.count.toLocaleString()
+          }),
+          {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          }
+        );
       } else {
-        alert(_tr('planner.downloadFailed', 'Download failed: {detail}', { detail: data.detail }));
+        await showAlert(
+          _tr('planner.downloadFailed', 'Download failed: {detail}', { detail: data.detail }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
     async function runPlanner() {
       if (!STATE.rigs || STATE.rigs.length === 0) {
-        alert(_tr('planner.noRigsAlert', "No optical rigs configured. Please add at least one rig in the 'Equipment & Rigs' tab first."));
+        await showAlert(
+          _tr('planner.noRigsAlert', "No optical rigs configured. Please add at least one rig in the 'Equipment & Rigs' tab first."),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
 
       if (STATE.activeRigIds.size === 0) {
-        const proceed = confirm(_tr(
-          'planner.noActiveRigsConfirm',
-          'No active rigs selected.\n\nSuggestions will include targets suitable for all defined rigs. Ok to proceed?'
-        ));
+        const proceed = await showConfirm(
+          _tr(
+            'planner.noActiveRigsConfirm',
+            'No active rigs selected.\n\nSuggestions will include targets suitable for all defined rigs. Ok to proceed?'
+          ),
+          {
+            title: _tr('dialog.confirmTitle', 'Confirm'),
+            icon: 'warning',
+            confirmLabel: _tr('common.ok', 'OK')
+          }
+        );
         if (!proceed) {
           return;
         }
@@ -7150,7 +7718,13 @@ async function addFilter() {
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(_tr('planner.plannerError', 'Planner error: {detail}', { detail: data.detail }));
+        await showAlert(
+          _tr('planner.plannerError', 'Planner error: {detail}', { detail: data.detail }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
 
@@ -7690,13 +8264,20 @@ async function addFilter() {
       </svg>`;
     }
 
-    function addToPlan(rec) {
+    async function addToPlan(rec) {
       if (rec.moon_risk_level === 'high' && rec.moon_warning) {
-        const proceed = confirm(_tr(
-          'planner.moonPrecautionConfirm',
-          '⚠️ Lunar Proximity Precaution\n\n{warning}\n\nDo you still want to add "{name}" to Tonight\'s Plan?',
-          { warning: rec.moon_warning, name: rec.canonical_name }
-        ));
+        const proceed = await showConfirm(
+          _tr(
+            'planner.moonPrecautionConfirm',
+            '{warning}\n\nDo you still want to add "{name}" to Tonight\'s Plan?',
+            { warning: rec.moon_warning, name: rec.canonical_name }
+          ),
+          {
+            title: _tr('planner.moonPrecautionTitle', 'Lunar Proximity Precaution'),
+            icon: 'warning',
+            confirmLabel: _tr('common.add', 'Add')
+          }
+        );
         if (!proceed) return;
       }
       const cloned = JSON.parse(JSON.stringify(rec));
@@ -7856,19 +8437,30 @@ async function addFilter() {
     // ENLARGED FRAMING ASSISTANT
     // =========================================================================
     function onRotationChange(val) {
-      STATE.cameraRotationDeg = Math.max(0, Math.min(180, parseInt(val, 10) || 0));
-      document.getElementById('rot-angle-lbl').textContent = `${STATE.cameraRotationDeg}°`;
+      const deg = Math.max(0, Math.min(180, parseInt(val, 10) || 0));
+      STATE.cameraRotationDeg = deg;
+
+      const slider = document.getElementById('slider-rotation');
+      const lbl = document.getElementById('rot-angle-lbl');
+      if (slider && Number(slider.value) !== deg) slider.value = deg;
+      if (lbl) lbl.textContent = `${deg}°`;
 
       if (STATE.currentFovRec && Object.prototype.hasOwnProperty.call(STATE.currentFovRec, 'rotation_angle')) {
-        STATE.currentFovRec.rotation_angle = STATE.cameraRotationDeg;
+        STATE.currentFovRec.rotation_angle = deg;
         renderPlan();
       }
       redrawCurrentFov();
     }
 
-    function openPlannerExportModal() {
+    async function openPlannerExportModal() {
       if (!STATE.plan || !STATE.plan.length) {
-        alert(_tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."));
+        await showAlert(
+          _tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
       const subEl = document.getElementById('export-modal-sub');
@@ -8405,9 +8997,36 @@ async function addFilter() {
         }
       }
 
+      STATE.selectedCandidateKey = `${rec.rig.rig_id}:${String(rec.canonical_name || '').toLowerCase()}`;
+      updateCandidateSelectionHighlight();
+
       redrawCurrentFov();
     }
 
+    function getCandidateRowClass(isSel, isWish) {
+      if (isSel && isWish) {
+        return 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#fbbf24]';
+      }
+      if (isSel) {
+        return 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8]';
+      }
+      if (isWish) {
+        return 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition bg-amber-500/[0.06] hover:bg-amber-500/[0.12] shadow-[inset_3px_0_0_0_rgba(251,191,36,0.75)]';
+      }
+      return 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/15';
+    }
+
+    function updateCandidateSelectionHighlight() {
+      const box = document.getElementById('candidates-list');
+      if (!box) return;
+      const activeKey = STATE.selectedCandidateKey;
+      box.querySelectorAll('[data-cand-key]').forEach(el => {
+        const isSel = el.dataset.candKey === activeKey;
+        const isWish = el.dataset.isWish === '1';
+        el.className = getCandidateRowClass(isSel, isWish);
+      });
+    }
+    
     function openPlannerInspectorModal() {
       const rec = STATE.currentFovRec;
       if (!rec) return;
@@ -8420,14 +9039,65 @@ async function addFilter() {
 
       requestAnimationFrame(() => {
         drawTargetVisibilityChart(rec, 'pm-vis-canvas');
-        // Copy current DSS2 + framing rectangle into the larger modal canvas
-        const src = document.getElementById('fov-canvas');
         const dst = document.getElementById('pm-fov-canvas');
-        if (src && dst) {
-          const ctx = dst.getContext('2d');
-          ctx.clearRect(0, 0, dst.width, dst.height);
-          ctx.drawImage(src, 0, 0, dst.width, dst.height);
+        if (!dst) return;
+
+        const rect = dst.getBoundingClientRect();
+        const dw = Math.max(1, Math.round(rect.width || dst.width || 520));
+        const dh = Math.max(1, Math.round(rect.height || dst.height || 360));
+        dst.width = dw;
+        dst.height = dh;
+
+        const ctx = dst.getContext('2d');
+        const cx = dw / 2;
+        const cy = dh / 2;
+        ctx.clearRect(0, 0, dw, dh);
+
+        const fovDeg = Math.max(0.6, (Math.max(rec.rig.fov_w_arcmin, rec.rig.fov_h_arcmin) / 60.0) * 1.55);
+        const cacheKey = `${rec.ra_deg.toFixed(3)}_${rec.dec_deg.toFixed(3)}_${fovDeg.toFixed(2)}`;
+        const skyEntry = STATE.skyImageCache?.[cacheKey];
+
+        if (skyEntry && skyEntry.loaded && skyEntry.img) {
+          const img = skyEntry.img;
+          const imgRatio = img.width / Math.max(1, img.height);
+          const boxRatio = dw / Math.max(1, dh);
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (imgRatio > boxRatio) {
+            sw = img.height * boxRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / boxRatio;
+            sy = (img.height - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+          ctx.fillStyle = 'rgba(3, 6, 14, 0.18)';
+          ctx.fillRect(0, 0, dw, dh);
+        } else {
+          ctx.fillStyle = '#060c18';
+          ctx.fillRect(0, 0, dw, dh);
         }
+
+        const pxPerArcmin = dw / (fovDeg * 60.0);
+        const rw = rec.rig.fov_w_arcmin * pxPerArcmin;
+        const rh = rec.rig.fov_h_arcmin * pxPerArcmin;
+        const rotDeg = Math.max(0, Math.min(180, Number(STATE.cameraRotationDeg) || 0));
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((rotDeg * Math.PI) / 180);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+
+        ctx.beginPath();
+        ctx.moveTo(0, -rh / 2);
+        ctx.lineTo(0, -rh / 2 - 9);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
       });
     }
 
@@ -8576,19 +9246,43 @@ async function addFilter() {
     }
 
     async function savePlanToLogbook() {
-      if (!STATE.plan.length) return alert(_tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."));
+      if (!STATE.plan.length) {
+        await showAlert(
+          _tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
+        return;
+      }
       const res = await fetch('/api/planner/save-logbook', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildExportPayload())
       });
       if (res.ok) {
-        alert(_tr('planner.savedPlannedSessions', 'Saved {count} planned session(s) to Logbook!', { count: STATE.plan.length }));
+        await showAlert(
+          _tr('planner.savedPlannedSessions', 'Saved {count} planned session(s) to Logbook!', { count: STATE.plan.length }),
+          {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          }
+        );
         init();
       }
     }
 
     async function exportNina() {
-      if (!STATE.plan.length) return alert(_tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."));
+      if (!STATE.plan.length) {
+        await showAlert(
+          _tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
+        return;
+      }
       const res = await fetch('/api/planner/export-nina', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildExportPayload())
@@ -8601,7 +9295,16 @@ async function addFilter() {
     }
 
     async function exportIcs() {
-      if (!STATE.plan.length) return alert(_tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."));
+      if (!STATE.plan.length) {
+        await showAlert(
+          _tr('planner.addTargetFirstAlert', "Add at least one target to Tonight's Acquisition Plan first."),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
+        return;
+      }
       const res = await fetch('/api/planner/export-ics', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildExportPayload())
@@ -8798,7 +9501,13 @@ async function addFilter() {
 
       if (TARGET_MODAL_MODE === 'add') {
         if (!name || payload.ra_deg === null || payload.dec_deg === null) {
-          alert(_tr('modals.editTarget.requiredFieldsAlert', 'Canonical Name, RA, and DEC are required for a new target.'));
+          await showAlert(
+            _tr('modals.editTarget.requiredFieldsAlert', 'Canonical Name, RA, and DEC are required for a new target.'),
+            {
+              title: _tr('dialog.warningTitle', 'Notice'),
+              icon: 'warning'
+            }
+          );
           return;
         }
         const res = await fetch('/api/targets', {
@@ -8808,9 +9517,15 @@ async function addFilter() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          alert(_tr('modals.editTarget.createFailed', 'Failed to create target: {detail}', {
-            detail: data.detail || _tr('modals.editTarget.unknownError', 'Unknown error')
-          }));
+          await showAlert(
+            _tr('modals.editTarget.createFailed', 'Failed to create target: {detail}', {
+              detail: data.detail || _tr('modals.editTarget.unknownError', 'Unknown error')
+            }),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
         STATE.selectedTargetId = data.target_id;
@@ -8845,13 +9560,24 @@ async function addFilter() {
             srcName: d.src_name
           }
         );
-        if (confirm(promptText)) return saveTargetEdit(true);
+        const ok = await showConfirm(promptText, {
+          title: _tr('modals.editTarget.duplicateTargetTitle', 'Duplicate Target'),
+          icon: 'warning',
+          confirmLabel: _tr('common.merge', 'Merge')
+        });
+        if (ok) return saveTargetEdit(true);
         return;
       }
       if (!res.ok) {
-        alert(_tr('modals.editTarget.updateFailed', 'Failed to update target: {detail}', {
-          detail: typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
-        }));
+        await showAlert(
+          _tr('modals.editTarget.updateFailed', 'Failed to update target: {detail}', {
+            detail: typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+          }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
       if (data.status === 'merged' && data.merged_into_id) {
@@ -9078,7 +9804,13 @@ async function addFilter() {
         hasAny = true;
       }
       if (!hasAny) {
-        alert(_tr('modals.bulkTargets.checkOneFieldAlert', 'Check at least one field to update.'));
+        await showAlert(
+          _tr('modals.bulkTargets.checkOneFieldAlert', 'Check at least one field to update.'),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
 
@@ -9096,7 +9828,13 @@ async function addFilter() {
         const msg = Array.isArray(err.detail)
           ? err.detail.map(e => `${e.loc?.join('.')}: ${e.msg}`).join('\n')
           : (err.detail || 'Unknown error');
-        alert(_tr('modals.bulkTargets.updateFailed', 'Bulk update failed:\n{msg}', { msg }));
+        await showAlert(
+          _tr('modals.bulkTargets.updateFailed', 'Bulk update failed:\n{msg}', { msg }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -9205,7 +9943,13 @@ async function addFilter() {
       }
 
       if (!hasAny) {
-        alert(_tr('modals.bulkSessions.checkOneFieldAlert', 'Check at least one field to update.'));
+        await showAlert(
+          _tr('modals.bulkSessions.checkOneFieldAlert', 'Check at least one field to update.'),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
 
@@ -9223,19 +9967,31 @@ async function addFilter() {
         const msg = Array.isArray(err.detail)
           ? err.detail.map(e => `${e.loc?.join('.')}: ${e.msg}`).join('\n')
           : (err.detail || 'Unknown error');
-        alert(_tr('modals.bulkSessions.updateFailed', 'Bulk update failed:\n{msg}', { msg }));
+        await showAlert(
+          _tr('modals.bulkSessions.updateFailed', 'Bulk update failed:\n{msg}', { msg }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
     let MOVE_SESSION_IDS = [];
 
-    function openMoveSessionsModal(sessionIds) {
+    async function openMoveSessionsModal(sessionIds) {
       MOVE_SESSION_IDS = [...sessionIds];
       if (!MOVE_SESSION_IDS.length) return;
 
       const candidates = STATE.portfolio.filter(t => t.id !== STATE.selectedTargetId);
       if (!candidates.length) {
-        alert(_tr('modals.moveSessions.noOtherTargetsAlert', 'There are no other targets in your portfolio to merge these sessions into.'));
+        await showAlert(
+          _tr('modals.moveSessions.noOtherTargetsAlert', 'There are no other targets in your portfolio to merge these sessions into.'),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
 
@@ -9281,7 +10037,13 @@ async function addFilter() {
       const sel = document.getElementById('move-s-dest');
       const destId = parseInt(sel?.value || '0', 10);
       if (!destId || !MOVE_SESSION_IDS.length) {
-        alert(_tr('modals.moveSessions.selectDestAlert', 'Please select a destination target.'));
+        await showAlert(
+          _tr('modals.moveSessions.selectDestAlert', 'Please select a destination target.'),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
 
@@ -9299,7 +10061,13 @@ async function addFilter() {
         const msg = Array.isArray(data.detail)
           ? data.detail.map(e => `${e.loc?.join('.')}: ${e.msg}`).join('\n')
           : (data.detail || 'Unknown error');
-        alert(_tr('modals.moveSessions.moveFailed', 'Failed to move sessions:\n{msg}', { msg }));
+        await showAlert(
+          _tr('modals.moveSessions.moveFailed', 'Failed to move sessions:\n{msg}', { msg }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
 
@@ -9396,7 +10164,13 @@ async function addFilter() {
         });
         const data = await res.json();
         if (data.error) {
-          alert(data.error);
+          await showAlert(
+            data.error,
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
         FITS_STATE.folder = data.folder || folder;
@@ -9625,7 +10399,15 @@ async function addFilter() {
     async function batchDeleteFitsFiles() {
       const paths = Array.from(FITS_STATE.checkedPaths);
       if (!paths.length) return;
-      if (!confirm(_tr('fits.confirmBatchRecycle', '⚠️ Move {count} selected FITS file(s) to the Recycle Bin?', { count: paths.length }))) return;
+      const ok = await showConfirm(
+        _tr('fits.confirmBatchRecycle', 'Move {count} selected FITS file(s) to the Recycle Bin?', { count: paths.length }),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
+      if (!ok) return;
       const res = await fetch('/api/fits/delete-batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -9834,7 +10616,13 @@ async function addFilter() {
       const f = FITS_STATE.frames[idx];
       if (!f) return;
       if (f.is_rejected) {
-        alert(_tr('fits.restoreBeforeRefAlert', 'Restore the frame from _Rejected before setting it as the reference frame.'));
+        await showAlert(
+          _tr('fits.restoreBeforeRefAlert', 'Restore the frame from _Rejected before setting it as the reference frame.'),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
 
@@ -9845,7 +10633,13 @@ async function addFilter() {
       });
       const data = await res.json();
       if (!data.ok) {
-        alert(data.error || _tr('fits.toggleRefFailed', 'Failed to toggle reference frame'));
+        await showAlert(
+          data.error || _tr('fits.toggleRefFailed', 'Failed to toggle reference frame'),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
 
@@ -9942,7 +10736,15 @@ async function addFilter() {
     async function deleteFitsFile(idx) {
       const f = FITS_STATE.frames[idx];
       if (!f) return;
-      if (!confirm(_tr('fits.confirmRecycleSingle', '⚠️ Move this file to the Recycle Bin?\n\n{filename}', { filename: f.filename }))) {
+      const ok = await showConfirm(
+        _tr('fits.confirmRecycleSingle', 'Move this file to the Recycle Bin?\n\n{filename}', { filename: f.filename }),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
+      if (!ok) {
         return;
       }
       const res = await fetch('/api/fits/delete', {
@@ -9952,9 +10754,15 @@ async function addFilter() {
       });
       const data = await res.json();
       if (!data.ok) {
-        alert(_tr('fits.deleteFailed', 'Delete failed: {error}', {
-          error: data.error || _tr('modals.editTarget.unknownError', 'Unknown error')
-        }));
+        await showAlert(
+          _tr('fits.deleteFailed', 'Delete failed: {error}', {
+            error: data.error || _tr('modals.editTarget.unknownError', 'Unknown error')
+          }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
 
@@ -10102,7 +10910,13 @@ async function addFilter() {
 
     async function openFitsTiltModal() {
       if (FITS_STATE.selectedIdx < 0 || !FITS_STATE.frames.length) {
-        alert(_tr('fits.selectFrameForTilt', 'Select a subframe first to analyze sensor tilt.'));
+        await showAlert(
+          _tr('fits.selectFrameForTilt', 'Select a subframe first to analyze sensor tilt.'),
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
         return;
       }
       const f = FITS_STATE.frames[FITS_STATE.selectedIdx];
@@ -10116,13 +10930,25 @@ async function addFilter() {
         const data = await res.json();
         if (data.error) {
           closeFitsTiltModal();
-          alert(data.error);
+          await showAlert(
+            data.error,
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
         renderFitsTiltReport(data);
       } catch (err) {
         closeFitsTiltModal();
-        alert(_tr('fits.tiltFailed', 'Tilt analysis failed: {err}', { err }));
+        await showAlert(
+          _tr('fits.tiltFailed', 'Tilt analysis failed: {err}', { err }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -10447,6 +11273,28 @@ async function addFilter() {
         }
       }
 
+      const fltSel = document.getElementById('dd-flt-filter');
+      if (fltSel) {
+        const cur = fltSel.value || '';
+        const bands = ['Broadband', 'Dual-Band', 'Narrowband'];
+        const groups = Array.isArray(STATE.filterBandGroups) ? STATE.filterBandGroups : [];
+        const flts = (STATE.equipment?.filters || []).map(f => f.name).filter(Boolean);
+        fltSel.innerHTML =
+          `<option value="">All Filters / Bands</option>` +
+          `<optgroup label="Bands">` +
+            bands.map(b => `<option value="band:${escAttr(b)}">Band: ${b}</option>`).join('') +
+          `</optgroup>` +
+          (groups.length
+            ? `<optgroup label="Band Groups">` +
+                groups.map(g => `<option value="group:${escAttr(g)}">Group: ${g}</option>`).join('') +
+              `</optgroup>`
+            : '') +
+          `<optgroup label="Filters">` +
+            flts.map(n => `<option value="${escAttr(n)}">${n}</option>`).join('') +
+          `</optgroup>`;
+        fltSel.value = cur;
+      }
+
       DEDUPE_STATE.initialized = true;
 
       if (scan.is_scanning) {
@@ -10652,6 +11500,11 @@ async function addFilter() {
 
     function toggleDedupeFiltersPanel() {
       document.getElementById('dedupe-filters-panel')?.classList.toggle('hidden');
+      const panel = document.getElementById('dedupe-filters-panel');
+      const caret = document.getElementById('dedupe-filters-caret');
+      if (caret && panel) {
+        caret.textContent = panel.classList.contains('hidden') ? '▼' : '▲';
+      }
     }
 
     function getDedupeFiltersPayload() {
@@ -11143,7 +11996,13 @@ async function addFilter() {
       });
       const data = await res.json();
       if (!data.ok) {
-        alert(data.error || _tr('dedupe.swapOrigFailed', 'Failed to swap original'));
+        await showAlert(
+          data.error || _tr('dedupe.swapOrigFailed', 'Failed to swap original'),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
       await queryDedupe(false);
@@ -11266,7 +12125,16 @@ async function addFilter() {
     }
 
     async function quarantineAllDedupeDuplicates() {
-      if (!confirm(_tr('dedupe.confirmQuarAll', 'Move ALL duplicate copies across all filtered groups to the Quarantine folder?'))) return;
+      const ok = await showConfirm(
+        _tr('dedupe.confirmQuarAll', 'Move ALL duplicate copies across all filtered groups to the Quarantine folder?'),
+        {
+          title: _tr('dedupe.quarantineTitle', 'Quarantine Duplicates'),
+          icon: 'warning',
+          confirmLabel: _tr('common.move', 'Move'),
+          danger: false
+        }
+      );
+      if (!ok) return;
       const filters = getDedupeFiltersPayload();
       const res = await fetch('/api/dedupe/quarantine', {
         method: 'POST',
@@ -11275,10 +12143,16 @@ async function addFilter() {
       });
       const data = await res.json();
       if (data.ok) {
-        alert(_tr('dedupe.movedQuarSummary', 'Moved {count} duplicate(s) ({size}) to Quarantine.', {
-          count: data.moved_count,
-          size: data.size_label
-        }));
+        await showAlert(
+          _tr('dedupe.movedQuarSummary', 'Moved {count} duplicate(s) ({size}) to Quarantine.', {
+            count: data.moved_count,
+            size: data.size_label
+          }),
+          {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          }
+        );
         const stRes = await fetch('/api/dedupe/status');
         const stData = await stRes.json();
         if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
@@ -11290,7 +12164,16 @@ async function addFilter() {
       const verb = action === 'quarantine'
         ? _tr('dedupe.verbMove', 'Move')
         : _tr('dedupe.verbPermDelete', '⚠️ Permanently DELETE');
-      if (!confirm(_tr('dedupe.confirmCleanup', '{verb} {count} selected item(s)?', { verb, count: paths.length }))) return;
+      const ok = await showConfirm(
+        _tr('dedupe.confirmCleanup', '{verb} {count} selected item(s)?', { verb, count: paths.length }),
+        {
+          title: _tr('dialog.confirmTitle', 'Confirm'),
+          icon: 'warning',
+          confirmLabel: verb,
+          danger: true
+        }
+      );
+      if (!ok) return;
       const endpoint = action === 'quarantine' ? '/api/dedupe/quarantine' : '/api/dedupe/delete';
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -11371,18 +12254,39 @@ async function addFilter() {
       if (scope === 'selected_group') {
         const orig = DEDUPE_STATE.items[DEDUPE_STATE.selectedOrigIdx];
         if (!orig) {
-          alert(_tr('dedupe.noRowSelected', 'No row selected.'));
+          await showAlert(
+            _tr('dedupe.noRowSelected', 'No row selected.'),
+            {
+              title: _tr('dialog.warningTitle', 'Notice'),
+              icon: 'warning'
+            }
+          );
           return;
         }
         const dups = (orig.duplicates || []).filter(d => !d.is_master && !d.is_ref);
         if (!dups.length) {
-          alert(_tr('dedupe.noActionableDups', 'No actionable duplicate copies for the selected frame.'));
+          await showAlert(
+            _tr('dedupe.noActionableDups', 'No actionable duplicate copies for the selected frame.'),
+            {
+              title: _tr('dialog.warningTitle', 'Notice'),
+              icon: 'warning'
+            }
+          );
           return;
         }
-        if (!confirm(_tr('dedupe.confirmQuarGroup', 'Move {count} duplicate copy/copies of "{name}" to Quarantine?', {
-          count: dups.length,
-          name: orig.filename
-        }))) return;
+        const ok = await showConfirm(
+          _tr('dedupe.confirmQuarGroup', 'Move {count} duplicate copy/copies of "{name}" to Quarantine?', {
+            count: dups.length,
+            name: orig.filename
+          }),
+          {
+            title: _tr('dedupe.quarantineTitle', 'Quarantine Duplicates'),
+            icon: 'warning',
+            confirmLabel: _tr('common.move', 'Move'),
+            danger: false
+          }
+        );
+        if (!ok) return;
 
         setGlobalScanOverlay(true, _tr('dedupe.overlayMovingGroup', 'Moving duplicate frames of "{name}" to Quarantine...', {
           name: orig.filename
@@ -11408,7 +12312,16 @@ async function addFilter() {
       }
 
       if (scope === 'filtered_groups') {
-        if (!confirm(_tr('dedupe.confirmQuarFiltered', 'Move all duplicate copies from the CURRENTLY FILTERED groups to Quarantine?'))) return;
+        const ok = await showConfirm(
+          _tr('dedupe.confirmQuarFiltered', 'Move all duplicate copies from the CURRENTLY FILTERED groups to Quarantine?'),
+          {
+            title: _tr('dedupe.quarantineTitle', 'Quarantine Duplicates'),
+            icon: 'warning',
+            confirmLabel: _tr('common.move', 'Move'),
+            danger: false
+          }
+        );
+        if (!ok) return;
         const filters = getDedupeFiltersPayload();
         setGlobalScanOverlay(true, _tr('dedupe.overlayMovingFiltered', 'Moving selected duplicate frames to Quarantine...'));
         try {
@@ -11419,10 +12332,16 @@ async function addFilter() {
               });
               const data = await res.json();
               if (data.ok) {
-                alert(_tr('dedupe.movedQuarFiltered', 'Moved {count} duplicate(s) ({size}) from filtered groups to Quarantine.', {
-                  count: data.moved_count,
-                  size: data.size_label
-                }));
+                await showAlert(
+                  _tr('dedupe.movedQuarFiltered', 'Moved {count} duplicate(s) ({size}) from filtered groups to Quarantine.', {
+                    count: data.moved_count,
+                    size: data.size_label
+                  }),
+                  {
+                    title: _tr('dialog.successTitle', 'Success'),
+                    icon: 'success'
+                  }
+                );
                 const stRes = await fetch('/api/dedupe/status');
                 const stData = await stRes.json();
                 if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
@@ -11436,7 +12355,16 @@ async function addFilter() {
       }
 
       if (scope === 'all_groups') {
-        if (!confirm(_tr('dedupe.confirmQuarAllScan', '⚠️ Move ALL duplicate copies across the ENTIRE SCAN (ignoring active filters) to Quarantine?'))) return;
+        const ok = await showConfirm(
+          _tr('dedupe.confirmQuarAllScan', 'Move ALL duplicate copies across the ENTIRE SCAN (ignoring active filters) to Quarantine?'),
+          {
+            title: _tr('dedupe.quarantineTitle', 'Quarantine Duplicates'),
+            icon: 'warning',
+            confirmLabel: _tr('common.move', 'Move'),
+            danger: true
+          }
+        );
+        if (!ok) return;
         setGlobalScanOverlay(true, _tr('dedupe.overlayMovingAll', 'Moving all duplicate frames from all groups to Quarantine...'));
         try {
           const res = await fetch('/api/dedupe/quarantine', {
@@ -11446,10 +12374,16 @@ async function addFilter() {
           });
           const data = await res.json();
           if (data.ok) {
-            alert(_tr('dedupe.movedQuarAll', 'Moved {count} duplicate(s) ({size}) from all groups to Quarantine.', {
-              count: data.moved_count,
-              size: data.size_label
-            }));
+            await showAlert(
+              _tr('dedupe.movedQuarAll', 'Moved {count} duplicate(s) ({size}) from all groups to Quarantine.', {
+                count: data.moved_count,
+                size: data.size_label
+              }),
+              {
+                title: _tr('dialog.successTitle', 'Success'),
+                icon: 'success'
+              }
+            );
             const stRes = await fetch('/api/dedupe/status');
             const stData = await stRes.json();
             if (stData.quarantine) updateQuarantineTabBadge(stData.quarantine.count, stData.quarantine.total_bytes);
@@ -11471,7 +12405,13 @@ async function addFilter() {
       });
       const data = await res.json();
       if (data.ok && data.path) {
-        alert(_tr('dedupe.exportedCsv', 'Exported duplicates CSV to:\n{path}', { path: data.path }));
+        await showAlert(
+          _tr('dedupe.exportedCsv', 'Exported duplicates CSV to:\n{path}', { path: data.path }),
+          {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          }
+        );
       }
     }
 
@@ -11541,7 +12481,13 @@ async function addFilter() {
     async function openDedupeLogModal() {
       const res = await fetch('/api/dedupe/log');
       const data = await res.json();
-      alert((data.content || _tr('dedupe.noLogEntries', 'No log entries.')).slice(-3500));
+      await showAlert(
+        (data.content || _tr('dedupe.noLogEntries', 'No log entries.')).slice(-3500),
+        {
+          title: _tr('dialog.warningTitle', 'Notice'),
+          icon: 'warning'
+        }
+      );
     }
 
     // =========================================================================
@@ -11879,11 +12825,19 @@ async function addFilter() {
     }
 
     async function restoreQuarantineIds(ids) {
-      if (!confirm(_tr(
-        'dedupe.qConfirmRestore',
-        'Restore {count} item(s) from Quarantine back to their original location(s)?',
-        { count: ids.length }
-      ))) return;
+      const ok = await showConfirm(
+        _tr(
+          'dedupe.qConfirmRestore',
+          'Restore {count} item(s) from Quarantine back to their original location(s)?',
+          { count: ids.length }
+        ),
+        {
+          title: _tr('common.restore', 'Restore'),
+          icon: 'info',
+          confirmLabel: _tr('common.restore', 'Restore')
+        }
+      );
+      if (!ok) return;
       const res = await fetch('/api/dedupe/quarantine/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -11892,11 +12846,17 @@ async function addFilter() {
       const data = await res.json();
       if (data.ok) {
         if (data.errors && data.errors.length) {
-          alert(_tr(
-            'dedupe.qRestoredWarnings',
-            'Restored {count} item(s), with warnings:\n\n{errors}',
-            { count: data.restored_count, errors: data.errors.join('\n') }
-          ));
+          await showAlert(
+            _tr(
+              'dedupe.qRestoredWarnings',
+              'Restored {count} item(s), with warnings:\n\n{errors}',
+              { count: data.restored_count, errors: data.errors.join('\n') }
+            ),
+            {
+              title: _tr('dialog.warningTitle', 'Notice'),
+              icon: 'warning'
+            }
+          );
         }
         await refreshQuarantineView(false);
         if (typeof DEDUPE_STATE !== 'undefined' && DEDUPE_STATE.initialized && typeof queryDedupe === 'function') {
@@ -11916,11 +12876,19 @@ async function addFilter() {
     }
 
     async function deleteQuarantineIds(ids) {
-      if (!confirm(_tr(
-        'dedupe.qConfirmRecycle',
-        '⚠️ Move {count} quarantined item(s) to the Recycle Bin?',
-        { count: ids.length }
-      ))) return;
+      const ok = await showConfirm(
+        _tr(
+          'dedupe.qConfirmRecycle',
+          'Move {count} quarantined item(s) to the Recycle Bin?',
+          { count: ids.length }
+        ),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
+      if (!ok) return;
       const res = await fetch('/api/dedupe/quarantine/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -12426,12 +13394,30 @@ async function addFilter() {
         });
         const out = await res.json();
         if (out.ok && out.path) {
-          alert(_tr('goodies.moon.posterSaved', 'Poster saved successfully:\n{path}', { path: out.path }));
+          await showAlert(
+            _tr('goodies.moon.posterSaved', 'Poster saved successfully:\n{path}', { path: out.path }),
+            {
+              title: _tr('dialog.successTitle', 'Success'),
+              icon: 'success'
+            }
+          );
         } else if (!out.cancelled && out.error) {
-          alert(_tr('goodies.moon.posterExportFailed', 'Export failed: {error}', { error: out.error }));
+          await showAlert(
+            _tr('goodies.moon.posterExportFailed', 'Export failed: {error}', { error: out.error }),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
         }
       } catch (err) {
-        alert(_tr('goodies.moon.posterExportError', 'Export error: {err}', { err }));
+        await showAlert(
+          _tr('goodies.moon.posterExportError', 'Export error: {err}', { err }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -12646,7 +13632,15 @@ async function addFilter() {
 
     async function runDbMaintenance(action) {
       if (action === 'cleanup_orphans') {
-        const ok = confirm(_tr('goodies.db.confirmOrphans', 'Remove orphan scanned_files entries and targets with 0 sessions?'));
+        const ok = await showConfirm(
+          _tr('goodies.db.confirmOrphans', 'Remove orphan scanned_files entries and targets with 0 sessions?'),
+          {
+            title: _tr('goodies.db.cleanOrphans', 'Clean Orphans'),
+            icon: 'warning',
+            confirmLabel: _tr('common.delete', 'Delete'),
+            danger: true
+          }
+        );
         if (!ok) return;
       }
 
@@ -13848,9 +14842,21 @@ async function addFilter() {
       });
       const data = await res.json();
       if (data.ok && data.path) {
-        alert(_tr('goodies.mosaic.exportedNina', 'N.I.N.A. Mosaic Sequence exported to:\n{path}', { path: data.path }));
+        await showAlert(
+          _tr('goodies.mosaic.exportedNina', 'N.I.N.A. Mosaic Sequence exported to:\n{path}', { path: data.path }),
+          {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          }
+        );
       } else if (!data.cancelled && data.error) {
-        alert(_tr('goodies.mosaic.exportFailed', 'Export failed: {error}', { error: data.error }));
+        await showAlert(
+          _tr('goodies.mosaic.exportFailed', 'Export failed: {error}', { error: data.error }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -13899,7 +14905,13 @@ async function addFilter() {
       input.value = '';
 
       if (!res.ok) {
-        alert(_tr('calib.uploadThumbFailed', 'Failed to upload thumbnail.'));
+        await showAlert(
+          _tr('calib.uploadThumbFailed', 'Failed to upload thumbnail.'),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
         return;
       }
       selectTarget(targetId);
@@ -13918,6 +14930,8 @@ async function addFilter() {
     // CALIBRATION LIBRARIES (v1.3.0)
     // =========================================================================
     function switchLogbookSubTab(subTab) {
+      const hintEl = document.getElementById('lb-calib-dirs-hint');
+      if (hintEl) hintEl.classList.toggle('hidden', subtab !== 'calib');
       const activeCls = 'px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer';
       const idleCls = 'px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer';
 
@@ -13958,11 +14972,18 @@ async function addFilter() {
     }
 
     async function deleteCalibDuplicate(id, folderPath, frameCount) {
-      const ok = confirm(_tr(
-        'calib.confirmDeleteDup',
-        'Move this duplicate calibration library to the Recycle Bin and remove from database?\n\nFolder: {folder}\nFrames: {count}\n\n',
-        { folder: folderPath, count: frameCount }
-      ));
+      const ok = await showConfirm(
+        _tr(
+          'calib.confirmDeleteDup',
+          'Move this duplicate calibration library to the Recycle Bin and remove from database?\n\nFolder: {folder}\nFrames: {count}',
+          { folder: folderPath, count: frameCount }
+        ),
+        {
+          title: _tr('dialog.deleteTitle', 'Delete'),
+          confirmLabel: _tr('common.delete', 'Delete'),
+          danger: true
+        }
+      );
       if (!ok) return;
 
       try {
@@ -13971,9 +14992,15 @@ async function addFilter() {
         });
         const data = await res.json();
         if (!data.ok) {
-          alert(_tr('calib.deleteFailed', 'Delete failed: {error}', {
-            error: data.error || _tr('modals.editTarget.unknownError', 'Unknown error')
-          }));
+          await showAlert(
+            _tr('calib.deleteFailed', 'Delete failed: {error}', {
+              error: data.error || _tr('modals.editTarget.unknownError', 'Unknown error')
+            }),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
         CALIB_STATE.selectedIds.delete(id);
@@ -13981,7 +15008,13 @@ async function addFilter() {
         CALIB_STATE.items = (CALIB_STATE.items || []).filter(r => r.id !== id);
         renderCalibLibrariesTable();
       } catch (err) {
-        alert(_tr('calib.deleteError', 'Delete error: {err}', { err }));
+        await showAlert(
+          _tr('calib.deleteError', 'Delete error: {err}', { err }),
+          {
+            title: _tr('dialog.errorTitle', 'Error'),
+            icon: 'danger'
+          }
+        );
       }
     }
 
@@ -14618,7 +15651,13 @@ async function addFilter() {
         const res = await fetch('/api/calib-libraries/scan', { method: 'POST' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
-          alert(data.error || data.detail || _tr('calib.scanFailed', 'Calibration library scan failed.'));
+          await showAlert(
+            data.error || data.detail || _tr('calib.scanFailed', 'Calibration library scan failed.'),
+            {
+              title: _tr('dialog.errorTitle', 'Error'),
+              icon: 'danger'
+            }
+          );
           return;
         }
         await loadCalibLibraries();
@@ -14631,7 +15670,13 @@ async function addFilter() {
             dirs: data.skipped_dirs.join(', ')
           });
         }
-        alert(msg);
+        await showAlert(
+          msg,
+          {
+            title: _tr('dialog.warningTitle', 'Notice'),
+            icon: 'warning'
+          }
+        );
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -14707,10 +15752,16 @@ async function addFilter() {
         const res = await fetch('/api/scan/pick-and-run', { method: 'POST' });
         const data = await res.json();
         if (data.status === 'ok') {
-          alert(_tr('calib.scanFitsComplete', 'Scan complete!\nImported/updated: {imported} session(s)\nExcluded/skipped files: {skipped}', {
-            imported: data.imported_sessions,
-            skipped: data.skipped_files
-          }));
+          await showAlert(
+            _tr('calib.scanFitsComplete', 'Scan complete!\nImported/updated: {imported} session(s)\nExcluded/skipped files: {skipped}', {
+              imported: data.imported_sessions,
+              skipped: data.skipped_files
+            }),
+            {
+              title: _tr('dialog.successTitle', 'Success'),
+              icon: 'success'
+            }
+          );
           init();
         }
       } finally {

@@ -752,8 +752,30 @@ class FitsDedupeEngine:
 
         flt = str(filters.get("filter_name") or "").strip()
         if flt:
-            where_clause += " AND f.filter_name LIKE ?"
-            params.append(f"%{flt}%")
+            low = flt.lower()
+            if low.startswith("band:"):
+                band_val = flt.split(":", 1)[1].strip()
+                where_clause += (
+                    " AND EXISTS ("
+                    "   SELECT 1 FROM filters fl"
+                    "   WHERE LOWER(TRIM(fl.name)) = LOWER(TRIM(f.filter_name))"
+                    "     AND LOWER(TRIM(fl.band_type)) = LOWER(?)"
+                    " )"
+                )
+                params.append(band_val)
+            elif low.startswith("group:"):
+                grp_val = flt.split(":", 1)[1].strip()
+                where_clause += (
+                    " AND EXISTS ("
+                    "   SELECT 1 FROM filters fl"
+                    "   WHERE LOWER(TRIM(fl.name)) = LOWER(TRIM(f.filter_name))"
+                    "     AND LOWER(TRIM(fl.band_group)) = LOWER(?)"
+                    " )"
+                )
+                params.append(grp_val)
+            else:
+                where_clause += " AND f.filter_name LIKE ?"
+                params.append(f"%{flt}%")
 
         exp_raw = str(filters.get("exptime") or "").strip().rstrip("sS")
         if exp_raw:

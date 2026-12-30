@@ -3,7 +3,14 @@
 A fast, **100% local & privacy-first** desktop application for astrophotographers to index FITS archives, inspect raw sub-frames & sensor tilt, track multi-rig integration time across external drives, and plan multi-rig imaging sessions.
 
 > **100% Local & Offline-First:** All your session logs, equipment profiles, and FITS metadata stay strictly on your machine in a local SQLite database (`astro_logbook.db`). Nothing is ever uploaded to the cloud — internet access is used only when you explicitly download public star catalogs (OpenNGC / SIMBAD), fetch night weather forecasts, or preview DSS2 sky cutouts.
+---
+> Important Note for Apple / macOS Users: AstroLogbook is open-source and not signed with an Apple Developer ID or notarized by Apple, and it is not available on the App Store (iOS/iPadOS and macOS are separate platforms). On macOS, Gatekeeper may block or warn when opening downloaded builds.
 
+> Easiest / safest option: Run from source or use the Linux/Windows builds if available.
+
+> If you still open the macOS build: Right-click → Open (or System Settings → Privacy & Security → Open Anyway). If quarantined, you can inspect and remove the flag manually with `xattr -dr com.apple.quarantine /path/to/AstroLogbook.app`.
+
+> Community / unofficial build — use at your own risk.
 ---
 
 ## Quick Start (Recommended for Users)

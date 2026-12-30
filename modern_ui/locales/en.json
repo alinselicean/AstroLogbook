@@ -55,7 +55,7 @@
     "title": "Astro Session Logbook & Multi-Rig Planner",
     "subtitle": "1:1 Desktop Engine • OSC & Mono (SHO/LRGB) Framing Assistant",
     "tabs": {
-      "logbook": "📓 Session Logbook",
+      "logbook": "📓 Logbook",
       "rigs": "🔭 Equipment & Rigs",
       "planner": "🎯 Target Planner",
       "fits": "🔬 FITS Inspector",
@@ -73,6 +73,10 @@
       "crt": "CRT Green Theme"
     },
     "helpTitle": "Open User Manual & Documentation on GitHub Wiki"
+  },
+  "dialog": {
+    "confirmTitle": "Confirm",
+    "noticeTitle": "Notice"
   },
   "sidebar": {
     "lunar": {
@@ -322,6 +326,7 @@
       "legendMoon": "━ Moon",
       "legendMf": "┆ MF",
       "legendClouds": "┅ Clouds (0–100%)",
+      "legendHorizon": "Horizon",
       "calculatingTitle": "Calculating tonight’s visibility...",
       "calculatingDetails": "Evaluating altitude curve, meridian flip & live cloud cover for tonight...",
       "notVisibleTitle": "Not visible tonight",

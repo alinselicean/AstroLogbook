@@ -26,7 +26,7 @@ window.i18n = (() => {
   }
 
   async function init(lang = "en") {
-    readyPromise = fetch(`/static/locales/${lang}.json`)
+    readyPromise = fetch(`/static/locales/${lang}.json?v=${Date.now()}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : {}))
       .then((data) => {
         dict = data || {};

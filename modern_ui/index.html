@@ -8144,6 +8144,8 @@ async function addFilter() {
             ? `<div class="absolute top-1 left-1 px-1 py-0.2 rounded bg-slate-950/90 text-amber-300 border border-amber-400/45 text-[10px] font-bold shadow" title="${_tr('planner.topSuggestionTip', 'Top Suggestion for tonight')}">★</div>`
             : '';
 
+          const candKey = `${c.rig.rig_id}:${String(c.canonical_name || '').toLowerCase()}`;
+          const isSel = STATE.selectedCandidateKey === candKey;
           const cardEl = buildAstroCardElement({
             title: c.canonical_name,
             subtitle: c.common_name,
@@ -8159,7 +8161,7 @@ async function addFilter() {
             pillsHtml: pills,
             breakdown: null,
             rightSlotHtml: `${altMoonBlock}<div class="w-[92px] h-[58px] rounded-xl bg-[#03060c] border border-slate-800/90 flex items-center justify-center px-1">${sparkSvg}</div>`,
-            rowClass: `px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition hover:bg-sky-500/15 ${isWish ? 'border-l-2 border-amber-400 bg-amber-500/5' : ''}`,
+            rowClass: getPlannerRowBarClass(isSel, isWish, 'px-3 py-2 cursor-pointer flex items-center justify-between gap-2.5 transition'),
             onClick: () => setFovTarget(c),
             onDblClick: () => addToPlan(c),
             onContextMenu: (e) => {
@@ -8200,10 +8202,25 @@ async function addFilter() {
               ]);
             }
           });
+          cardEl.dataset.candKey = candKey;
+          cardEl.dataset.isWish = isWish ? '1' : '0';
+
           box.appendChild(cardEl);
         });
 
       observeSkyThumbnails(box);
+    }
+
+    function getPlannerRowBarClass(isSelected, isWish, extraClasses = '') {
+      const base = extraClasses ? `${extraClasses} ` : '';
+      if (isWish) {
+        const selBg = isSelected ? 'bg-sky-500/20 ' : 'bg-amber-500/[0.06] hover:bg-amber-500/[0.12] ';
+        return `${base}${selBg}shadow-[inset_3px_0_0_0_#fbbf24]`;
+      }
+      if (isSelected) {
+        return `${base}bg-sky-500/20 shadow-[inset_3px_0_0_0_#38bdf8]`;
+      }
+      return `${base}hover:bg-sky-500/15`;
     }
 
     function updatePortfolioSelectionHighlight() {
@@ -8374,7 +8391,7 @@ async function addFilter() {
         const rotVal = p.rotation_angle ?? 0;
 
         const tr = document.createElement('tr');
-        tr.className = 'hover:bg-slate-800/50 cursor-pointer';
+        
         tr.onclick = () => setFovTarget(p);
         tr.oncontextmenu = (e) => {
           setFovTarget(p);
@@ -8429,6 +8446,23 @@ async function addFilter() {
             <button onclick="event.stopPropagation(); STATE.plan.splice(${idx}, 1); renderPlan();" title="${_tr('planner.removeFromPlanTip', 'Remove from Plan')}" class="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">${ICON_TRASH}</button>
           </td>
         `;
+        // Resolve rig_id from nested rig object to match candidate selection keys
+        const rigId = p.rig?.rig_id ?? p.rig_id ?? '';
+        const planKey = `${rigId}:${String(p.canonical_name || '').toLowerCase()}`;
+        const wishSet = STATE.wishKeys instanceof Set ? STATE.wishKeys : null;
+        const isWishRow = Boolean(p.is_wish || p.status === 'PLANNED' || (wishSet && wishSet.has(planKey)));
+        const isSelRow = Boolean(STATE.selectedCandidateKey) && STATE.selectedCandidateKey === planKey;
+        tr.dataset.planKey = planKey;
+        tr.dataset.isWish = isWishRow ? '1' : '0';
+        tr.className = typeof getPlannerRowBarClass === 'function'
+          ? getPlannerRowBarClass(isSelRow, isWishRow, 'cursor-pointer transition')
+          : 'hover:bg-slate-800/50 cursor-pointer';
+        // Apply indicator bar on first cell after innerHTML so table layout does not clip it
+        const barColor = isWishRow ? '#fbbf24' : (isSelRow ? '#38bdf8' : '');
+        const firstCell = tr.firstElementChild;
+        if (firstCell) {
+          firstCell.style.boxShadow = barColor ? `inset 3px 0 0 0 ${barColor}` : '';
+        }
         tbody.appendChild(tr);
       });
     }
@@ -8890,8 +8924,36 @@ async function addFilter() {
         ctx.textAlign = 'center';
         ctx.fillText(_tr('planner.chartNow', 'Now'), nx, padT + plotH - 3);
       }
-   }
+    }
     
+    function updatePlannerSelectionBars() {
+      const candKey = STATE.selectedCandidateKey || '';
+      document.querySelectorAll('#candidates-list [data-cand-key]').forEach(el => {
+        const isWish = el.dataset.isWish === '1';
+        const isSel = Boolean(candKey) && el.dataset.candKey === candKey;
+        // Keep Wish/Planned amber bar priority over sky-blue selection highlight
+        el.classList.toggle('bg-sky-500/20', isSel);
+        el.classList.toggle('shadow-[inset_3px_0_0_0_#38bdf8]', isSel && !isWish);
+        el.classList.toggle('shadow-[inset_3px_0_0_0_#fbbf24]', isWish);
+      });
+
+      const planKey = STATE.selectedPlanKey || candKey;
+      document.querySelectorAll('#plan-tbody [data-plan-key]').forEach(el => {
+        const isWish = el.dataset.isWish === '1';
+        const isSel = Boolean(planKey) && el.dataset.planKey === planKey;
+        el.classList.toggle('bg-sky-500/20', isSel);
+        el.classList.toggle('shadow-[inset_3px_0_0_0_#38bdf8]', isSel && !isWish);
+        el.classList.toggle('shadow-[inset_3px_0_0_0_#fbbf24]', isWish);
+
+        // Reset and reapply inline bar on first cell so inactive rows lose stale bars
+        const firstCell = el.firstElementChild;
+        if (firstCell) {
+          const barColor = isWish ? '#fbbf24' : (isSel ? '#38bdf8' : '');
+          firstCell.style.boxShadow = barColor ? `inset 3px 0 0 0 ${barColor}` : '';
+        }
+      });
+    }
+
     function setFovTarget(rec) {
       STATE.currentFovRec = rec;
 
@@ -8999,6 +9061,10 @@ async function addFilter() {
 
       STATE.selectedCandidateKey = `${rec.rig.rig_id}:${String(rec.canonical_name || '').toLowerCase()}`;
       updateCandidateSelectionHighlight();
+      // Refresh selection bars across both candidate cards and plan rows on every FOV selection change
+      if (typeof updatePlannerSelectionBars === 'function') {
+        updatePlannerSelectionBars();
+      }
 
       redrawCurrentFov();
     }

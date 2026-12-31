@@ -47,6 +47,7 @@ from planner_engine import (
     compute_rig_optical_profile,
     download_openngc_catalog,
     evaluate_all_visible_targets,
+    build_new_moon_recommendations,
     export_recommendations_to_ics,
     export_recommendations_to_nina_sequence,
     fetch_night_weather_forecast,
@@ -2331,6 +2332,155 @@ def api_goodies_export_moon_poster(body: dict):
     raw_bytes = base64.b64decode(data_url.split(",", 1)[1])
     out_path.write_bytes(raw_bytes)
     return {"ok": True, "path": str(out_path)}
+
+@router.get("/api/goodies/new-moon-recommendations")
+def api_goodies_new_moon_recommendations(
+    date_str: str = Query(...),
+    rig_ids: str = Query(default=""),
+    top_n: int = Query(default=5, ge=1, le=25),
+    max_items: int = Query(default=12, ge=1, le=30),
+):
+    """Return prioritized New Moon recommendations, night summary, moon state, and weather."""
+    db = get_db()
+    try:
+        lat, lon, loc_name = _goodies_get_observer()
+        cfg = config_mgr.data or {}
+        min_alt = float(cfg.get("min_altitude_deg", 25.0) or 25.0)
+        horizon_profile = cfg.get("horizon_profile")
+
+        parsed_rig_ids: set[int] = set()
+        if rig_ids.strip():
+            for part in rig_ids.split(","):
+                part = part.strip()
+                if part.isdigit():
+                    parsed_rig_ids.add(int(part))
+
+        all_rigs = [compute_rig_optical_profile(r) for r in db.get_rigs_full_specs()]
+        selected_rigs = [
+            r for r in all_rigs
+            if (not parsed_rig_ids and r.rig_id is not None) or (r.rig_id in parsed_rig_ids)
+        ]
+
+        local_entries = load_openngc_catalog(CATALOG_PATH)
+        portfolio = db.get_portfolio_summary()
+
+        # Attach per-filter logged hours map onto portfolio rows when available
+        hours_by_target_key: dict[str, dict[str, float]] = {}
+        try:
+            from database import _normalize_lookup_key
+            flt_rows = db.conn.execute(
+                """
+                SELECT t.canonical_name, o.filter_name, COALESCE(SUM(o.duration_min), 0) / 60.0 AS hrs
+                FROM observations o
+                JOIN targets t ON t.id = o.target_id
+                GROUP BY t.id, o.filter_name
+                """
+            ).fetchall()
+            for fr in flt_rows:
+                k = _normalize_lookup_key(fr["canonical_name"] or "").lower()
+                fname = (fr["filter_name"] or "").strip()
+                if k and fname:
+                    hours_by_target_key.setdefault(k, {})[fname] = round(float(fr["hrs"] or 0.0), 2)
+            for p_row in portfolio:
+                pk = _normalize_lookup_key(p_row.get("canonical_name") or "").lower()
+                if pk and pk in hours_by_target_key:
+                    p_row["hours_by_filter"] = hours_by_target_key[pk]
+        except Exception:
+            pass
+
+        # Load explicit integration goals and per-filter goal rows per target
+        goals_by_key: dict[str, dict] = {}
+        try:
+            from database import _normalize_lookup_key
+            goal_rows = db.conn.execute(
+                """
+                SELECT t.id, t.canonical_name, t.total_goal_hours,
+                       COALESCE(SUM(g.goal_hours), 0) AS filter_goal_sum
+                FROM targets t
+                LEFT JOIN target_filter_goals g ON g.target_id = t.id
+                WHERE t.total_goal_hours IS NOT NULL OR g.id IS NOT NULL
+                GROUP BY t.id
+                """
+            ).fetchall()
+            filter_goals_by_tid: dict[int, list[dict]] = {}
+            try:
+                fg_rows = db.conn.execute(
+                    """
+                    SELECT target_id, filter_name, goal_hours
+                    FROM target_filter_goals
+                    WHERE goal_hours > 0
+                    ORDER BY id ASC
+                    """
+                ).fetchall()
+                for fgr in fg_rows:
+                    filter_goals_by_tid.setdefault(int(fgr["target_id"]), []).append({
+                        "filter_name": fgr["filter_name"],
+                        "goal_hours": float(fgr["goal_hours"] or 0.0),
+                    })
+            except Exception:
+                filter_goals_by_tid = {}
+
+            for gr in goal_rows:
+                key = _normalize_lookup_key(gr["canonical_name"] or "").lower()
+                if not key:
+                    continue
+                total_g = gr["total_goal_hours"]
+                flt_sum = float(gr["filter_goal_sum"] or 0.0)
+                eff_goal = float(total_g) if total_g is not None else flt_sum
+                if eff_goal > 0:
+                    goals_by_key[key] = {
+                        "total_goal_hours": eff_goal,
+                        "filter_goals": filter_goals_by_tid.get(int(gr["id"]), []),
+                    }
+        except Exception:
+            goals_by_key = {}
+
+        weather = fetch_night_weather_forecast(date_str, lat, lon, days=1)
+        night_info = get_night_summary(date_str, lat, lon)
+
+        local_tz = datetime.now().astimezone().tzinfo or timezone.utc
+        base_dt = datetime.strptime(date_str, "%Y-%m-%d").replace(hour=23, minute=30, tzinfo=local_tz)
+        moon_state = _goodies_moon_state(_goodies_dt_to_jd(base_dt.astimezone(timezone.utc)))
+
+        recommendations = build_new_moon_recommendations(
+            rigs=selected_rigs,
+            catalog_entries=local_entries,
+            portfolio_rows=portfolio,
+            night_date_str=date_str,
+            lat_deg=lat,
+            lon_deg=lon,
+            min_alt_deg=min_alt,
+            top_n_per_rig=top_n,
+            max_items=max_items,
+            hourly_cloud_map=weather.get("hourly_clouds") if isinstance(weather, dict) else None,
+            horizon_profile=horizon_profile,
+            goals_by_target_key=goals_by_key,
+        )
+
+        # Compute a compact New Moon window span around the selected date
+        sel_dt = datetime.strptime(date_str, "%Y-%m-%d").date()
+        win_start = (sel_dt - timedelta(days=2)).isoformat()
+        win_end = (sel_dt + timedelta(days=2)).isoformat()
+
+        return {
+            "ok": True,
+            "date": date_str,
+            "window": {"start": win_start, "end": win_end},
+            "observer": {"lat": lat, "lon": lon, "name": loc_name},
+            "moon": moon_state,
+            "night": {
+                "astro_dusk": night_info["dark_start_utc"],
+                "astro_dawn": night_info["dark_end_utc"],
+                "moonrise": weather.get("night_summary", {}).get("moonrise", "N/A") if isinstance(weather, dict) else "N/A",
+                "moonset": weather.get("night_summary", {}).get("moonset", "N/A") if isinstance(weather, dict) else "N/A",
+                "astro_dark_hours": night_info["dark_hours"],
+                "moonless_hours": night_info["dark_hours"] if moon_state["illum"] <= 12.0 else 0.0,
+            },
+            "weather": weather,
+            "recommendations": recommendations,
+        }
+    finally:
+        db.close()
 
 # ==============================================================================
 # GOODIES SUB-TAB 2: DB EXPLORER & MAINTENANCE

@@ -413,6 +413,151 @@
       fill: rgba(74, 222, 128, 0.22);
       stroke: #4ade80;
     }
+
+    /* New Moon Recommendations 3-panel drill-down workspace */
+    .nm-workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 100%;
+      min-height: 0;
+    }
+    .nm-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nm-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .nm-vertical-tab {
+      width: 26px;
+      flex: 0 0 26px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 10px 0;
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      opacity: 0.78;
+      cursor: pointer;
+      transition: opacity 0.15s ease, border-color 0.15s ease;
+    }
+    .nm-vertical-tab:hover,
+    .nm-vertical-tab:focus-visible {
+      opacity: 1;
+      border-color: var(--accent);
+      outline: none;
+    }
+    .nm-vertical-label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .nm-summary-panel {
+      width: 330px;
+      flex: 0 0 330px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .nm-right-col {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .nm-workspace.is-summary-collapsed .nm-summary-panel {
+      display: none;
+    }
+
+    .nm-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 2px 4px;
+      flex: 1 1 280px;
+      min-width: 0;
+      scrollbar-width: thin;
+    }
+    .nm-strip-day {
+      flex: 0 0 38px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 2px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text-main);
+      font-size: 9px;
+      line-height: 1.05;
+      cursor: pointer;
+    }
+    .nm-strip-day.is-dark {
+      border-color: rgba(34, 197, 94, 0.9);
+      box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.35);
+    }
+    .nm-strip-day.is-selected {
+      outline: 2px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+    }
+    .nm-weather-slot {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .nm-weather-slot.is-bad {
+      border-color: rgba(251, 191, 36, 0.75);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
+    }
+    .nm-cartouche {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) 118px minmax(0, 1.15fr);
+      gap: 12px;
+      align-items: center;
+      padding: 8px 12px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .nm-cartouche.is-selected {
+      border-color: rgba(56, 189, 248, 0.75);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .nm-fov-box {
+      height: 215px;
+    }
+    .nm-vis-box {
+      height: 185px;
+    }
+    @media (max-width: 980px) {
+      .nm-cartouche {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden" onclick="hideContextMenu()">
@@ -1823,6 +1968,116 @@
           </div>
           <div class="glass-card rounded-xl p-3 flex-1 overflow-auto">
             <div id="moon-calendar-grid" class="min-w-[980px] flex flex-col gap-1"></div>
+          </div>
+        </section>
+
+        <!-- SUB-TAB 1B: NEW MOON RECOMMENDATIONS 3-PANEL WORKSPACE -->
+        <section id="goodies-subview-moon-nm" class="hidden flex-1 min-h-0 flex-col overflow-hidden">
+          <div id="nm-workspace" class="nm-workspace">
+            <div class="nm-topbar glass-card rounded-xl px-3.5 py-2 shrink-0">
+              <div class="flex items-center gap-2.5 flex-1 min-w-0">
+                <button type="button" onclick="exitNewMoonWorkspace()"
+                  class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer shrink-0">
+                  ← <span data-i18n="goodies.moon.nmBackToAnnual">Back to Annual View</span>
+                </button>
+                <div id="nm-weather-slot" class="nm-weather-slot" title="No forecast info"></div>
+                <span data-i18n="goodies.moon.nmTitle" class="text-xs font-bold text-sky-300 shrink-0">New Moon Recommendations</span>
+                <div id="nm-month-strip" class="nm-strip"></div>
+              </div>
+              <div class="flex items-center gap-2 text-xs shrink-0">
+                <button type="button" onclick="openNmDateInPlanner()"
+                  class="px-3 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-semibold cursor-pointer">
+                  <span data-i18n="goodies.moon.nmOpenPlanner">Open Date in Planner →</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="nm-body">
+              <button id="nm-summary-rail" type="button" onclick="setNmSummaryCollapsed(false)"
+                aria-expanded="false" title="Show Night Info" data-i18n-title="goodies.moon.nmShowNightInfo"
+                class="nm-vertical-tab hidden">
+                <span class="nm-vertical-label" data-i18n="goodies.moon.nmNightInfo">Night Info</span>
+              </button>
+
+              <aside id="nm-summary-panel" class="glass-card rounded-2xl p-3.5 nm-summary-panel">
+                <div class="flex items-center justify-between border-b border-slate-800/80 pb-2 gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span data-i18n="goodies.moon.nmNightInfo" class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Night Info</span>
+                    <span id="nm-date-badge" class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-950 text-amber-300 border border-slate-700/80">--</span>
+                  </div>
+                  <button type="button" onclick="setNmSummaryCollapsed(true)"
+                    class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px] font-semibold cursor-pointer shrink-0">
+                    <span data-i18n="goodies.moon.nmHide">Hide</span>
+                  </button>
+                </div>
+
+                <div class="flex items-center gap-3 bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5">
+                  <canvas id="nm-moon-canvas" width="52" height="52" class="rounded-full shrink-0"></canvas>
+                  <div class="min-w-0">
+                    <div id="nm-moon-phase" class="text-xs font-bold text-slate-100 truncate">--</div>
+                    <div id="nm-moon-meta" class="text-[11px] font-mono text-slate-400">--</div>
+                  </div>
+                </div>
+
+                <div id="nm-sky-badge" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border bg-slate-950/60 text-slate-300 border-slate-800"></div>
+
+                <div class="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                  <div class="bg-slate-950/65 border border-slate-800/80 rounded-xl p-2">
+                    <div data-i18n="modals.moonDay.duskDawn" class="text-[9px] uppercase text-slate-400">Astro Dusk / Dawn</div>
+                    <div id="nm-dusk-dawn" class="text-slate-200 font-semibold mt-0.5">--:-- / --:--</div>
+                  </div>
+                  <div class="bg-slate-950/65 border border-slate-800/80 rounded-xl p-2">
+                    <div data-i18n="modals.moonDay.moonlessDark" class="text-[9px] uppercase text-slate-400">Moonless Dark</div>
+                    <div id="nm-moonless" class="text-emerald-300 font-bold mt-0.5">--</div>
+                  </div>
+                </div>
+
+                <div id="nm-weather-box" class="bg-slate-950/65 border border-slate-800/80 rounded-xl p-2.5 text-[11px] font-mono text-slate-300 flex flex-col gap-1"></div>
+                <p id="nm-strategy" class="text-[11px] text-slate-300 leading-relaxed bg-slate-900/60 border border-slate-800/80 rounded-xl p-2.5"></p>
+              </aside>
+
+              <div class="nm-right-col">
+                <section class="glass-card rounded-2xl flex flex-col overflow-hidden flex-1 min-h-0">
+                  <div class="px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between shrink-0">
+                    <span data-i18n="goodies.moon.nmTargetsTitle" class="text-xs font-bold uppercase tracking-wider text-sky-300">Prioritized Targets</span>
+                    <span id="nm-targets-count" class="text-[11px] font-mono text-slate-400">0</span>
+                  </div>
+                  <div id="nm-targets-list" class="flex-1 overflow-y-auto p-2.5 flex flex-col gap-2"></div>
+                  <div id="nm-pagination-bar" class="px-3 py-1.5 border-t border-slate-800/80 shrink-0"></div>
+                </section>
+
+                <section class="glass-card rounded-2xl p-3 flex flex-col gap-2 shrink-0">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                      <span id="nm-fov-title" class="font-bold text-slate-100 truncate">--</span>
+                      <span id="nm-fov-coords" class="ml-2 font-mono text-[11px] text-sky-300"></span>
+                    </div>
+                    <button type="button" onclick="addSelectedNmTargetToPlan()"
+                      class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 text-[11px] font-semibold cursor-pointer shrink-0">
+                      <span data-i18n="goodies.moon.nmAddToPlan">Add to Plan</span>
+                    </button>
+                  </div>
+                  <div class="grid grid-cols-12 gap-3 items-stretch">
+                    <div class="col-span-5 relative nm-fov-box rounded-xl overflow-hidden border border-sky-500/35 bg-[#03060c]">
+                      <canvas id="nm-fov-canvas" width="320" height="240" class="w-full h-full"></canvas>
+                    </div>
+                    <div class="col-span-7 rounded-xl bg-[#03060c] border border-slate-800/95 p-2 flex flex-col justify-between">
+                      <div class="flex items-center justify-between text-[10px] px-0.5 mb-1">
+                        <span data-i18n="goodies.moon.nmFovVisTitle" class="font-bold uppercase tracking-wider text-slate-300">FOV & Visibility</span>
+                        <div class="flex items-center gap-2 font-mono text-[9px]">
+                          <span data-i18n="logbook.plannedInspector.legendTarget" class="text-sky-400">━ Target</span>
+                          <span data-i18n="logbook.plannedInspector.legendMoon" class="text-amber-300">━ Moon</span>
+                          <span id="legend-horizon-nm-vis-canvas" class="inline-flex items-center gap-1 text-rose-400"></span>
+                          <span data-i18n="logbook.plannedInspector.legendMf" class="text-purple-300">┆ MF</span>
+                          <span data-i18n="logbook.plannedInspector.legendClouds" class="text-slate-400">┅ Clouds (0–100%)</span>
+                        </div>
+                      </div>
+                      <canvas id="nm-vis-canvas" width="420" height="185" class="w-full nm-vis-box"></canvas>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -13028,8 +13283,11 @@ async function addFilter() {
         }
       });
 
-      if (sub === 'moon' && !GOODIES_STATE.moonData) {
-        loadMoonCalendar(GOODIES_STATE.moonYear);
+      if (sub === 'moon') {
+        exitNewMoonWorkspace();
+        if (!GOODIES_STATE.moonData) {
+          loadMoonCalendar(GOODIES_STATE.moonYear);
+        }
       } else if (sub === 'db' && !DB_EXPLORER_STATE.loaded) {
         loadDbSummary(true);
       } else if (sub === 'stats' && !PORTFOLIO_STATS_STATE.loaded) {
@@ -13143,7 +13401,7 @@ async function addFilter() {
             '{date} ({weekday}) • {phase} ({illum}%) — Click for details',
             { date: dayInfo.date, weekday: dayInfo.weekday_short, phase: dayInfo.phase_name, illum: dayInfo.illum }
           );
-          cell.onclick = () => openMoonDayModal(dayInfo.date);
+          cell.onclick = () => (dayInfo.is_dark_sky ? openNewMoonWorkspace(dayInfo.date) : openMoonDayModal(dayInfo.date));
 
           let cls = 'h-11 rounded flex flex-col items-center justify-center gap-0.5 border transition cursor-pointer hover:scale-105 hover:z-10 ';
           if (dayInfo.is_dark_sky) {
@@ -13235,6 +13493,488 @@ async function addFilter() {
 
     function closeMoonDayModal() {
       document.getElementById('moon-day-modal')?.classList.add('hidden');
+    }
+
+    const NM_SUMMARY_STORAGE_KEY = 'astrologbook.moon_nm_summary_collapsed';
+    const NM_STATE = {
+      dateStr: '',
+      data: null,
+      items: [],
+      selectedIdx: 0,
+      page: 1,
+      pageSize: 6,
+    };
+
+    function getNoForecastSvgHtml(sizePx = 30) {
+      return `
+        <svg width="${sizePx}" height="${sizePx}" viewBox="0 0 36 36" fill="none" aria-label="No forecast info">
+          <rect x="2" y="2" width="32" height="32" rx="7" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+          <path d="M11 23.5h14.5a4.5 4.5 0 0 0 .4-9 6.5 6.5 0 0 0-12.6-1.4A4.2 4.2 0 0 0 11 23.5Z"
+                fill="#334155" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="2.4 2"/>
+          <line x1="8" y1="28" x2="28" y2="8" stroke="#f87171" stroke-width="2" stroke-dasharray="3 2.2" stroke-linecap="round"/>
+        </svg>
+      `;
+    }
+
+    function isNmWeatherUnfavorable(w) {
+      if (!w || !w.available) return false;
+      const clouds = Number(w.cloud_pct ?? 0);
+      const wind = Number(w.max_wind_kmh ?? 0);
+      const dewMargin = w.dew_margin_c != null ? Number(w.dew_margin_c) : null;
+      return clouds >= 50 || wind >= 32 || (dewMargin != null && dewMargin <= 2.0);
+    }
+
+    function renderNmWeatherSlot(w, moonIllum) {
+      const slot = document.getElementById('nm-weather-slot');
+      if (!slot) return;
+      if (w && w.available && typeof getNightSkyIconHtml === 'function') {
+        slot.innerHTML = getNightSkyIconHtml(Number(w.cloud_pct ?? 0), Number(moonIllum ?? 0), 30);
+        const bad = isNmWeatherUnfavorable(w);
+        slot.classList.toggle('is-bad', bad);
+        slot.title = `${w.sky_label || 'Forecast'} • ${w.cloud_pct ?? '--'}% clouds`;
+      } else {
+        slot.innerHTML = getNoForecastSvgHtml(30);
+        slot.classList.remove('is-bad');
+        slot.title = _tr('goodies.moon.nmNoForecast', 'No forecast info');
+      }
+    }
+
+    function renderNmMonthStrip(activeDateStr) {
+      const strip = document.getElementById('nm-month-strip');
+      if (!strip) return;
+
+      const prefix = (activeDateStr || '').slice(0, 7);
+      const cachedDays = Array.isArray(GOODIES_STATE.moonData?.days)
+        ? GOODIES_STATE.moonData.days.filter((d) => (d.date || '').startsWith(prefix))
+        : [];
+
+      const byDate = new Map(cachedDays.map((d) => [d.date, d]));
+      let list = cachedDays;
+
+      if (!list.length && /^\d{4}-\d{2}-\d{2}$/.test(activeDateStr || '')) {
+        const [y, m] = activeDateStr.split('-').map(Number);
+        const daysInMonth = new Date(y, m, 0).getDate();
+        list = Array.from({ length: daysInMonth }, (_, i) => {
+          const day = String(i + 1).padStart(2, '0');
+          const date = `${prefix}-${day}`;
+          return byDate.get(date) || { date, illumination: null, is_dark_sky: false };
+        });
+      }
+
+      if (!list.length) {
+        strip.innerHTML = '';
+        return;
+      }
+
+      strip.innerHTML = list.map((d) => {
+        const dayNum = (d.date || '').slice(-2);
+        const isSel = d.date === activeDateStr;
+        const isNewMoonNight = Boolean(
+          d.is_dark_sky || (d.illumination != null && Number(d.illumination) <= 15)
+        );
+        const cls = [
+          'nm-strip-day',
+          isNewMoonNight ? 'is-dark' : '',
+          isSel ? 'is-selected' : '',
+        ].filter(Boolean).join(' ');
+
+        return `
+          <button type="button" onclick="openNewMoonWorkspace('${d.date}')" class="${cls}" title="${d.date}">
+            <span class="font-mono font-bold">${dayNum}</span>
+          </button>
+        `;
+      }).join('');
+
+      const activeBtn = strip.querySelector('.nm-strip-day.is-selected');
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' });
+      }
+    }
+
+    function isNmSummaryCollapsed() {
+      try {
+        return localStorage.getItem(NM_SUMMARY_STORAGE_KEY) === '1';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function setNmSummaryCollapsed(collapsed) {
+      const next = Boolean(collapsed);
+      const root = document.getElementById('nm-workspace');
+      const rail = document.getElementById('nm-summary-rail');
+      if (!root || !rail) return;
+
+      root.classList.toggle('is-summary-collapsed', next);
+      rail.classList.toggle('hidden', !next);
+      rail.setAttribute('aria-expanded', String(!next));
+
+      try {
+        localStorage.setItem(NM_SUMMARY_STORAGE_KEY, next ? '1' : '0');
+      } catch (_) {}
+
+      requestAnimationFrame(() => {
+        redrawNmFovAndVisibilityFull();
+      });
+    }
+
+    function redrawNmFovAndVisibilityFull() {
+      const rec = NM_STATE.items[NM_STATE.selectedIdx];
+      if (!rec) return;
+      drawTargetVisibilityChart(rec, 'nm-vis-canvas');
+
+      const cvs = document.getElementById('nm-fov-canvas');
+      if (!cvs) return;
+      const rect = cvs.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        cvs.width = Math.round(rect.width);
+        cvs.height = Math.round(rect.height);
+      }
+      const ctx = cvs.getContext('2d');
+      const cw = cvs.width;
+      const ch = cvs.height;
+      const cx = cw / 2;
+      const cy = ch / 2;
+      ctx.clearRect(0, 0, cw, ch);
+
+      const rig = rec.rig || {};
+      const fovW = Number(rig.fov_w_arcmin || 120);
+      const fovH = Number(rig.fov_h_arcmin || 80);
+      const fovDeg = Math.max(0.6, (Math.max(fovW, fovH) / 60.0) * 1.55);
+      const cacheKey = `${Number(rec.ra_deg).toFixed(3)}_${Number(rec.dec_deg).toFixed(3)}_${fovDeg.toFixed(2)}`;
+      const sky = STATE.skyImageCache?.[cacheKey];
+
+      if (sky && sky.loaded && sky.img) {
+        const imgRatio = sky.img.width / Math.max(1, sky.img.height);
+        const boxRatio = cw / Math.max(1, ch);
+        let sx = 0, sy = 0, sw = sky.img.width, sh = sky.img.height;
+        if (imgRatio > boxRatio) {
+          sw = sky.img.height * boxRatio;
+          sx = (sky.img.width - sw) / 2;
+        } else {
+          sh = sky.img.width / boxRatio;
+          sy = (sky.img.height - sh) / 2;
+        }
+        ctx.drawImage(sky.img, sx, sy, sw, sh, 0, 0, cw, ch);
+        ctx.fillStyle = 'rgba(3, 6, 14, 0.16)';
+        ctx.fillRect(0, 0, cw, ch);
+      } else {
+        ctx.fillStyle = '#060c18';
+        ctx.fillRect(0, 0, cw, ch);
+        if (rec.ra_deg != null && rec.dec_deg != null && !STATE.skyImageCache?.[cacheKey]) {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          STATE.skyImageCache[cacheKey] = { img, fovDeg, loaded: false };
+          img.onload = () => {
+            STATE.skyImageCache[cacheKey].loaded = true;
+            if (NM_STATE.items[NM_STATE.selectedIdx] === rec) {
+              redrawNmFovAndVisibilityFull();
+            }
+          };
+          img.src = `/api/sky-thumbnail?ra=${Number(rec.ra_deg).toFixed(4)}&dec=${Number(rec.dec_deg).toFixed(4)}&fov=${fovDeg.toFixed(3)}&size=512`;
+        }
+      }
+
+      const pxPerArcmin = cw / (fovDeg * 60.0);
+      const rw = fovW * pxPerArcmin;
+      const rh = fovH * pxPerArcmin;
+      const rotRad = ((Number(STATE.cameraRotationDeg) || 0) * Math.PI) / 180;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rotRad);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+      ctx.restore();
+    }
+
+    function exitNewMoonWorkspace() {
+      document.getElementById('goodies-subview-moon-nm')?.classList.add('hidden');
+      document.getElementById('goodies-subview-moon-nm')?.classList.remove('flex');
+      const moonSec = document.getElementById('goodies-subview-moon');
+      moonSec?.classList.remove('hidden');
+      moonSec?.classList.add('flex');
+
+      const year = Number(GOODIES_STATE.moonYear || new Date().getFullYear());
+      if (GOODIES_STATE.moonData && typeof renderMoonCalendar === 'function') {
+        renderMoonCalendar(GOODIES_STATE.moonData);
+      } else if (typeof loadMoonCalendar === 'function' && !GOODIES_STATE._nmLoadingMoon) {
+        GOODIES_STATE._nmLoadingMoon = true;
+        Promise.resolve(loadMoonCalendar(year))
+          .catch(() => {})
+          .finally(() => {
+            GOODIES_STATE._nmLoadingMoon = false;
+          });
+      }
+    }
+
+    async function openNewMoonWorkspace(dateStr) {
+      closeMoonDayModal();
+      NM_STATE.dateStr = dateStr;
+      NM_STATE.page = 1;
+
+      document.getElementById('goodies-subview-moon')?.classList.add('hidden');
+      document.getElementById('goodies-subview-moon')?.classList.remove('flex');
+      const nmSec = document.getElementById('goodies-subview-moon-nm');
+      nmSec?.classList.remove('hidden');
+      nmSec?.classList.add('flex');
+
+      setNmSummaryCollapsed(isNmSummaryCollapsed());
+      renderNmMonthStrip(dateStr);
+
+      document.getElementById('nm-date-badge').textContent = dateStr;
+      document.getElementById('nm-targets-list').innerHTML =
+        `<div class="py-8 text-center text-xs text-slate-400">${_tr('goodies.moon.nmLoading', 'Loading New Moon recommendations...')}</div>`;
+
+      const rigParam = Array.from(STATE.activeRigIds || []).join(',');
+      const qs = new URLSearchParams({ date_str: dateStr });
+      if (rigParam) qs.set('rig_ids', rigParam);
+
+      const res = await fetch(`/api/goodies/new-moon-recommendations?${qs.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) return;
+
+      NM_STATE.data = data;
+      NM_STATE.items = data.recommendations || [];
+      NM_STATE.selectedIdx = 0;
+
+      const m = data.moon || {};
+      document.getElementById('nm-moon-phase').textContent = m.phase_name || '--';
+      document.getElementById('nm-moon-meta').textContent = `${m.illum ?? '--'}% • ${m.age_days ?? '--'}d`;
+      const mCvs = document.getElementById('nm-moon-canvas');
+      if (mCvs) {
+        const mCtx = mCvs.getContext('2d');
+        mCtx.clearRect(0, 0, 52, 52);
+        drawMoonDiscOnCanvas(mCtx, 26, 26, 22, m.phase_frac ?? 0);
+      }
+
+      const n = data.night || {};
+      document.getElementById('nm-dusk-dawn').textContent = `${n.astro_dusk || '--'} → ${n.astro_dawn || '--'}`;
+      document.getElementById('nm-moonless').textContent = `${n.moonless_hours ?? 0}h / ${n.astro_dark_hours ?? 0}h`;
+
+      const w = data.weather || {};
+      renderNmWeatherSlot(w, m.illum);
+
+      const wBox = document.getElementById('nm-weather-box');
+      const skyBadge = document.getElementById('nm-sky-badge');
+      if (w.available) {
+        const bad = isNmWeatherUnfavorable(w);
+        skyBadge.textContent = bad
+          ? `${_tr('goodies.moon.nmWeatherUnfavorable', 'Unfavorable weather')} • ${w.cloud_pct}%`
+          : `${w.sky_label} (${w.cloud_pct}% clouds)`;
+        skyBadge.className = bad
+          ? 'px-3 py-1.5 rounded-lg text-[11px] font-semibold border bg-amber-500/15 text-amber-300 border-amber-400/50'
+          : 'px-3 py-1.5 rounded-lg text-[11px] font-semibold border bg-emerald-500/10 text-emerald-300 border-emerald-400/35';
+        wBox.innerHTML = `
+          <div>Min Temp: <b class="text-amber-300">${UNIT_SYS.temp(w.min_temp_c)}</b></div>
+          <div>Max Wind: <b class="text-emerald-300">${UNIT_SYS.wind(w.max_wind_kmh)}</b></div>
+          <div>Dew ΔT: <b class="text-sky-300">${w.dew_margin_c != null ? UNIT_SYS.deltaTemp(w.dew_margin_c) : '--'}</b></div>
+        `;
+      } else {
+        const noFc = _tr('goodies.moon.nmNoForecast', 'No forecast info');
+        skyBadge.textContent = noFc;
+        skyBadge.className = 'px-3 py-1.5 rounded-lg text-[11px] font-semibold border bg-slate-900/70 text-slate-400 border-slate-700/80';
+        wBox.innerHTML = `<div class="text-slate-400">${noFc}</div>`;
+      }
+      document.getElementById('nm-strategy').textContent =
+        `Observer: ${data.observer?.name || 'Observatory'} • ${NM_STATE.items.length} prioritized target(s).`;
+
+      renderNmTargetsTable();
+      selectNmTarget(0);
+    }
+
+    function renderNmProgressBlock(rec) {
+      const filterGoals = Array.isArray(rec.filter_goals) ? rec.filter_goals : [];
+      const hoursByFilter = rec.hours_by_filter || {};
+
+      if (filterGoals.length > 0) {
+        const bars = filterGoals.slice(0, 4).map((fg) => {
+          const fname = fg.filter_name || '';
+          const goalH = Math.max(0.1, Number(fg.goal_hours || 0));
+          const loggedH = Number(hoursByFilter[fname] ?? 0);
+          const pct = Math.min(100, Math.round((loggedH / goalH) * 100));
+          return `
+            <div class="flex flex-col gap-0.5">
+              <div class="flex justify-between text-[9px] font-mono text-slate-300">
+                <span>${escHtml(fname)}</span>
+                <span>${loggedH.toFixed(1)}/${goalH.toFixed(1)}h</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div class="h-full bg-sky-400" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        return `<div class="flex flex-col gap-1">${bars}</div>`;
+      }
+
+      if (rec.goal_hours != null && Number(rec.goal_hours) > 0) {
+        const goalH = Number(rec.goal_hours);
+        const loggedH = Number(rec.logged_hours || 0);
+        const pct = Math.min(100, Math.round(rec.progress_pct ?? ((loggedH / goalH) * 100)));
+        return `
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between text-[10px] font-mono text-slate-200">
+              <span>Goal</span>
+              <span>${loggedH.toFixed(1)} / ${goalH.toFixed(1)}h (${pct}%)</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full bg-emerald-400" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `<div class="text-[10px] text-slate-400 truncate">${escHtml(rec.priority_reason || rec.portfolio_status || 'Planner')}</div>`;
+    }
+
+    function escHtml(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderNmTargetsTable() {
+      const listEl = document.getElementById('nm-targets-list');
+      const countEl = document.getElementById('nm-targets-count');
+      const pagEl = document.getElementById('nm-pagination-bar');
+      if (!listEl) return;
+
+      const list = NM_STATE.items || [];
+      if (countEl) countEl.textContent = String(list.length);
+
+      if (!list.length) {
+        listEl.innerHTML = `<div class="py-8 text-center text-xs text-slate-500">${_tr('goodies.moon.nmEmpty', 'No visible targets found for this night.')}</div>`;
+        if (pagEl) pagEl.innerHTML = '';
+        return;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(list.length / NM_STATE.pageSize));
+      NM_STATE.page = Math.min(Math.max(1, NM_STATE.page), totalPages);
+      const startIdx = (NM_STATE.page - 1) * NM_STATE.pageSize;
+      const slice = list.slice(startIdx, startIdx + NM_STATE.pageSize);
+
+      const tierCfg = {
+        1: { label: _tr('goodies.moon.nmTier1', 'Goal'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' },
+        2: { label: _tr('goodies.moon.nmTier2', 'In Progress'), cls: 'bg-amber-500/15 text-amber-300 border-amber-400/35' },
+        3: { label: _tr('goodies.moon.nmTier3', 'Planner'), cls: 'bg-sky-500/15 text-sky-300 border-sky-400/35' },
+      };
+
+      listEl.innerHTML = slice.map((rec, localIdx) => {
+        const idx = startIdx + localIdx;
+        const isSel = idx === NM_STATE.selectedIdx;
+        const isWish = String(rec.portfolio_status || '').toLowerCase() === 'wish list';
+        const tInfo = isWish
+          ? { label: 'Wish List', cls: 'bg-amber-500/20 text-amber-300 border-amber-400/50' }
+          : (tierCfg[rec.priority_tier] || tierCfg[3]);
+        const sub = rec.common_name ? ` <span class="text-amber-200/80 font-normal">— ${escHtml(rec.common_name)}</span>` : '';
+        const binLabel = rec.rig?.binning || '1x1';
+        const loggedH = Number(rec.logged_hours || 0).toFixed(1);
+
+        return `
+          <div onclick="selectNmTarget(${idx})" class="glass-card nm-cartouche ${isSel ? 'is-selected' : ''}" title="${escAttr(rec.priority_reason || '')}">
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-mono text-[11px] text-slate-400">${idx + 1}.</span>
+                <span class="font-bold text-xs text-slate-100 truncate">${escHtml(rec.canonical_name)}${sub}</span>
+                <span class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold shrink-0 ${tInfo.cls}">${tInfo.label}</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap text-[10px] font-mono text-slate-300">
+                <span class="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700/70">${escHtml(rec.type || 'DSO')}</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700/70">Vis ${rec.useful_hours}h</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-900/70 border border-slate-800">${escHtml(binLabel)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-900/70 border border-slate-800">Logged ${loggedH}h</span>
+                <span class="truncate text-slate-400">${escHtml(rec.rig?.rig_name || '--')} • ${escHtml(rec.rig?.filter_name || '--')}</span>
+              </div>
+            </div>
+
+            <div class="text-center font-mono text-[10px] leading-tight text-slate-300 border-x border-slate-800/80 px-2">
+              <div>Max <b class="text-slate-100">${Math.round(rec.max_alt_deg)}°</b></div>
+              <div>☾ <b class="text-amber-300">${rec.moon_sep_deg}°</b></div>
+              <div>Score <b class="text-sky-300">${rec.score}</b></div>
+            </div>
+
+            <div class="min-w-0">
+              ${renderNmProgressBlock(rec)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (pagEl) {
+        const pagHtml = typeof renderPaginationBar === 'function'
+          ? renderPaginationBar({
+              total: list.length,
+              page: NM_STATE.page,
+              pageSize: NM_STATE.pageSize,
+              onPageFn: 'setNmPage',
+              onSizeFn: 'setNmPageSize',
+            })
+          : '';
+        if (pagHtml && pagHtml !== 'undefined') {
+          pagEl.innerHTML = pagHtml;
+        } else {
+          pagEl.innerHTML = `
+            <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span>${_tr('goodies.moon.nmPageOf', 'Page {page} of {pages}').replace('{page}', NM_STATE.page).replace('{pages}', totalPages)}</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="setNmPage(${NM_STATE.page - 1})" ${NM_STATE.page <= 1 ? 'disabled' : ''}
+                  class="px-2 py-0.5 rounded bg-slate-800 disabled:opacity-40 text-slate-200 cursor-pointer">‹</button>
+                <button type="button" onclick="setNmPage(${NM_STATE.page + 1})" ${NM_STATE.page >= totalPages ? 'disabled' : ''}
+                  class="px-2 py-0.5 rounded bg-slate-800 disabled:opacity-40 text-slate-200 cursor-pointer">›</button>
+              </div>
+            </div>
+          `;
+        }
+      }
+    }
+
+    function setNmPage(p) {
+      NM_STATE.page = Number(p) || 1;
+      renderNmTargetsTable();
+    }
+
+    function setNmPageSize(sz) {
+      NM_STATE.pageSize = Number(sz) || 6;
+      NM_STATE.page = 1;
+      renderNmTargetsTable();
+    }
+
+    function selectNmTarget(idx) {
+      const list = NM_STATE.items || [];
+      if (idx < 0 || idx >= list.length) return;
+      NM_STATE.selectedIdx = idx;
+      const targetPage = Math.floor(idx / NM_STATE.pageSize) + 1;
+      if (targetPage !== NM_STATE.page) {
+        NM_STATE.page = targetPage;
+      }
+      const rec = list[idx];
+
+      renderNmTargetsTable();
+      document.getElementById('nm-fov-title').textContent =
+        rec.common_name ? `${rec.canonical_name} — ${rec.common_name}` : rec.canonical_name;
+      document.getElementById('nm-fov-coords').textContent =
+        `RA ${Number(rec.ra_deg).toFixed(2)}° • DEC ${Number(rec.dec_deg).toFixed(2)}°`;
+
+      redrawNmFovAndVisibilityFull();
+    }
+
+    function openNmDateInPlanner() {
+      if (!NM_STATE.dateStr) return;
+      loadNightIntoPlanner(NM_STATE.dateStr);
+    }
+
+    function addSelectedNmTargetToPlan() {
+      const rec = NM_STATE.items[NM_STATE.selectedIdx];
+      if (!rec) return;
+      addToPlan(rec);
+      switchTab('planner');
     }
 
     async function exportMoonPosterPng() {

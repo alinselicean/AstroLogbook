@@ -1369,3 +1369,151 @@ def export_recommendations_to_nina_sequence(
         },
     }
     dest_path.write_text(json.dumps(nina_payload, indent=2), encoding="utf-8")
+
+def build_new_moon_recommendations(
+    rigs: list[RigOpticalProfile],
+    catalog_entries: list[dict],
+    portfolio_rows: list[dict],
+    night_date_str: str,
+    lat_deg: float,
+    lon_deg: float,
+    min_alt_deg: float = 25.0,
+    top_n_per_rig: int = 5,
+    max_items: int = 12,
+    hourly_cloud_map: dict[str, int] | None = None,
+    horizon_profile: dict[str, float | None] | None = None,
+    goals_by_target_key: dict[str, dict] | None = None,
+) -> list[dict]:
+    """
+    Returns prioritized New Moon recommendations using existing planner scoring:
+      Tier 1: Targets with integration goals (incomplete first)
+      Tier 2: Active / In-progress portfolio targets (without explicit goal)
+      Tier 3: Planner engine score (suggested first)
+    """
+    night_info = get_night_summary(night_date_str, lat_deg, lon_deg)
+    candidates = build_candidate_pool(catalog_entries, portfolio_rows)
+    if not candidates or not rigs:
+        return []
+
+    goals_map = goals_by_target_key or {}
+    portfolio_by_key = {
+        _normalize_lookup_key(p.get("canonical_name") or "").lower(): p
+        for p in (portfolio_rows or [])
+        if p.get("canonical_name")
+    }
+
+    unified, _ = evaluate_all_visible_targets(
+        rigs=rigs,
+        candidates=candidates,
+        night_info=night_info,
+        lat_deg=lat_deg,
+        lon_deg=lon_deg,
+        min_alt_deg=min_alt_deg,
+        top_n_per_rig=top_n_per_rig,
+        hourly_cloud_map=hourly_cloud_map,
+        horizon_profile=horizon_profile,
+    )
+
+    local_tz = _local_tz()
+    scored_items: list[tuple[tuple, dict]] = []
+
+    for rec in unified:
+        norm_key = _normalize_lookup_key(rec.canonical_name).lower()
+        p_row = portfolio_by_key.get(norm_key) or {}
+        goal_meta = goals_map.get(norm_key) or {}
+
+        goal_hours = float(goal_meta.get("total_goal_hours") or p_row.get("total_goal_hours") or 0.0)
+        filter_goals = goal_meta.get("filter_goals") or p_row.get("filter_goals") or []
+        if goal_hours <= 0.0 and filter_goals:
+            goal_hours = round(sum(float(g.get("goal_hours") or 0.0) for g in filter_goals), 2)
+
+        logged_h = float(rec.logged_hours or p_row.get("total_hours") or 0.0)
+        status_low = str(rec.portfolio_status or p_row.get("status") or "").strip().lower()
+
+        has_goal = goal_hours > 0.0
+        remaining_h = max(0.0, round(goal_hours - logged_h, 2)) if has_goal else 0.0
+        progress_pct = min(100, round((logged_h / goal_hours) * 100)) if has_goal else 0
+        
+        if has_goal:
+            priority_tier = 1
+            priority_reason = (
+                f"Goal: {logged_h:.1f}h / {goal_hours:.1f}h ({remaining_h:.1f}h left)"
+                if remaining_h > 0
+                else f"Goal met ({logged_h:.1f}h / {goal_hours:.1f}h)"
+            )
+            sort_key = (
+                1,
+                0 if remaining_h > 0 else 1,
+                -remaining_h,
+                -rec.score,
+                rec.canonical_name.lower(),
+            )
+        elif status_low in ("in progress", "planned", "wish list"):
+            priority_tier = 2
+            priority_reason = f"In Progress ({rec.portfolio_status or p_row.get('status')}, {logged_h:.1f}h)"
+            sort_key = (
+                2,
+                0 if status_low == "in progress" else 1,
+                -rec.score,
+                rec.canonical_name.lower(),
+            )
+        else:
+            priority_tier = 3
+            priority_reason = "Planner top pick" if rec.is_suggested else "Planner match"
+            sort_key = (
+                3,
+                0 if rec.is_suggested else 1,
+                -rec.score,
+                rec.canonical_name.lower(),
+            )
+
+        item = {
+            "rig": rec.rig.__dict__,
+            "canonical_name": rec.canonical_name,
+            "common_name": rec.common_name,
+            "target_type": rec.target_type,
+            "type_acronym": rec.type_acronym,
+            "ra_deg": rec.ra_deg,
+            "dec_deg": rec.dec_deg,
+            "major_arcmin": rec.major_arcmin,
+            "minor_arcmin": rec.minor_arcmin,
+            "preferred_band": rec.preferred_band,
+            "portfolio_status": rec.portfolio_status,
+            "logged_hours": round(logged_h, 2),
+            "channel_logged_hours": rec.channel_logged_hours,
+            "goal_hours": round(goal_hours, 2) if has_goal else None,
+            "remaining_hours": remaining_h if has_goal else None,
+            "progress_pct": progress_pct if has_goal else None,
+            "filter_goals": goal_meta.get("filter_goals") or p_row.get("filter_goals") or [],
+            "hours_by_filter": p_row.get("hours_by_filter") or {},
+            "priority_tier": priority_tier,
+            "priority_reason": priority_reason,
+            "score": rec.score,
+            "useful_hours": rec.useful_hours,
+            "max_alt_deg": rec.max_alt_deg,
+            "current_alt_deg": rec.current_alt_deg,
+            "current_az_deg": rec.current_az_deg,
+            "current_dir": rec.current_dir,
+            "transit_utc_str": rec.transit_utc_str,
+            "window_start": rec.window_start_dt.astimezone(local_tz).strftime("%H:%M"),
+            "window_end": rec.window_end_dt.astimezone(local_tz).strftime("%H:%M"),
+            "window_start_iso": rec.window_start_dt.isoformat(),
+            "window_end_iso": rec.window_end_dt.isoformat(),
+            "moon_sep_deg": rec.moon_sep_deg,
+            "moon_warning": rec.moon_warning,
+            "moon_risk_level": rec.moon_risk_level,
+            "magnitude": rec.magnitude,
+            "constellation": rec.constellation,
+            "meridian_flip_needed": rec.meridian_flip_needed,
+            "meridian_flip_note": rec.meridian_flip_note,
+            "alt_curve": rec.alt_curve or [],
+            "visible_sectors": rec.visible_sectors or [],
+            "fov_fill_pct": rec.fov_fill_pct,
+            "reason_summary": rec.reason_summary,
+            "is_suggested": rec.is_suggested,
+            "recommended_binning": rec.recommended_binning,
+        }
+        scored_items.append((sort_key, item))
+
+    scored_items.sort(key=lambda pair: pair[0])
+    return [item for _, item in scored_items[:max(1, int(max_items))]]

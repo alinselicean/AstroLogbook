@@ -75,6 +75,42 @@ def _resolve_app_version() -> str:
 
     return "dev"
 
+from fastapi import HTTPException
+from fastapi.responses import FileResponse
+
+def get_locale_dirs(app_dir: Path, bundle_dir: Path) -> list[Path]:
+    is_frozen = getattr(sys, "frozen", False)
+    if is_frozen:
+        candidates = [
+            app_dir / "locales",
+            app_dir / "modern_ui" / "locales",
+            bundle_dir / "modern_ui" / "locales",
+        ]
+    else:
+        candidates = [
+            app_dir / "modern_ui" / "locales",
+            app_dir / "locales",
+        ]
+
+    ordered: list[Path] = []
+    seen: set[str] = set()
+    for p in candidates:
+        key = os.path.normcase(os.path.abspath(str(p)))
+        if key not in seen:
+            seen.add(key)
+            ordered.append(p)
+    return ordered
+
+
+def resolve_locale_file(lang: str, app_dir: Path, bundle_dir: Path) -> Path | None:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{2,12}", lang or ""):
+        return None
+    clean_lang = lang.lower()
+    for locale_dir in get_locale_dirs(app_dir, bundle_dir):
+        candidate = locale_dir / f"{clean_lang}.json"
+        if candidate.is_file():
+            return candidate
+    return None
 
 APP_VERSION = _resolve_app_version()
 
@@ -121,7 +157,24 @@ init_routes(
     config_manager=config_mgr,
     dedupe=dedupe_engine,
 )
+
 app.include_router(router)
+
+@app.get("/static/locales/{lang}.json")
+async def get_locale_file(lang: str):
+    locale_file = resolve_locale_file(lang, APP_DIR, BUNDLE_DIR)
+    if locale_file is None:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{2,12}", lang or ""):
+            raise HTTPException(status_code=400, detail="Invalid locale")
+        raise HTTPException(status_code=404, detail="Locale not found")
+
+    return FileResponse(
+        locale_file,
+        media_type="application/json",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 # Serve static UI assets (i18n.js, locales/*.json)
 app.mount("/static", StaticFiles(directory=str(BUNDLE_DIR / "modern_ui")), name="static")
 

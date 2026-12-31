@@ -3345,7 +3345,11 @@
         folder: ''
       },
       selectedTargetIds: new Set(),
-      selectedSessionIds: new Set()
+      selectedSessionIds: new Set(),
+      wishKeys: new Set(),
+      selectedCandidateKey: '',
+      selectedPlanKey: '',
+      horizonProfile: null
     };
 
     let SKY_LB_CTX = { title: '', ra: 0, dec: 0, fov: 0.75, targetId: null, isCustom: false };
@@ -3834,20 +3838,12 @@
     }
 
     function getSessionFreshnessBadgeHtml(s) {
-      const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-      const now = Date.now();
-      const impMs = s.import_datetime ? Date.parse(s.import_datetime) : NaN;
-      const modMs = s.last_mod_datetime ? Date.parse(s.last_mod_datetime) : NaN;
-
-      if (!Number.isNaN(impMs) && (now - impMs) >= 0 && (now - impMs) <= ONE_DAY_MS) {
-        const tip = _tr('logbook.detail.importedTooltip', 'Imported: {dt}', { dt: s.import_datetime });
-        const lbl = _tr('logbook.detail.badgeNew', 'NEW');
-        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" title="${tip}">${lbl}</span>`;
+      const kind = getFreshnessKind(s.import_datetime, s.last_mod_datetime);
+      if (kind === 'new') {
+        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" title="${_tr('logbook.detail.importedTooltip', 'Imported: {dt}', { dt: s.import_datetime })}">${_tr('logbook.detail.badgeNew', 'NEW')}</span>`;
       }
-      if (!Number.isNaN(modMs) && (now - modMs) >= 0 && (now - modMs) <= ONE_DAY_MS) {
-        const tip = _tr('logbook.detail.lastModifiedTooltip', 'Last modified: {dt}', { dt: s.last_mod_datetime });
-        const lbl = _tr('logbook.detail.badgeUpd', 'UPD');
-        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40" title="${tip}">${lbl}</span>`;
+      if (kind === 'updated') {
+        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40" title="${_tr('logbook.detail.lastModifiedTooltip', 'Last modified: {dt}', { dt: s.last_mod_datetime })}">${_tr('logbook.detail.badgeUpd', 'UPD')}</span>`;
       }
       return '';
     }
@@ -7616,9 +7612,6 @@ async function addFilter() {
         document.getElementById('plan-lat').value = data.lat;
         document.getElementById('plan-lon').value = data.lon;
         refreshGlobalNightSidebar(false);
-        dlBtn.title = isLocal
-        ? _tr('planner.downloadCsvLocalTip', 'Download or update local OpenNGC CSV catalog')
-        : _tr('planner.downloadCsvOnlyLocalTip', 'Available only when Local CSV (OpenNGC) is selected');
       } else {
         await showAlert(
           data.detail,
@@ -11614,8 +11607,8 @@ async function addFilter() {
           const el = document.getElementById(id);
           if (el) el.value = '';
         });
-      const hideCalibEl = document.getElementById('ddHideCalib');
-      const onlyDupsEl = document.getElementById('ddOnlyDuplicates');
+      const hideCalibEl = document.getElementById('dedupe-hide-calib');
+      const onlyDupsEl = document.getElementById('dedupe-only-dups');
       const onlyUniqEl = document.getElementById('dedupe-only-unique');
       if (onlyUniqEl) onlyUniqEl.checked = false;
       if (hideCalibEl) hideCalibEl.checked = false;
@@ -13658,8 +13651,17 @@ async function addFilter() {
           }
           const str = String(val);
           const shortStr = str.length > 90 ? str.slice(0, 87) + '...' : str;
-          const escaped = str.replace(/&/g, '&').replace(/</g, '<').replace(/"/g, '"');
-          const escapedShort = shortStr.replace(/&/g, '&').replace(/</g, '<');
+          // const escaped = str.replace(/&/g, '&').replace(/</g, '<').replace(/"/g, '"');
+          // const escapedShort = shortStr.replace(/&/g, '&').replace(/</g, '<');
+          const escaped = str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+          const escapedShort = shortStr
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
           return `<td class="px-3 py-1.5 whitespace-nowrap max-w-[320px] truncate" title="${escaped}">${escapedShort}</td>`;
         }).join('');
         return `<tr class="hover:bg-slate-800/40">${tds}</tr>`;
@@ -14620,17 +14622,6 @@ async function addFilter() {
       }
       return null;
     }
-
-    function getSessionFreshnessBadgeHtml(s) {
-      const kind = getFreshnessKind(s.import_datetime, s.last_mod_datetime);
-      if (kind === 'new') {
-        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" title="${_tr('logbook.detail.importedTooltip', 'Imported: {dt}', { dt: s.import_datetime })}">${_tr('logbook.detail.badgeNew', 'NEW')}</span>`;
-      }
-      if (kind === 'updated') {
-        return ` <span class="ml-1.5 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40" title="${_tr('logbook.detail.lastModifiedTooltip', 'Last modified: {dt}', { dt: s.last_mod_datetime })}">${_tr('logbook.detail.badgeUpd', 'UPD')}</span>`;
-      }
-      return '';
-    }
 	
 		function syncMosaicRotation(val) {
       let deg = parseFloat(val);
@@ -14997,7 +14988,8 @@ async function addFilter() {
     // =========================================================================
     function switchLogbookSubTab(subTab) {
       const hintEl = document.getElementById('lb-calib-dirs-hint');
-      if (hintEl) hintEl.classList.toggle('hidden', subtab !== 'calib');
+      //if (hintEl) hintEl.classList.toggle('hidden', subTab !== 'calib');
+
       const activeCls = 'px-4 py-1.5 rounded-t-xl text-xs font-bold bg-slate-900/95 text-sky-300 border border-amber-200/50 border-b-[#070b14] shadow-[0_-2px_10px_rgba(253,230,138,0.10)] flex items-center gap-2 transition cursor-pointer';
       const idleCls = 'px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer';
 
@@ -15650,16 +15642,6 @@ async function addFilter() {
       document.getElementById('calib-stf-modal').classList.add('hidden');
       document.getElementById('calib-stf-img').src = '';
     }
-
-    document.addEventListener('keydown', (e) => {
-      const modal = document.getElementById('calib-stf-modal');
-      if (!modal || modal.classList.contains('hidden')) return;
-      if (e.key === 'ArrowLeft') calibStfNav('prev');
-      else if (e.key === 'ArrowRight') calibStfNav('next');
-      else if (e.key === 'Home') calibStfNav('first');
-      else if (e.key === 'End') calibStfNav('last');
-      else if (e.key === 'Escape') closeCalibStfModal();
-    });
 
     document.addEventListener('keydown', (e) => {
       const modal = document.getElementById('calib-stf-modal');

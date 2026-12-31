@@ -9680,11 +9680,38 @@ async function addFilter() {
       renderSettingsCalibDirsList();
     }
 
+    async function refreshLanguagesUi(selectedLang) {
+      const langSel = document.getElementById('set-language');
+      if (!langSel) return;
+
+      try {
+        const res = await fetch('/api/i18n/languages', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const langs = Array.isArray(data?.languages) ? data.languages : [];
+        if (!langs.length) return;
+
+        const current = selectedLang || langSel.value || 'en';
+        langSel.innerHTML = '';
+        for (const item of langs) {
+          if (!item?.code) continue;
+          const opt = document.createElement('option');
+          opt.value = item.code;
+          opt.textContent = item.name || item.code.toUpperCase();
+          langSel.appendChild(opt);
+        }
+        langSel.value = langs.some((l) => l.code === current) ? current : (langs[0]?.code || 'en');
+      } catch (_) {
+        // Păstrează opțiunile existente dacă cererea eșuează
+      }
+    }
+
     function openSettingsModal() {
       EDIT_CALIB_DIRS = [...((STATE.config?.dedupe?.library_dirs) || [])];
       renderSettingsCalibDirsList();
       const langSel = document.getElementById('set-language');
-      if (langSel) langSel.value = (STATE.config && STATE.config.language) || localStorage.getItem('astrologbook_lang') || 'en';
+      const preferredLang = (STATE.config && STATE.config.language) || localStorage.getItem('astrologbook_lang') || 'en';
+      if (langSel) langSel.value = preferredLang;
       const unitsEl = document.getElementById('set-units');
       if (unitsEl) unitsEl.value = UNIT_SYS.get();
 
@@ -9696,8 +9723,8 @@ async function addFilter() {
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-settings').classList.remove('hidden');
       refreshCacheStatsUi();
+      refreshLanguagesUi(preferredLang);
     }
-
     async function refreshCacheStatsUi() {
       const infoEl = document.getElementById('settings-cache-info');
       const btnEl = document.getElementById('btn-clear-thumb-cache');

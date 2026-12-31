@@ -24,14 +24,12 @@ No Python setup or command line required:
 
 *(For developers running from source, see [Running from Source](#running-from-source-developers) below.)*
 
+
 ## ⚠️ Important — Updating / Fresh Install (i18n files)
-To enable full multi-language support (**EN / RO / FR / DE**), make sure the following folders are kept in the same directory structure alongside the main application:
-- **`modern_ui/js/`** (i18n JavaScript helpers)
-- **`modern_ui/locales/`** containing:
-  - `en.json`
-  - `ro.json`
-  - `fr.json`
-  - `de.json`
+Locale JSON files (`*.json`) are excluded from the packaged executable so you can add, edit, or remove translations without rebuilding; `modern_ui/js/i18n.js` remains embedded in the bundle.
+
+- **Where to place locale files:** Extract `AstroLogbook-i18n-assets.zip` (or copy your `*.json` files) into **`modern_ui/locales/`** next to the app — this works for both packaged builds (`.exe`) and running from source (`DEV`).
+- **Live updates & fallback:** `/static/locales/{lang}.json` is served with `Cache-Control: no-store`, and opening **Settings...** refreshes the language list dynamically (including after adding or removing a locale file). If a file or key is missing, the UI falls back to built-in English strings.
 
 > **Note:** On a fresh install, the app defaults to English (`en.json`). If these files are missing, it will still work normally by falling back to built-in English strings.
 ---

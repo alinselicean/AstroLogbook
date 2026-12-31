@@ -9,7 +9,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
-
+import sys
 import shutil
 
 from io import BytesIO
@@ -3751,11 +3751,35 @@ def api_create_target(req: TargetCreateReq):
 
 @router.get("/api/i18n/languages")
 def list_available_languages():
-    locales_dir = BUNDLE_DIR / "modern_ui" / "locales"
+    is_frozen = getattr(sys, "frozen", False)
+    if is_frozen:
+        candidate_dirs = [
+            APP_DIR / "locales",
+            APP_DIR / "modern_ui" / "locales",
+            BUNDLE_DIR / "modern_ui" / "locales",
+        ]
+    else:
+        candidate_dirs = [
+            APP_DIR / "modern_ui" / "locales",
+            APP_DIR / "locales",
+        ]
+
     langs = []
-    if locales_dir.exists():
+    seen_codes: set[str] = set()
+    seen_dirs: set[str] = set()
+
+    for locales_dir in candidate_dirs:
+        dir_key = os.path.normcase(os.path.abspath(str(locales_dir)))
+        if dir_key in seen_dirs:
+            continue
+        seen_dirs.add(dir_key)
+        if not locales_dir.is_dir():
+            continue
+
         for f in sorted(locales_dir.glob("*.json")):
             code = f.stem.lower()
+            if code in seen_codes:
+                continue
             label = code.upper()
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
@@ -3766,7 +3790,9 @@ def list_available_languages():
                     label = meta["name"]
             except Exception:
                 pass
+            seen_codes.add(code)
             langs.append({"code": code, "name": label})
+
     if not langs:
         langs.append({"code": "en", "name": "English"})
     return {"languages": langs}

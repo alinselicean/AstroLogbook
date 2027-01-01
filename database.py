@@ -196,7 +196,8 @@ class LogbookDatabase:
                 focal_length_mm REAL NOT NULL,
                 aperture_mm REAL NOT NULL,
                 reducer_factor REAL DEFAULT 1.0,
-                is_preferred INTEGER DEFAULT 0
+                is_preferred INTEGER DEFAULT 0,
+                color_hex TEXT
             );
 
             CREATE TABLE IF NOT EXISTS cameras (
@@ -276,6 +277,7 @@ class LogbookDatabase:
                 notes TEXT DEFAULT '',
                 import_datetime TEXT,
                 last_mod_datetime TEXT,
+                min_date_obs TEXT DEFAULT '',
                 FOREIGN KEY (target_id) REFERENCES targets(id) ON DELETE RESTRICT,
                 FOREIGN KEY (rig_id) REFERENCES rigs(id) ON DELETE RESTRICT,
                 FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT
@@ -286,6 +288,7 @@ class LogbookDatabase:
                 file_size INTEGER,
                 mtime REAL,
                 session_id INTEGER,
+                date_obs TEXT DEFAULT '',
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE RESTRICT
             );
 
@@ -437,6 +440,19 @@ class LogbookDatabase:
         if "is_preferred" not in opt_cols:
             self.conn.execute("ALTER TABLE optics ADD COLUMN is_preferred INTEGER DEFAULT 0")
 
+        if "color_hex" not in opt_cols:
+            self.conn.execute("ALTER TABLE optics ADD COLUMN color_hex TEXT")
+            palette = [
+                "#38bdf8", "#34d399", "#f59e0b", "#c084fc",
+                "#fb7185", "#2dd4bf", "#60a5fa", "#a3e635",
+            ]
+            rows = self.conn.execute("SELECT id FROM optics ORDER BY id ASC").fetchall()
+            for idx, r in enumerate(rows):
+                self.conn.execute(
+                    "UPDATE optics SET color_hex = ? WHERE id = ?",
+                    (palette[idx % len(palette)], r[0]),
+                )
+        
         rig_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(rigs)").fetchall()
@@ -478,6 +494,8 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN import_datetime TEXT")
         if "last_mod_datetime" not in sess_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN last_mod_datetime TEXT")
+        if "min_date_obs" not in sess_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN min_date_obs TEXT DEFAULT ''")
 
         sf_cols = {
             row["name"]
@@ -493,6 +511,8 @@ class LogbookDatabase:
             self.conn.execute("ALTER TABLE scanned_files ADD COLUMN is_missing INTEGER DEFAULT 0")
         if "size_bytes" in sf_cols:
             self.conn.execute("UPDATE scanned_files SET file_size = size_bytes WHERE file_size IS NULL")
+        if "date_obs" not in sf_cols:
+            self.conn.execute("ALTER TABLE scanned_files ADD COLUMN date_obs TEXT DEFAULT ''")
 
         # ----------------------------------------------------------------
         # INCREMENTAL COLUMN MIGRATIONS (DEDUPE & QUARANTINE)
@@ -848,7 +868,7 @@ class LogbookDatabase:
             )
         self.conn.commit()
 
-    def resync_sessions_with_disk(self, get_label_fn) -> dict:
+    def resync_sessions_with_disk(self, get_label_fn, logs_dir: Path | None = None) -> dict:
         """
         Checks every session's folder_path against disk, verifying the OS drive_label first.
         Performs a soft-delete (is_missing = 1) in scanned_files for files removed from Explorer,
@@ -857,10 +877,12 @@ class LogbookDatabase:
         """
         sessions = self.conn.execute(
             """
-            SELECT id, folder_path, drive_label, frame_count
-            FROM sessions
-            WHERE UPPER(COALESCE(source_type, 'FITS')) NOT IN ('PLANNED', 'ARCHIVED')
-              AND folder_path IS NOT NULL AND TRIM(folder_path) != ''
+            SELECT s.id, t.canonical_name AS target_name, s.session_date,
+                   s.folder_path, s.drive_label, s.frame_count
+            FROM sessions s
+            JOIN targets t ON t.id = s.target_id
+            WHERE UPPER(COALESCE(s.source_type, 'FITS')) NOT IN ('PLANNED', 'ARCHIVED')
+              AND s.folder_path IS NOT NULL AND TRIM(s.folder_path) != ''
             """
         ).fetchall()
 
@@ -870,16 +892,43 @@ class LogbookDatabase:
             "marked_missing": 0,
             "restored_found": 0,
             "details": [],
+            "skipped_details": [],
+            "report_path": "",
         }
 
         for s in sessions:
             sid = int(s["id"])
+            target_name = str(s["target_name"] or "")
+            session_date = str(s["session_date"] or "")
             folder = str(s["folder_path"]).strip()
             expected_label = str(s["drive_label"] or "").strip()
 
             drive_root = os.path.splitdrive(folder)[0] + "\\"
-            if not os.path.exists(drive_root) or not os.path.isdir(folder):
+            if not os.path.exists(drive_root):
                 stats["skipped_offline_or_mismatch"] += 1
+                stats["skipped_details"].append({
+                    "session_id": sid,
+                    "target": target_name,
+                    "session_date": session_date,
+                    "folder": folder,
+                    "expected_label": expected_label,
+                    "current_label": "",
+                    "reason": "drive_offline",
+                })
+                continue
+
+            if not os.path.isdir(folder):
+                stats["skipped_offline_or_mismatch"] += 1
+                current_label = get_label_fn(folder) if get_label_fn else ""
+                stats["skipped_details"].append({
+                    "session_id": sid,
+                    "target": target_name,
+                    "session_date": session_date,
+                    "folder": folder,
+                    "expected_label": expected_label,
+                    "current_label": current_label or "",
+                    "reason": "missing_folder",
+                })
                 continue
 
             # Safety guard: verify mounted drive_label matches the one stored in the session
@@ -887,6 +936,15 @@ class LogbookDatabase:
                 current_label = get_label_fn(folder)
                 if not current_label or current_label.lower() != expected_label.lower():
                     stats["skipped_offline_or_mismatch"] += 1
+                    stats["skipped_details"].append({
+                        "session_id": sid,
+                        "target": target_name,
+                        "session_date": session_date,
+                        "folder": folder,
+                        "expected_label": expected_label,
+                        "current_label": current_label or "",
+                        "reason": "drive_label_mismatch",
+                    })
                     continue
 
             stats["checked_sessions"] += 1
@@ -920,12 +978,46 @@ class LogbookDatabase:
             if s_missing > 0 or s_restored > 0:
                 stats["details"].append({
                     "session_id": sid,
+                    "target": target_name,
+                    "session_date": session_date,
                     "folder": folder,
                     "marked_missing": s_missing,
                     "restored": s_restored,
                 })
 
         self.conn.commit()
+
+        # Write report if logs_dir is provided and there were skipped sessions or file changes
+        if logs_dir and (stats["skipped_details"] or stats["details"]):
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            ts_file = datetime.now().strftime("%Y%m%d_%H%M%S")
+            report_path = logs_dir / f"SyncWithDisk_{ts_file}.txt"
+            lines = [
+                "Sync with Disk Report",
+                f"Timestamp: {datetime.now().isoformat(timespec='seconds')}",
+                f"Checked: {stats['checked_sessions']} | Skipped: {stats['skipped_offline_or_mismatch']} | "
+                f"MarkedMissing: {stats['marked_missing']} | Restored: {stats['restored_found']}",
+                "=" * 80,
+            ]
+            if stats["skipped_details"]:
+                lines.append(f"[SKIPPED SESSIONS: {len(stats['skipped_details'])}]")
+                for item in stats["skipped_details"]:
+                    lbl_info = f" (expected=[{item['expected_label']}], current=[{item['current_label']}])"
+                    lines.append(
+                        f"  - session_id={item['session_id']} target={item['target']} date={item['session_date']} "
+                        f"reason={item['reason']}{lbl_info} folder={item['folder']}"
+                    )
+                lines.append("-" * 80)
+            if stats["details"]:
+                lines.append(f"[UPDATED SESSIONS: {len(stats['details'])}]")
+                for d in stats["details"]:
+                    lines.append(
+                        f"  - session_id={d['session_id']} target={d['target']} date={d['session_date']} "
+                        f"missing={d['marked_missing']} restored={d['restored']} folder={d['folder']}"
+                    )
+            report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            stats["report_path"] = str(report_path)
+
         return stats
 
     # =========================================================================
@@ -936,7 +1028,7 @@ class LogbookDatabase:
             """
             SELECT r.id, r.name, COALESCE(r.is_active, 1) AS is_active,
                    c.id AS camera_id, c.name AS camera_name, c.is_mono,
-                   o.focal_length_mm, o.reducer_factor, f.name AS filter_name
+                   o.focal_length_mm, o.reducer_factor, f.name AS filter_name, coalesce(o.color_hex,'#38bdf8') as color_hex
             FROM rigs r
             JOIN cameras c ON r.camera_id = c.id
             JOIN optics o ON r.optic_id = o.id
@@ -967,6 +1059,7 @@ class LogbookDatabase:
                 COALESCE(o.aperture_mm, 80.0) AS aperture_mm,
                 COALESCE(o.reducer_factor, 1.0) AS reducer_factor,
                 COALESCE(o.is_preferred, 0) AS is_optic_preferred,
+                COALESCE(o.color_hex,'#38bdf8') AS color_hex,
                 f.id AS filter_id,
                 COALESCE(f.name, 'No Filter') AS filter_name,
                 COALESCE(f.band_type, 'Broadband') AS band_type
@@ -979,6 +1072,70 @@ class LogbookDatabase:
             """
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def get_session_history_month(self, year: int, month: int) -> dict:
+        prefix = f"{int(year):04d}-{int(month):02d}-"
+        rows = self.conn.execute(
+            """
+            SELECT
+                s.id AS session_id,
+                s.target_id,
+                t.canonical_name,
+                s.session_date AS session_date,
+                CASE WHEN UPPER(COALESCE(s.source_type, '')) = 'PLANNED' THEN 'PLANNED' ELSE 'LOGGED' END AS status,
+                COALESCE(s.source_type, '') AS source_type,
+                COALESCE(s.frame_count, 0) AS frames,
+                COALESCE(s.total_integration_sec, 0.0) / 3600.0 AS hours,
+                r.name AS rig_name,
+                c.name AS camera_name,
+                o.name AS optic_name,
+                COALESCE(o.color_hex, '#38bdf8') AS optic_color,
+                s.filter_name AS filter_name
+            FROM sessions s
+            JOIN targets t ON t.id = s.target_id
+            LEFT JOIN rigs r ON r.id = s.rig_id
+            LEFT JOIN cameras c ON c.id = r.camera_id
+            LEFT JOIN optics o ON o.id = r.optic_id
+            WHERE s.session_date LIKE ?
+            ORDER BY s.session_date ASC, s.id ASC
+            """,
+            (prefix + "%",),
+        ).fetchall()
+
+        days_map: dict[str, dict] = {}
+        for row in rows:
+            item = dict(row)
+            d = item.get("session_date")
+            if not d:
+                continue
+            bucket = days_map.setdefault(d, {"date": d, "logged": [], "planned": []})
+            is_planned = str(item.get("source_type", "")).upper() == "PLANNED"
+            item["source_type"] = "PLANNED" if is_planned else "LOGGED"
+            if is_planned:
+                bucket["planned"].append(item)
+            else:
+                bucket["logged"].append(item)
+        year_prefix = f"{int(year):04d}-"
+        ytd_row = self.conn.execute(
+            """
+            SELECT
+                SUM(CASE WHEN UPPER(COALESCE(source_type, '')) = 'PLANNED' THEN 1 ELSE 0 END) AS ytd_planned,
+                SUM(CASE WHEN UPPER(COALESCE(source_type, '')) != 'PLANNED' THEN 1 ELSE 0 END) AS ytd_logged
+            FROM sessions
+            WHERE session_date LIKE ?
+            """,
+            (year_prefix + "%",),
+        ).fetchone()
+        ytd_logged = int((ytd_row["ytd_logged"] if ytd_row else 0) or 0)
+        ytd_planned = int((ytd_row["ytd_planned"] if ytd_row else 0) or 0)
+
+        return {
+            "month": f"{int(year):04d}-{int(month):02d}",
+            "days": [days_map[k] for k in sorted(days_map.keys())],
+            "ytd_logged": ytd_logged,
+            "ytd_planned": ytd_planned,
+            "ytd_total": ytd_logged + ytd_planned,
+        }
 
     # =========================================================================
     # TARGETS, METADATA ENRICHMENT & SESSIONS CRUD
@@ -1802,7 +1959,324 @@ class LogbookDatabase:
             """
         ).fetchall()
         return [dict(r) for r in rows]
-    
+
+    @staticmethod
+    def _matches_exclude_pattern(text: str, patterns: list[str]) -> str | None:
+        import fnmatch
+        low = (text or "").strip().lower()
+        if not low:
+            return None
+        for raw in patterns or []:
+            pat = (raw or "").strip().lower()
+            if not pat:
+                continue
+            if any(ch in pat for ch in ("*", "?", "[")):
+                if fnmatch.fnmatch(low, pat) or fnmatch.fnmatch(os.path.basename(low), pat):
+                    return raw
+            elif pat in low:
+                return raw
+        return None
+
+    @staticmethod
+    def _night_from_date_obs(date_obs: str | None, fallback_mtime: float | None) -> str | None:
+        from fits_scanner import compute_astronomical_night
+        if date_obs and str(date_obs).strip():
+            return compute_astronomical_night(str(date_obs).strip(), fallback_mtime or 0.0)
+        if fallback_mtime and fallback_mtime > 0:
+            return compute_astronomical_night(None, fallback_mtime)
+        return None
+
+    def run_fix_min_session_date(
+        self,
+        *,
+        logs_dir: Path,
+        exclude_keywords: list[str],
+        excluded_action: str = "ignore",   # "ignore" | "cleanup" | "cancel"
+        cleanup_mode: str = "log_only",     # "log_only" (safe default for testing)
+        dry_run: bool = False,
+        get_label_fn=None,
+    ) -> dict:
+        from fits_scanner import read_fits_header_fast
+
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        ts_file = datetime.now().strftime("%Y%m%d_%H%M%S")
+        report_path = logs_dir / f"FIX_MinSessionDate_{ts_file}.txt"
+
+        report_lines = [
+            f"FIX_MinSessionDate Report",
+            f"Timestamp: {datetime.now().isoformat(timespec='seconds')}",
+            f"DryRun: {dry_run} | ExcludedAction: {excluded_action} | CleanupMode: {cleanup_mode}",
+            f"ExcludeKeywords: {', '.join(exclude_keywords) if exclude_keywords else '(none)'}",
+            "=" * 80,
+        ]
+
+        sessions = self.conn.execute(
+            """
+            SELECT s.id, s.target_id, t.canonical_name, s.session_date, s.source_type,
+                   s.folder_path, s.drive_label, s.frame_count, s.total_integration_sec,
+                   COALESCE(s.min_date_obs, '') AS min_date_obs
+            FROM sessions s
+            JOIN targets t ON t.id = s.target_id
+            WHERE UPPER(COALESCE(s.source_type, 'FITS')) != 'PLANNED'
+            ORDER BY s.id ASC
+            """
+        ).fetchall()
+
+        # Informational only: track multi-night folders (same folder shared by multiple sessions)
+        folder_counts: dict[str, list[int]] = {}
+        for s in sessions:
+            fp = os.path.normcase(os.path.normpath((s["folder_path"] or "").strip()))
+            if fp:
+                folder_counts.setdefault(fp, []).append(int(s["id"]))
+
+        excluded_matches: list[dict] = []
+        excluded_ids: set[int] = set()
+        for s in sessions:
+            sid = int(s["id"])
+            fp = (s["folder_path"] or "").strip()
+            sf_rows = self.conn.execute(
+                "SELECT file_path, COALESCE(date_obs, '') AS date_obs FROM scanned_files WHERE session_id = ?",
+                (sid,),
+            ).fetchall()
+            matched_kw = self._matches_exclude_pattern(fp, exclude_keywords)
+            matched_file = ""
+            if not matched_kw:
+                for r in sf_rows:
+                    kw = self._matches_exclude_pattern(r["file_path"], exclude_keywords)
+                    if kw:
+                        matched_kw = kw
+                        matched_file = r["file_path"]
+                        break
+            if matched_kw:
+                excluded_ids.add(sid)
+                excluded_matches.append({
+                    "session_id": sid,
+                    "target": s["canonical_name"],
+                    "session_date": s["session_date"],
+                    "source_type": s["source_type"],
+                    "folder_path": fp,
+                    "keyword": matched_kw,
+                    "matched_file": matched_file,
+                })
+
+        if excluded_matches:
+            report_lines.append(f"[EXCLUDED MATCHES FOUND: {len(excluded_matches)}]")
+            for m in excluded_matches:
+                report_lines.append(
+                    f"  - session_id={m['session_id']} target={m['target']} date={m['session_date']} "
+                    f"type={m['source_type']} kw={m['keyword']} folder={m['folder_path']}"
+                )
+            report_lines.append("-" * 80)
+
+        if excluded_matches and excluded_action == "cancel":
+            report_lines.append("[CANCELLED] Run aborted at excluded-matches prompt. No DB changes made.")
+            report_path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
+            return {
+                "ok": False,
+                "cancelled": True,
+                "report_path": str(report_path),
+                "excluded_matches": excluded_matches,
+                "summary": {"checked": 0, "updated": 0, "unchanged": 0, "conflicts": 0, "logged_deletes": 0},
+            }
+
+        logged_deletes = 0
+        if excluded_matches and excluded_action == "cleanup":
+            for m in excluded_matches:
+                logged_deletes += 1
+                if not dry_run and cleanup_mode == "delete":
+                    self.conn.execute(
+                        "DELETE FROM scanned_files WHERE session_id = ?",
+                        (m["session_id"],),
+                    )
+                    self.conn.execute(
+                        "DELETE FROM sessions WHERE id = ?",
+                        (m["session_id"],),
+                    )
+                    report_lines.append(
+                        f"[DELETED_DB] session_id={m['session_id']} target={m['target']} "
+                        f"date={m['session_date']} folder={m['folder_path']}"
+                    )
+                else:
+                    report_lines.append(
+                        f"[WOULD_DELETE_DB:{cleanup_mode}] session_id={m['session_id']} target={m['target']} "
+                        f"date={m['session_date']} folder={m['folder_path']}"
+                    )
+            report_lines.append("-" * 80)
+
+        summary = {
+            "checked": 0,
+            "updated": 0,
+            "unchanged": 0,
+            "conflicts": 0,
+            "logged_deletes": logged_deletes,
+            "sources": {"fits_files": 0, "archive_fits": 0, "db_date_obs": 0, "parent_folder": 0, "db_fallback": 0},
+        }
+        conflicts: list[dict] = []
+        now_iso = datetime.now().isoformat(timespec="seconds")
+
+        for s in sessions:
+            sid = int(s["id"])
+            if sid in excluded_ids and excluded_action == "cleanup":
+                continue
+
+            summary["checked"] += 1
+            src_type = str(s["source_type"] or "FITS").upper()
+            old_date = (s["session_date"] or "").strip()
+            folder = (s["folder_path"] or "").strip()
+            expected_label = (s["drive_label"] or "").strip()
+
+            norm_fp = os.path.normcase(os.path.normpath(folder)) if folder else ""
+            is_multi_night = bool(norm_fp and len(folder_counts.get(norm_fp, [])) > 1)
+            if is_multi_night:
+                report_lines.append(
+                    f"[MULTI_NIGHT_FOLDER] session_id={sid} peers={folder_counts[norm_fp]} "
+                    f"target={s['canonical_name']} folder={folder}"
+                )
+
+            drive_ok = True
+            if folder and get_label_fn and expected_label:
+                drive_root = os.path.splitdrive(folder)[0] + "\\"
+                if os.path.exists(drive_root):
+                    cur_label = get_label_fn(folder)
+                    if cur_label and cur_label.lower() != expected_label.lower():
+                        drive_ok = False
+
+            nights: list[str] = []
+            min_obs_candidates: list[str] = []
+            source_used = "db_fallback"
+
+            # 1. Physical FITS files tracked in scanned_files (filtered per session_id + exclude_keywords)
+            if drive_ok:
+                sf_rows = self.conn.execute(
+                    "SELECT file_path, mtime, COALESCE(date_obs, '') AS date_obs FROM scanned_files WHERE session_id = ?",
+                    (sid,),
+                ).fetchall()
+                for r in sf_rows:
+                    fp_str = r["file_path"]
+                    if self._matches_exclude_pattern(fp_str, exclude_keywords):
+                        continue
+                    p = Path(fp_str)
+                    obs = (r["date_obs"] or "").strip()
+                    if p.is_file():
+                        if not obs:
+                            try:
+                                hdr = read_fits_header_fast(p)
+                                obs = str(hdr.get("DATE-OBS") or "").strip()
+                                if obs and not dry_run:
+                                    self.conn.execute(
+                                        "UPDATE scanned_files SET date_obs = ? WHERE file_path = ?",
+                                        (obs, fp_str),
+                                    )
+                            except Exception:
+                                obs = ""
+                        nd = self._night_from_date_obs(obs, r["mtime"])
+                        if nd:
+                            nights.append(nd)
+                            if obs:
+                                min_obs_candidates.append(obs)
+                            source_used = "fits_files"
+                    elif obs:
+                        # Offline file, but date_obs is already cached in DB
+                        nd = self._night_from_date_obs(obs, r["mtime"])
+                        if nd:
+                            nights.append(nd)
+                            min_obs_candidates.append(obs)
+                            if source_used == "db_fallback":
+                                source_used = "db_date_obs"
+
+            # 2. For ARCHIVED sessions, check _Archive subfolder
+            if not nights and src_type == "ARCHIVED" and folder and drive_ok:
+                arch_dir = Path(folder) / ARCHIVE_DIR_NAME
+                if arch_dir.is_dir():
+                    for p in sorted(arch_dir.iterdir()):
+                        if p.is_file() and p.suffix.lower() in (".fit", ".fits", ".fts"):
+                            if self._matches_exclude_pattern(str(p), exclude_keywords):
+                                continue
+                            try:
+                                hdr = read_fits_header_fast(p)
+                                obs = str(hdr.get("DATE-OBS") or "").strip()
+                                nd = self._night_from_date_obs(obs, p.stat().st_mtime)
+                                if nd:
+                                    nights.append(nd)
+                                    if obs:
+                                        min_obs_candidates.append(obs)
+                                    source_used = "archive_fits"
+                            except Exception:
+                                continue
+
+            # 3. Persisted min_date_obs on session
+            if not nights and (s["min_date_obs"] or "").strip():
+                obs = s["min_date_obs"].strip()
+                nd = self._night_from_date_obs(obs, None)
+                if nd:
+                    nights.append(nd)
+                    min_obs_candidates.append(obs)
+                    source_used = "db_date_obs"
+
+            # 4. Parent folder date fallback (skip for multi-night folders to avoid wrong shared mtime)
+            #if not nights and not is_multi_night and folder and drive_ok:
+            #    parent_dir = Path(folder).parent
+            #    if parent_dir.is_dir():
+            #        try:
+            #            nd = self._night_from_date_obs(None, parent_dir.stat().st_mtime)
+            #            if nd:
+            #                nights.append(nd)
+            #                source_used = "parent_folder"
+            #        except Exception:
+            #             pass
+
+            # 5. Existing DB session_date fallback
+            new_date = min(nights) if nights else old_date
+            summary["sources"][source_used] = summary["sources"].get(source_used, 0) + 1
+            best_obs = min(min_obs_candidates) if min_obs_candidates else (s["min_date_obs"] or "")
+
+            if new_date and new_date != old_date:
+                summary["updated"] += 1
+                report_lines.append(
+                    f"[UPDATE] session_id={sid} target={s['canonical_name']} "
+                    f"{old_date} -> {new_date} (source={source_used})"
+                )
+                if not dry_run:
+                    self.conn.execute(
+                        """
+                        UPDATE sessions
+                        SET session_date = ?,
+                            min_date_obs = COALESCE(NULLIF(?, ''), min_date_obs),
+                            last_mod_datetime = ?
+                        WHERE id = ?
+                        """,
+                        (new_date, best_obs, now_iso, sid),
+                    )
+            else:
+                summary["unchanged"] += 1
+                if not dry_run and best_obs and not s["min_date_obs"]:
+                    self.conn.execute(
+                        "UPDATE sessions SET min_date_obs = ? WHERE id = ?",
+                        (best_obs, sid),
+                    )
+
+        if not dry_run:
+            self.conn.commit()
+
+        report_lines.append("=" * 80)
+        report_lines.append(f"Summary: {summary}")
+
+        # Avoid generating a duplicate .txt report during the pre-check dry_run
+        written_report_path = ""
+        if not dry_run:
+            report_path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
+            written_report_path = str(report_path)
+
+        return {
+            "ok": True,
+            "dry_run": dry_run,
+            "cleanup_mode": cleanup_mode,
+            "report_path": written_report_path,
+            "excluded_matches": excluded_matches,
+            "conflicts": conflicts,
+            "summary": summary,
+        }
+
     def close(self):
         self.conn.close()
 

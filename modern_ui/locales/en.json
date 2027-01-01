@@ -821,11 +821,27 @@
   "goodies": {
     "subtabs": {
       "moon": "Moon Calendar",
+      "history": "Session History",
       "db": "DB Xplorer",
       "stats": "Portfolio Stats",
       "calc": "Calculators",
       "events": "Events & Meteor Showers",
       "mosaic": "Mosaic Framing"
+    },
+    "history": {
+      "title": "Session History",
+      "today": "Today",
+      "prevMonth": "Previous Month",
+      "nextMonth": "Next Month",
+      "helpTitle": "Session History",
+      "loading": "Loading session history...",
+      "noSessions": "No sessions on this night",
+      "moreSessions": "+{count} more",
+      "cardRig": "Rig",
+      "cardCamera": "Camera",
+      "cardFilter": "Filter",
+      "cardFrames": "Frames",
+      "cardIntegration": "Integration"
     },
     "moon": {
       "title": "Annual Moon Phase Calendar",

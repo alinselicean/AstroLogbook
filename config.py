@@ -20,6 +20,7 @@ DEFAULT_CONFIG = {
         "library_dirs": [],
         "cache_retention_days": 90,
     },
+    "show_advanced_tools": False,
 }
 
 
@@ -56,6 +57,26 @@ class ConfigManager:
         except (TypeError, ValueError):
             return 0.0
 
+    def has_fix_record(self, fix_name: str) -> bool:
+            fixes = self.data.get("fixes")
+            return isinstance(fixes, dict) and fix_name in fixes
+
+    def get_fix_record(self, fix_name: str) -> dict | None:
+        fixes = self.data.get("fixes")
+        if isinstance(fixes, dict):
+            rec = fixes.get(fix_name)
+            return dict(rec) if isinstance(rec, dict) else None
+        return None
+
+    def record_fix_run(self, fix_name: str, *, applied: bool, applied_at: str, mode: str, report_path: str = ""):
+        fixes = dict(self.data.get("fixes") or {})
+        fixes[fix_name] = {
+            "applied": bool(applied),
+            "applied_at": applied_at,
+            "mode": mode,
+            "report_path": report_path,
+        }
+        self.save({"fixes": fixes})
 
 def detect_system_coordinates() -> tuple[float, float, str]:
     """Detects approximate observer latitude/longitude via IP geolocation."""
@@ -77,3 +98,4 @@ def detect_system_coordinates() -> tuple[float, float, str]:
         except Exception as exc:
             last_err = str(exc)
     raise RuntimeError(f"Location detection failed: {last_err}")
+

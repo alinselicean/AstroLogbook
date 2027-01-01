@@ -413,6 +413,67 @@
       fill: rgba(74, 222, 128, 0.22);
       stroke: #4ade80;
     }
+
+    .sh-day-cell {
+      background: rgba(2, 6, 23, 0.58);
+      border: 1px solid rgba(51, 65, 85, 0.72);
+      border-radius: 12px;
+      padding: 6px 7px;
+      min-height: 104px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .sh-day-cell:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(15, 23, 42, 0.75);
+    }
+    .sh-day-cell.is-outside {
+      opacity: 0.42;
+      background: rgba(2, 6, 23, 0.30);
+    }
+    .sh-day-cell.has-planned {
+      background: rgba(245, 158, 11, 0.06);
+      box-shadow: inset 3px 0 0 0 #fbbf24;
+    }
+    .sh-day-cell.is-selected {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+    }
+    .sh-day-cell.has-planned.is-selected {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.16);
+      box-shadow: inset 3px 0 0 0 #fbbf24, inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+    }
+    .sh-session-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      line-height: 1.25;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-left-width: 3px;
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+    .sh-session-pill:hover {
+      filter: brightness(1.18);
+      transform: translateY(-1px);
+    }
+    #sh-hover-card {
+      position: fixed;
+      z-index: 95;
+      width: 268px;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden" onclick="hideContextMenu()">
@@ -1773,6 +1834,11 @@
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
               <span data-i18n="goodies.subtabs.moon">Moon Calendar</span>
             </button>
+            <button id="goodies-subbtn-history" type="button" onclick="switchGoodiesSubTab('history')"
+              class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span data-i18n="goodies.subtabs.history">Session History</span>
+            </button>
             <button id="goodies-subbtn-db" type="button" onclick="switchGoodiesSubTab('db')"
               class="px-4 py-1.5 rounded-t-xl text-xs font-semibold bg-slate-950/60 text-slate-400 hover:text-slate-200 hover:bg-slate-900/65 border border-slate-800/80 border-b-amber-200/45 flex items-center gap-2 transition cursor-pointer whitespace-nowrap">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
@@ -1823,6 +1889,41 @@
           </div>
           <div class="glass-card rounded-xl p-3 flex-1 overflow-auto">
             <div id="moon-calendar-grid" class="min-w-[980px] flex flex-col gap-1"></div>
+          </div>
+        </section>
+
+        <!-- SUB-TAB: SESSION HISTORY (MONTH VIEW) -->
+        <section id="goodies-subview-history" class="hidden flex-1 flex-col gap-2.5 overflow-hidden">
+          <div class="glass-card rounded-xl px-4 py-2 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+            <div class="flex items-center gap-2.5">
+              <span data-i18n="goodies.history.title" class="text-xs font-semibold text-slate-200">Session History</span>
+              <button type="button" onclick="jumpSessionHistoryToday()" data-i18n="goodies.history.today"
+                class="px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-sky-300 border border-slate-700/80 text-xs font-semibold transition cursor-pointer">Today</button>
+              <div class="flex items-center gap-1 bg-slate-950/80 border border-slate-700/70 rounded-lg px-1 py-0.5">
+                <button type="button" onclick="shiftSessionHistoryMonth(-1)" data-i18n-title="goodies.history.prevMonth" title="Previous Month"
+                  class="px-2 py-0.5 text-xs text-slate-300 hover:text-sky-300 cursor-pointer">‹</button>
+                <span id="sh-month-label" class="min-w-[122px] text-center text-xs font-mono font-bold text-sky-300">--</span>
+                <button type="button" onclick="shiftSessionHistoryMonth(1)" data-i18n-title="goodies.history.nextMonth" title="Next Month"
+                  class="px-2 py-0.5 text-xs text-slate-300 hover:text-sky-300 cursor-pointer">›</button>
+              </div>
+              <!-- Monthly session count badge next to the month navigator -->
+              <span id="sh-month-count-badge"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-slate-800/90 text-sky-300 border border-sky-400/30"
+                    title="Total sessions in selected month">0 sessions</span>
+            </div>
+            <div data-help="session-history" class="flex items-center gap-2 text-[11px] text-slate-400">
+              <span class="flex items-center gap-1.5"><span class="w-1.5 h-3.5 rounded-full bg-amber-400 inline-block"></span>Planned</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm border border-sky-400 bg-sky-500/20 inline-block"></span>Selected</span>
+            </div>
+          </div>
+
+          <div class="glass-card rounded-xl p-3 flex-1 overflow-auto flex flex-col gap-1.5">
+            <div class="grid grid-cols-7 gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 px-1 shrink-0">
+              <div class="text-center">MON</div><div class="text-center">TUE</div><div class="text-center">WED</div>
+              <div class="text-center">THU</div><div class="text-center">FRI</div><div class="text-center">SAT</div>
+              <div class="text-center">SUN</div>
+            </div>
+            <div id="sh-month-grid" class="grid grid-cols-7 gap-1.5 flex-1 auto-rows-fr min-h-[460px]"></div>
           </div>
         </section>
 
@@ -2241,6 +2342,25 @@
       <span data-i18n="modals.globalScan.elapsed">Elapsed:</span> <span id="global-scan-elapsed" class="text-emerald-300 font-bold">00:00</span>
       <span data-i18n="modals.globalScan.pleaseWait">• Please wait</span>
     </div>
+  </div>
+
+  <!-- Session History floating glass-card hover preview -->
+  <div id="sh-hover-card" class="hidden glass-card rounded-xl p-3 text-xs border border-sky-400/35 shadow-2xl"></div>
+  
+  <!-- Session History day sessions popover (+N more) -->
+  <div id="sh-day-popover"
+      class="hidden fixed z-[100] w-80 max-h-96 overflow-y-auto glass-card rounded-xl p-3 text-xs border border-sky-400/45 shadow-2xl">
+    <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-700/70">
+      <div>
+        <div id="sh-popover-date" class="font-semibold text-slate-100"></div>
+        <div id="sh-popover-meta" class="text-[11px] text-slate-400"></div>
+      </div>
+      <button id="sh-popover-close" type="button"
+              class="px-2 py-0.5 rounded bg-slate-800/90 hover:bg-slate-700 text-slate-300">
+        ✕
+      </button>
+    </div>
+    <div id="sh-popover-list" class="flex flex-col gap-1.5"></div>
   </div>
 
   <!-- ======================================================================= -->
@@ -2784,79 +2904,125 @@
     </div>
 
     <!-- EDIT SETTINGS MODAL -->
-    <div id="modal-settings" class="hidden glass-card rounded-2xl p-5 w-[440px] flex flex-col gap-3 text-xs">
+    <div id="modal-settings" class="hidden glass-card rounded-2xl p-5 w-[820px] max-w-[95vw] max-h-[90vh] flex flex-col gap-4 text-xs">
       <h3 data-help="settings" data-i18n="settings.title" class="text-sm font-bold text-sky-300">Application & Observatory Settings</h3>
-      <div class="grid grid-cols-2 gap-2">
-        <label class="flex flex-col gap-1">
-          <span data-i18n="settings.lat" class="text-slate-400">Default Latitude (°)</span>
-          <input id="set-lat" type="number" step="0.0001" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span data-i18n="settings.lon" class="text-slate-400">Default Longitude (°)</span>
-          <input id="set-lon" type="number" step="0.0001" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span data-i18n="settings.minAlt" class="text-slate-400">Min Altitude (°)</span>
-          <input id="set-alt" type="number" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span data-i18n="settings.minExp" class="text-slate-400">Min Session Integration (min)</span>
-          <input id="set-min-exp" type="number" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-        </label>
-      </div>
-      <label class="flex flex-col gap-1">
-        <span data-i18n="settings.excludeKeywords" class="text-slate-400">Exclude Folder Keywords (comma-separated)</span>
-        <input id="set-excl" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span data-i18n="settings.units" class="text-slate-400">Unit System (Weather & Temperatures)</span>
-        <select id="set-units" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 cursor-pointer">
-          <option value="metric" data-i18n="settings.unitsMetric">Metric (°C, km/h, mm)</option>
-          <option value="imperial" data-i18n="settings.unitsImperial">Imperial (°F, mph, in)</option>
-        </select>
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-slate-400" data-i18n="settings.language">Language</span>
-        <select id="set-language" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 cursor-pointer">
-          <option value="en">English</option>
-          <!-- Uncomment once ro.json is added: -->
-          <!-- <option value="ro">Română</option> -->
-        </select>
-      </label>
-      <div class="pt-2 border-t border-slate-800/80 flex flex-col gap-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <span data-i18n="settings.calibDirs" class="text-slate-300 font-semibold">Calibration Library Folders (D / F / B / DF)</span>
-          <button type="button" onclick="browseAddCalibDir()" data-i18n="settings.addFolder"
-            class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-[11px] cursor-pointer">
-            + Browse Folder
-          </button>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 overflow-y-auto pr-1">
+        <!-- LEFT PANEL: General & Observatory Settings -->
+        <div class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
+              <span data-i18n="settings.lat" class="text-slate-400">Default Latitude (°)</span>
+              <input id="set-lat" type="number" step="0.0001" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span data-i18n="settings.lon" class="text-slate-400">Default Longitude (°)</span>
+              <input id="set-lon" type="number" step="0.0001" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span data-i18n="settings.minAlt" class="text-slate-400">Min Altitude (°)</span>
+              <input id="set-alt" type="number" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span data-i18n="settings.minExp" class="text-slate-400">Min Session Integration (min)</span>
+              <input id="set-min-exp" type="number" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+            </label>
+          </div>
+
+          <label class="flex flex-col gap-1">
+            <span data-i18n="settings.excludeKeywords" class="text-slate-400">Exclude Folder Keywords (comma-separated)</span>
+            <input id="set-excl" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+          </label>
+
+          <label class="flex flex-col gap-1">
+            <span data-i18n="settings.units" class="text-slate-400">Unit System (Weather & Temperatures)</span>
+            <select id="set-units" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 cursor-pointer">
+              <option value="metric" data-i18n="settings.unitsMetric">Metric (°C, km/h, mm)</option>
+              <option value="imperial" data-i18n="settings.unitsImperial">Imperial (°F, mph, in)</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1">
+            <span class="text-slate-400" data-i18n="settings.language">Language</span>
+            <select id="set-language" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 cursor-pointer">
+              <option value="en">English</option>
+            </select>
+          </label>
+
+          <div class="pt-2 border-t border-slate-800/80 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span data-i18n="settings.calibDirs" class="text-slate-300 font-semibold">Calibration Library Folders (D / F / B / DF)</span>
+              <button type="button" onclick="browseAddCalibDir()" data-i18n="settings.addFolder"
+                class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-[11px] cursor-pointer">
+                + Browse Folder
+              </button>
+            </div>
+            <div id="set-calib-dirs-list" class="max-h-28 overflow-y-auto divide-y divide-slate-800/60 bg-slate-950/60 border border-slate-800 rounded-lg"></div>
+          </div>
         </div>
-        <div id="set-calib-dirs-list" class="max-h-28 overflow-y-auto divide-y divide-slate-800/60 bg-slate-950/60 border border-slate-800 rounded-lg"></div>
-      </div>
-      <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
-        <div>
-          <div data-i18n="settings.thumbCache" class="text-slate-300 font-semibold">DSS2 Sky Thumbnail Cache</div>
-          <div id="settings-cache-info" class="text-[11px] font-mono text-slate-400">Checking local cache...</div>
+
+        <!-- RIGHT PANEL: Advanced, Diagnostics & Migrations -->
+        <div class="flex flex-col gap-3 border-t md:border-t-0 md:border-l border-slate-800/80 pt-3 md:pt-0 md:pl-5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Advanced & Diagnostics</div>
+
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div data-i18n="settings.thumbCache" class="text-slate-300 font-semibold">DSS2 Sky Thumbnail Cache</div>
+              <div id="settings-cache-info" class="text-[11px] font-mono text-slate-400">Checking local cache...</div>
+            </div>
+            <button type="button" id="btn-clear-thumb-cache" onclick="clearSkyThumbnailCache()" data-i18n="settings.clearCache"
+              class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 font-semibold transition cursor-pointer shrink-0">
+              Clear Cache
+            </button>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+            <div>
+              <div data-i18n="settings.diagLog" class="text-slate-300 font-semibold">Application Diagnostics Log</div>
+              <div class="text-[11px] font-mono text-slate-400">logs/astrologbook.log (rotating 2 MB × 5)</div>
+            </div>
+            <button type="button" onclick="openLogsFolder()" data-i18n="settings.openLogs"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold transition cursor-pointer shrink-0">
+              Open Logs
+            </button>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800/80 flex flex-col gap-2">
+            <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
+              <div>
+                <div class="text-slate-300 font-semibold">Show advanced / migration tools</div>
+                <div class="text-[11px] text-slate-400">Display one-time maintenance fixes and already-executed migrations</div>
+              </div>
+              <input id="set-show-advanced-tools" type="checkbox" onchange="updateFixMinSessionDateUi()" class="accent-sky-400 w-4 h-4 cursor-pointer shrink-0" />
+            </label>
+
+            <div class="max-h-56 overflow-y-auto pr-1 flex flex-col gap-2">
+              <div id="settings-fix-min-session-date-row" class="hidden flex flex-col gap-1.5 rounded-lg bg-slate-950/70 border border-slate-800 px-2.5 py-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-slate-200 font-semibold font-mono text-[11px]">FIX_MinSessionDate</div>
+                    <div id="settings-fix-min-session-date-status" class="text-[10px] text-slate-400 truncate">Recalculate session_date from MIN(DATE-OBS)</div>
+                  </div>
+                  <button type="button" id="btn-run-fix-min-session-date" onclick="runFixMinSessionDate()"
+                    class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 text-[11px] font-semibold transition cursor-pointer shrink-0">
+                    Run Fix
+                  </button>
+                </div>
+                <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer select-none pt-1 border-t border-slate-800/80">
+                  <input type="checkbox" id="settings-fix-cleanup-excluded-cb" class="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-0 cursor-pointer" />
+                  <span>Cleanup excluded folders <span class="text-slate-500">(remove matched entries from DB)</span></span>
+                </label>
+              </div>
+              <!-- Future FIX_* rows go here -->
+            </div>
+          </div>
         </div>
-        <button type="button" id="btn-clear-thumb-cache" onclick="clearSkyThumbnailCache()" data-i18n="settings.clearCache"
-          class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/35 font-semibold transition cursor-pointer">
-          Clear Cache
-        </button>
-      </div>
-      <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
-        <div>
-          <div data-i18n="settings.diagLog" class="text-slate-300 font-semibold">Application Diagnostics Log</div>
-          <div class="text-[11px] font-mono text-slate-400">logs/astrologbook.log (rotating 2 MB × 5)</div>
-        </div>
-        <button type="button" onclick="openLogsFolder()" data-i18n="settings.openLogs"
-          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-semibold transition cursor-pointer">
-          Open Logs
-        </button>
       </div>
 
-      <div class="flex justify-end gap-2 mt-2">
-        <button onclick="closeModals()" data-i18n="common.cancel" class="px-3 py-1.5 rounded-lg bg-slate-800">Cancel</button>
-        <button onclick="saveSettingsModal()" data-i18n="settings.saveSettings" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Save Settings</button>
+      <!-- FOOTER: Shared actions aligned right -->
+      <div class="pt-3 border-t border-slate-800/80 flex justify-end gap-2">
+        <button onclick="closeModals()" data-i18n="common.cancel" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">Cancel</button>
+        <button onclick="saveSettingsModal()" data-i18n="settings.saveSettings" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold cursor-pointer">Save Settings</button>
       </div>
     </div>
   </div>
@@ -4694,6 +4860,8 @@
 
       const knownIds = new Set(STATE.rigs.map(r => r.rig_id));
       STATE.config = data.config || {};
+      STATE.showAdvancedTools = Boolean(data.show_advanced_tools ?? STATE.config.show_advanced_tools);
+      STATE.fixes = data.fixes || {};
 
       // Initialize i18n dictionary BEFORE populating selects or rendering translated UI
       const activeLang = STATE.config.language || localStorage.getItem('astrologbook_lang') || 'en';
@@ -5748,22 +5916,47 @@
           );
           return;
         }
-        await showAlert(
-          _tr(
-            'logbook.portfolio.resyncComplete',
-            'Disk Resync complete:\n• Checked sessions: {checked}\n• Skipped (offline / label mismatch): {skipped}\n• Newly marked missing (soft-deleted): {missing}\n• Restored (found again): {restored}',
-            {
-              checked: data.checked_sessions,
-              skipped: data.skipped_offline_or_mismatch,
-              missing: data.marked_missing,
-              restored: data.restored_found
-            }
-          ),
+
+        const summaryMsg = _tr(
+          'logbook.portfolio.resyncComplete',
+          'Disk Resync complete:\n• Checked sessions: {checked}\n• Skipped (offline / label mismatch): {skipped}\n• Newly marked missing (soft-deleted): {missing}\n• Restored (found again): {restored}',
           {
-            title: _tr('dialog.successTitle', 'Success'),
-            icon: 'success'
+            checked: data.checked_sessions,
+            skipped: data.skipped_offline_or_mismatch,
+            missing: data.marked_missing,
+            restored: data.restored_found
           }
         );
+
+        const skipped = data.skipped_details || [];
+        const hasDetails = skipped.length > 0 || Boolean(data.report_path);
+
+        if (!hasDetails) {
+          await showAlert(summaryMsg, {
+            title: _tr('dialog.successTitle', 'Success'),
+            icon: 'success'
+          });
+        } else {
+          const lines = [];
+          if (skipped.length > 0) {
+            lines.push(`Skipped sessions (${skipped.length}):`);
+            for (const s of skipped) {
+              lines.push(`• #${s.session_id} ${s.target} (${s.session_date}) [${s.reason}]`);
+              lines.push(`  ${s.folder}`);
+            }
+          }
+          if (data.report_path) {
+            if (lines.length) lines.push('');
+            lines.push(`Report: ${data.report_path}`);
+          }
+
+          await showScrollableAlert(
+            summaryMsg,
+            lines.join('\n'),
+            _tr('dialog.successTitle', 'Success')
+          );
+        }
+
         if (typeof loadBootstrap === 'function') {
           await loadBootstrap();
         } else if (typeof refreshLogbookData === 'function') {
@@ -5772,6 +5965,56 @@
       } finally {
         setGlobalScanOverlay(false);
       }
+    }
+
+    function showScrollableAlert(summaryText, detailsText, title = 'Notice') {
+      return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.style.cssText =
+          'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.65);' +
+          'display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        const card = document.createElement('div');
+        card.style.cssText =
+          'background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:10px;' +
+          'width:min(680px, 95vw);padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,0.5);' +
+          'display:flex;flex-direction:column;gap:12px;';
+
+        const h = document.createElement('div');
+        h.style.cssText = 'font-size:15px;font-weight:700;';
+        h.textContent = title;
+
+        const sum = document.createElement('div');
+        sum.style.cssText = 'font-size:13px;white-space:pre-line;line-height:1.45;';
+        sum.textContent = summaryText;
+
+        const box = document.createElement('textarea');
+        box.readOnly = true;
+        box.value = detailsText;
+        box.style.cssText =
+          'width:100%;height:220px;max-height:45vh;resize:vertical;overflow:auto;' +
+          'background:#020617;color:#cbd5e1;border:1px solid #334155;border-radius:6px;' +
+          'padding:10px;font-family:monospace;font-size:12px;line-height:1.4;white-space:pre;';
+
+        const footer = document.createElement('div');
+        footer.style.cssText = 'display:flex;justify-content:flex-end;';
+
+        const btn = document.createElement('button');
+        btn.textContent = _tr('common.ok', 'Ok');
+        btn.style.cssText =
+          'background:#0284c7;color:#fff;border:none;border-radius:6px;' +
+          'padding:7px 18px;font-size:13px;font-weight:600;cursor:pointer;';
+        btn.onclick = () => {
+          overlay.remove();
+          resolve();
+        };
+
+        footer.appendChild(btn);
+        card.append(h, sum, box, footer);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        btn.focus();
+      });
     }
     
     async function executePortfolioAction() {
@@ -9723,8 +9966,15 @@ async function addFilter() {
       document.getElementById('modal-backdrop').classList.remove('hidden');
       document.getElementById('modal-settings').classList.remove('hidden');
       refreshCacheStatsUi();
+      const advChk = document.getElementById('set-show-advanced-tools');
+      if (advChk) {
+        advChk.checked = Boolean(STATE.showAdvancedTools ?? STATE.config?.show_advanced_tools);
+      }
+      updateFixMinSessionDateUi();
       refreshLanguagesUi(preferredLang);
     }
+
+
     async function refreshCacheStatsUi() {
       const infoEl = document.getElementById('settings-cache-info');
       const btnEl = document.getElementById('btn-clear-thumb-cache');
@@ -9775,6 +10025,7 @@ async function addFilter() {
       const prevLang = STATE.config?.language || localStorage.getItem('astrologbook_lang') || 'en';
       localStorage.setItem('astrologbook_lang', newLang);
 
+      const showAdv = Boolean(document.getElementById('set-show-advanced-tools')?.checked);
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -9784,7 +10035,8 @@ async function addFilter() {
           min_altitude_deg: parseFloat(document.getElementById('set-alt').value),
           min_total_exposure_min: parseFloat(document.getElementById('set-min-exp').value),
           exclude_keywords: document.getElementById('set-excl').value.split(','),
-          language: newLang
+          language: newLang,
+          show_advanced_tools: showAdv
         })
       });
 
@@ -9796,7 +10048,9 @@ async function addFilter() {
 
       if (STATE.config) {
         STATE.config.language = newLang;
+        STATE.config.show_advanced_tools = showAdv;
       }
+      STATE.showAdvancedTools = showAdv;
 
       closeModals();
 
@@ -9813,6 +10067,160 @@ async function addFilter() {
       if (!document.getElementById('night-outlook-modal')?.classList.contains('hidden')) {
         openNightOutlookModal();
       }
+    }
+
+    function updateFixMinSessionDateUi() {
+      const row = document.getElementById('settings-fix-min-session-date-row');
+      const statusEl = document.getElementById('settings-fix-min-session-date-status');
+      const btn = document.getElementById('btn-run-fix-min-session-date');
+      if (!row || !statusEl || !btn) return;
+
+      const fixInfo = STATE.fixes?.FIX_MinSessionDate || { has_record: false, record: null };
+      const hasRecord = Boolean(fixInfo.has_record);
+      const showAdv = Boolean(document.getElementById('set-show-advanced-tools')?.checked ?? STATE.showAdvancedTools);
+
+      // Hide only if already recorded in config.json and advanced tools toggle is OFF
+      const shouldHide = hasRecord && !showAdv;
+      row.classList.toggle('hidden', shouldHide);
+
+      if (hasRecord && fixInfo.record?.applied_at) {
+        statusEl.textContent = `Last run: ${fixInfo.record.applied_at} (${fixInfo.record.mode || 'log_only'})`;
+        btn.textContent = 'Re-run Fix';
+      } else {
+        statusEl.textContent = 'Recalculate session_date from MIN(DATE-OBS)';
+        btn.textContent = 'Run Fix';
+      }
+    }
+
+    async function runFixMinSessionDate() {
+      const fixInfo = STATE.fixes?.FIX_MinSessionDate || { has_record: false, record: null };
+      const alreadyRan = Boolean(fixInfo.has_record);
+
+      const cb = document.getElementById("settings-fix-cleanup-excluded-cb");
+      const cleanupExcluded = cb ? cb.checked : false;
+      let excludedAction = cleanupExcluded ? "cleanup" : "ignore";
+      const cleanupMode = cleanupExcluded ? "delete" : "log_only";
+
+      const firstOk = await showConfirm(
+        cleanupExcluded
+          ? 'This maintenance tool will recalculate session_date using MIN(DATE-OBS) and DELETE excluded folder entries from the DB. A timestamped report will be written in logs/. Continue?'
+          : 'This maintenance tool recalculates session_date using MIN(DATE-OBS) and writes a timestamped report in logs/. No DB deletions will be performed unless "Cleanup excluded folders" is checked. Continue?',
+        {
+          title: 'FIX_MinSessionDate',
+          icon: 'warning',
+          confirmLabel: 'Continue',
+          danger: cleanupExcluded
+        }
+      );
+      if (!firstOk) return;
+
+      if (alreadyRan) {
+        const lastAt = fixInfo.record?.applied_at || 'unknown date';
+        const rerunOk = await showConfirm(
+          `FIX_MinSessionDate was already executed on ${lastAt}.\nAre you sure you want to run it again?`,
+          {
+            title: 'Confirm Re-run',
+            icon: 'warning',
+            confirmLabel: 'Yes, re-run',
+            danger: true
+          }
+        );
+        if (!rerunOk) return;
+      }
+
+      setGlobalScanOverlay(true, 'Running FIX_MinSessionDate...');
+      let resData = null;
+      try {
+        const res = await fetch('/api/maintenance/fix-min-session-date', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dry_run: true, excluded_action: 'ignore' })
+        });
+        resData = await res.json();
+      } finally {
+        setGlobalScanOverlay(false);
+      }
+
+      if (!resData || !resData.ok) {
+        await showAlert('FIX_MinSessionDate failed during pre-check.', { title: 'Error', icon: 'danger' });
+        return;
+      }
+
+      const excludedCount = (resData.excluded_matches || []).length;
+      if (excludedCount > 0) {
+        const choice = await showDialog({
+          title: 'Excluded Folder Matches Found',
+          message: cleanupExcluded
+            ? `Found ${excludedCount} session(s) matching exclude_keywords.\n\n"Cleanup excluded folders" is CHECKED: choosing Cleanup will DELETE these entries from the DB.`
+            : `Found ${excludedCount} session(s) matching exclude_keywords (e.g. Megastack). They will be listed in the report.\n\nChoose how to proceed:`,
+          icon: 'warning',
+          buttons: [
+            { label: 'Cancel', value: 'cancel', variant: 'neutral' },
+            { label: 'Ignore (report only)', value: 'ignore', variant: 'primary' },
+            {
+              label: cleanupExcluded ? 'Cleanup (DELETE)' : 'Cleanup (log_only)',
+              value: 'cleanup',
+              variant: cleanupExcluded ? 'danger' : 'warning'
+            }
+          ],
+          dismissValue: 'cancel'
+        });
+        excludedAction = choice || 'cancel';
+      }
+
+      setGlobalScanOverlay(true, 'Applying FIX_MinSessionDate...');
+      let finalData = null;
+      try {
+        const res2 = await fetch('/api/maintenance/fix-min-session-date', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dry_run: false,
+            excluded_action: excludedAction,
+            cleanup_mode: (excludedAction === 'cleanup' && cleanupExcluded) ? 'delete' : 'log_only'
+          })
+        });
+        finalData = await res2.json();
+      } finally {
+        setGlobalScanOverlay(false);
+      }
+
+      // Reset checkbox to OFF after run
+      if (cb) cb.checked = false;
+
+      if (finalData?.cancelled) {
+        await showAlert(`Run cancelled. Report saved to:\n${finalData.report_path || 'logs/'}`, {
+          title: 'Cancelled',
+          icon: 'info'
+        });
+        return;
+      }
+
+      const s = finalData?.summary || {};
+      const actualMode = finalData?.cleanup_mode || ((excludedAction === 'cleanup' && cleanupExcluded) ? 'delete' : 'log_only');
+      const excludedFound = (finalData?.excluded_matches || []).length;
+      const excludedLine =
+        actualMode === 'delete' && excludedAction === 'cleanup'
+          ? `• Deleted from DB: ${s.logged_deletes ?? 0}`
+          : `• Logged deletes: ${s.logged_deletes ?? 0}`;
+
+      await showAlert(
+        `FIX_MinSessionDate finished (${actualMode}):\n` +
+        `• Checked: ${s.checked ?? 0}\n` +
+        `• Updated: ${s.updated ?? 0}\n` +
+        `• Unchanged: ${s.unchanged ?? 0}\n` +
+        `• Conflicts: ${s.conflicts ?? 0}\n` +
+        `• Excluded matches in DB: ${excludedFound}\n` +
+        `${excludedLine}\n\n` +
+        `Report:\n${finalData?.report_path || 'logs/'}`,
+        {
+          title: 'FIX_MinSessionDate Complete',
+          icon: 'success'
+        }
+      );
+
+      await init();
+      updateFixMinSessionDateUi();
     }
 
     function closeModals() {
@@ -11123,7 +11531,8 @@ async function addFilter() {
       fits_lightbox:       { slug: "UI-FITS-Inspector",            anchor: "2-auto-stf-preview--fullscreen-lightbox-right-pane", title: "Fullscreen Lightbox & 1:1 Zoom" },
 
       // Settings Modal
-      settings:            { slug: "UI-Top-Bar-and-Scanner",       anchor: "observatory--scanner-settings", title: "Observatory & Scanner Settings" }
+      settings:            { slug: "UI-Top-Bar-and-Scanner",       anchor: "observatory--scanner-settings", title: "Observatory & Scanner Settings" },
+      session_history:     { slug: "UI-Goodies",                    anchor: "session-history", title: "Session History" }
     };
 
     function buildHelpUrl(topicKey = "home") {
@@ -12996,6 +13405,262 @@ async function addFilter() {
       moonData: null,
     };
 
+    const SESSION_HISTORY_STATE = {
+      year: new Date().getFullYear(),
+      month: new Date().getMonth() + 1, // 1..12
+      selectedDate: getLocalTodayIso(),
+      cache: {},
+    };
+
+    function _shMonthKey(year, month) {
+      return `${year}-${String(month).padStart(2, '0')}`;
+    }
+
+    function _shApproxPhaseFrac(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const utcMs = Date.UTC(y, m - 1, d, 23, 30, 0);
+      const jd = utcMs / 86400000 + 2440587.5;
+      const synodic = 29.530588853;
+      const refNewMoonJd = 2451550.1; // 2000-01-06 18:14 UTC
+      return ((((jd - refNewMoonJd) / synodic) % 1) + 1) % 1;
+    }
+
+    function buildMoonPhaseSvg(phaseFrac, size = 14) {
+      const p = ((Number(phaseFrac) % 1) + 1) % 1;
+      const r = (size / 2) - 1;
+      const c = size / 2;
+      let litPath = '';
+      if (p >= 0.49 && p <= 0.51) {
+        litPath = `<circle cx="${c}" cy="${c}" r="${r}" fill="#f8fafc"/>`;
+      } else if (p > 0.01 && p < 0.99) {
+        const waxing = p < 0.5;
+        const k = Math.cos(p * 2 * Math.PI);
+        const rx = Math.abs(k) * r;
+        const sweepOuter = waxing ? 1 : 0;
+        const sweepInner = k > 0 ? (waxing ? 0 : 1) : (waxing ? 1 : 0);
+        const d = `M ${c} ${c - r} A ${r} ${r} 0 0 ${sweepOuter} ${c} ${c + r} A ${rx} ${r} 0 0 ${sweepInner} ${c} ${c - r} Z`;
+        litPath = `<path d="${d}" fill="#f8fafc"/>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="shrink-0" aria-hidden="true">
+        <circle cx="${c}" cy="${c}" r="${r}" fill="#1e293b" stroke="rgba(148,163,184,0.45)" stroke-width="0.9"/>
+        ${litPath}
+      </svg>`;
+    }
+
+    function _shOpticFallbackColor(opticName) {
+      const palette = ['#38bdf8', '#34d399', '#f59e0b', '#c084fc', '#fb7185', '#2dd4bf', '#60a5fa', '#a3e635'];
+      const s = String(opticName || 'default');
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return palette[h % palette.length];
+    }
+
+    function jumpSessionHistoryToday() {
+      const now = new Date();
+      SESSION_HISTORY_STATE.year = now.getFullYear();
+      SESSION_HISTORY_STATE.month = now.getMonth() + 1;
+      SESSION_HISTORY_STATE.selectedDate = getLocalTodayIso();
+      loadSessionHistoryMonth();
+    }
+
+    function shiftSessionHistoryMonth(delta) {
+      const dt = new Date(SESSION_HISTORY_STATE.year, SESSION_HISTORY_STATE.month - 1 + delta, 1);
+      SESSION_HISTORY_STATE.year = dt.getFullYear();
+      SESSION_HISTORY_STATE.month = dt.getMonth() + 1;
+      loadSessionHistoryMonth();
+    }
+
+    function selectSessionHistoryDay(dateStr) {
+      SESSION_HISTORY_STATE.selectedDate = dateStr;
+      document.querySelectorAll('#sh-month-grid [data-sh-date]').forEach(el => {
+        el.classList.toggle('is-selected', el.dataset.shDate === dateStr);
+      });
+    }
+
+    function showSessionHoverCard(e, item) {
+      const card = document.getElementById('sh-hover-card');
+      if (!card || !item) return;
+      const hrs = Number(item.hours || 0).toFixed(2);
+      const color = item.optic_color || _shOpticFallbackColor(item.optic_name || item.rig_name);
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-800">
+          <div class="font-bold text-slate-100 truncate">${item.canonical_name}</div>
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-y-1 gap-x-2 font-mono text-[11px]">
+          <span class="text-slate-400">${_tr('goodies.history.cardRig', 'Rig')}:</span><span class="text-slate-200 truncate text-right">${item.rig_name || '-'}</span>
+          <span class="text-slate-400">${_tr('goodies.history.cardCamera', 'Camera')}:</span><span class="text-slate-200 truncate text-right">${item.camera_name || '-'}</span>
+          <span class="text-slate-400">${_tr('goodies.history.cardFilter', 'Filter')}:</span><span class="text-sky-300 truncate text-right">${item.filter_name || '-'}</span>
+          <span class="text-slate-400">${_tr('goodies.history.cardFrames', 'Frames')}:</span><span class="text-slate-200 text-right">${item.frames ?? 0}</span>
+          <span class="text-slate-400">${_tr('goodies.history.cardIntegration', 'Integration')}:</span><span class="text-amber-300 font-bold text-right">${hrs}h</span>
+        </div>
+      `;
+      card.classList.remove('hidden');
+      moveSessionHoverCard(e);
+    }
+
+    function moveSessionHoverCard(e) {
+      const card = document.getElementById('sh-hover-card');
+      if (!card || card.classList.contains('hidden')) return;
+      const offset = 14;
+      const left = Math.min(window.innerWidth - card.offsetWidth - 12, e.clientX + offset);
+      const top = Math.min(window.innerHeight - card.offsetHeight - 12, e.clientY + offset);
+      card.style.left = `${Math.max(8, left)}px`;
+      card.style.top = `${Math.max(8, top)}px`;
+    }
+
+    function hideSessionHoverCard() {
+      document.getElementById('sh-hover-card')?.classList.add('hidden');
+    }
+
+    async function jumpToSessionInLogbook(targetId, sessionId) {
+      hideSessionHoverCard();
+      switchTab('logbook');
+      if (typeof switchLogbookSubTab === 'function') switchLogbookSubTab('sessions');
+      await selectTarget(targetId);
+      STATE.activeSessionId = sessionId;
+      renderTargetSessionsTable();
+    }
+
+    async function loadSessionHistoryMonth() {
+      const { year, month } = SESSION_HISTORY_STATE;
+      const key = _shMonthKey(year, month);
+      const lbl = document.getElementById('sh-month-label');
+      const grid = document.getElementById('sh-month-grid');
+      if (lbl) {
+        lbl.textContent = new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      }
+      if (grid) {
+        grid.innerHTML = `<div class="col-span-7 text-xs text-slate-400 py-10 text-center">${_tr('goodies.history.loading', 'Loading session history...')}</div>`;
+      }
+
+      const byDate = {};
+      let ytdStats = null;
+      try {
+        const res = await fetch(`/api/goodies/session-history?month=${encodeURIComponent(key)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.days)) {
+            data.days.forEach(d => { byDate[d.date] = d; });
+          }
+          ytdStats = {
+            logged: Number(data?.ytd_logged ?? 0),
+            planned: Number(data?.ytd_planned ?? 0),
+            total: Number(data?.ytd_total ?? 0),
+          };
+        }
+      } catch (_) {}
+
+      renderSessionHistoryMonthGrid(year, month, byDate, ytdStats);
+    }
+
+    function renderSessionHistoryMonthGrid(year, month, byDate, ytdStats = null) {
+      // Update monthly session count badge using only dates in the active month
+      const badgeEl = document.getElementById('sh-month-count-badge');
+      if (badgeEl) {
+        const monthPrefix = `${year}-${String(month).padStart(2, '0')}-`;
+        const entries = Object.entries(byDate || {});
+        let loggedCount = 0;
+        let plannedCount = 0;
+        for (const [dateKey, d] of entries) {
+          if (!dateKey.startsWith(monthPrefix)) continue;
+          loggedCount += Array.isArray(d?.logged) ? d.logged.length : 0;
+          plannedCount += Array.isArray(d?.planned) ? d.planned.length : 0;
+        }
+        const totalCount = loggedCount + plannedCount;
+        const ytdTotal = ytdStats ? ytdStats.total : null;
+
+        badgeEl.textContent = ytdTotal !== null
+          ? `${totalCount} ${totalCount === 1 ? 'session' : 'sessions'} · ${ytdTotal} YTD`
+          : `${totalCount} ${totalCount === 1 ? 'session' : 'sessions'}`;
+
+        badgeEl.title = ytdStats
+          ? `Month: ${loggedCount} logged · ${plannedCount} planned\n${year} YTD: ${ytdStats.logged} logged · ${ytdStats.planned} planned`
+          : `${loggedCount} logged · ${plannedCount} planned`;
+      }
+      const grid = document.getElementById('sh-month-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const todayIso = getLocalTodayIso();
+      const firstOfMonth = new Date(year, month - 1, 1);
+      const startDow = (firstOfMonth.getDay() + 6) % 7; // 0 = Mon
+      const gridStart = new Date(year, month - 1, 1 - startDow);
+
+      for (let i = 0; i < 42; i++) {
+        const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+        const dateStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const inMonth = dt.getMonth() === (month - 1);
+        const dayPayload = byDate[dateStr] || {};
+        const logged = dayPayload.logged || [];
+        const planned = dayPayload.planned || [];
+        const sessions = [...logged, ...planned];
+        const hasPlanned = planned.length > 0;
+        const isSelected = SESSION_HISTORY_STATE.selectedDate === dateStr;
+        const isToday = dateStr === todayIso;
+
+        const cell = document.createElement('div');
+        cell.dataset.shDate = dateStr;
+        cell.className = [
+          'sh-day-cell',
+          !inMonth ? 'is-outside' : '',
+          hasPlanned ? 'has-planned' : '',
+          isSelected ? 'is-selected' : '',
+        ].filter(Boolean).join(' ');
+        cell.onclick = () => selectSessionHistoryDay(dateStr);
+
+        const phaseFrac = dayPayload.phase_frac ?? _shApproxPhaseFrac(dateStr);
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-1';
+        top.innerHTML = `
+          <span class="text-[11px] font-mono font-bold ${isToday ? 'px-1.5 py-0.2 rounded-full bg-sky-500 text-slate-950' : 'text-slate-300'}">${dt.getDate()}</span>
+          <span title="${dayPayload.phase_name || ''}">${buildMoonPhaseSvg(phaseFrac, 14)}</span>
+        `;
+        cell.appendChild(top);
+
+        const list = document.createElement('div');
+        list.className = 'flex flex-col gap-1 overflow-hidden';
+        sessions.slice(0, 3).forEach(s => {
+          const isPln = String(s.source_type || '').toUpperCase() === 'PLANNED';
+          const color = s.optic_color || _shOpticFallbackColor(s.optic_name || s.rig_name);
+          const pill = document.createElement('div');
+          pill.className = 'sh-session-pill';
+          pill.style.borderLeftColor = isPln ? '#fbbf24' : color;
+          pill.innerHTML = `
+            <span class="truncate font-semibold">${s.canonical_name}</span>
+            <span class="font-mono text-[9px] text-slate-400 shrink-0">${Number(s.hours || 0).toFixed(1)}h</span>
+          `;
+          pill.onmouseenter = (ev) => showSessionHoverCard(ev, s);
+          pill.onmousemove = (ev) => moveSessionHoverCard(ev);
+          pill.onmouseleave = () => hideSessionHoverCard();
+          pill.onclick = (ev) => {
+            ev.stopPropagation();
+            jumpToSessionInLogbook(s.target_id, s.session_id);
+          };
+          list.appendChild(pill);
+        });
+        if (sessions.length > 3) {
+          // Open day sessions popover instead of a dead label
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'sh-more-btn text-left text-[9px] font-mono text-amber-300 hover:text-sky-300 px-1 py-0.5 rounded hover:bg-slate-800/80 cursor-pointer';
+          more.textContent = _tr('goodies.history.moreSessions', '+{count} more', { count: sessions.length - 3 });
+          more.onclick = (ev) => {
+            ev.stopPropagation();
+            if (typeof hideSessionHoverCard === 'function') hideSessionHoverCard();
+            shOpenDayPopover(
+              more,
+              { date: dateStr, logged, planned },
+              (s) => jumpToSessionInLogbook(s.target_id, s.session_id)
+            );
+          };
+          list.appendChild(more);
+        }
+        cell.appendChild(list);
+        grid.appendChild(cell);
+      }
+    }
+
     function initGoodiesTab() {
       GOODIES_STATE.initialized = true;
       const sel = document.getElementById('moon-cal-year');
@@ -13014,7 +13679,7 @@ async function addFilter() {
 
     function switchGoodiesSubTab(sub) {
       GOODIES_STATE.activeSubTab = sub;
-      ['moon', 'db', 'stats', 'calc', 'events', 'mosaic'].forEach(k => {
+      ['moon', 'history', 'db', 'stats', 'calc', 'events', 'mosaic'].forEach(k => {
         const view = document.getElementById(`goodies-subview-${k}`);
         const btn = document.getElementById(`goodies-subbtn-${k}`);
         if (view) {
@@ -13030,6 +13695,8 @@ async function addFilter() {
 
       if (sub === 'moon' && !GOODIES_STATE.moonData) {
         loadMoonCalendar(GOODIES_STATE.moonYear);
+      } else if (sub === 'history') {
+        loadSessionHistoryMonth();
       } else if (sub === 'db' && !DB_EXPLORER_STATE.loaded) {
         loadDbSummary(true);
       } else if (sub === 'stats' && !PORTFOLIO_STATS_STATE.loaded) {
@@ -15870,6 +16537,96 @@ async function addFilter() {
       if (closeIfVisible('moon-day-modal', 'closeMoonDayModal')) return;
       if (closeIfVisible('modal-backdrop', 'closeModals')) return;
     });
+
+    let shActivePopoverDate = null;
+
+    function shClosePopover() {
+      const pop = document.getElementById("sh-day-popover");
+      if (!pop) return;
+      pop.classList.add("hidden");
+      shActivePopoverDate = null;
+    }
+
+    function shOpenDayPopover(anchorEl, dayData, onSelectSession) {
+      const pop = document.getElementById("sh-day-popover");
+      const dateEl = document.getElementById("sh-popover-date");
+      const metaEl = document.getElementById("sh-popover-meta");
+      const listEl = document.getElementById("sh-popover-list");
+      if (!pop || !dateEl || !metaEl || !listEl || !dayData) return;
+
+      // Toggle popover when clicking the same day's +N more button again
+      if (shActivePopoverDate === dayData.date && !pop.classList.contains("hidden")) {
+        shClosePopover();
+        return;
+      }
+      shActivePopoverDate = dayData.date;
+
+      const logged = Array.isArray(dayData.logged) ? dayData.logged : [];
+      const planned = Array.isArray(dayData.planned) ? dayData.planned : [];
+      const all = [
+        ...logged.map((s) => ({ ...s, _kind: "LOGGED" })),
+        ...planned.map((s) => ({ ...s, _kind: "PLANNED" })),
+      ];
+
+      dateEl.textContent = dayData.date;
+      metaEl.textContent = `${logged.length} logged · ${planned.length} planned`;
+      listEl.innerHTML = "";
+
+      all.forEach((s) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sh-session-pill w-full text-left";
+        btn.style.borderLeftColor = s.optic_color || "#38bdf8";
+
+        const hrs = Number(s.hours || 0);
+        const frames = Number(s.frames || 0);
+        const badge = s._kind === "PLANNED" ? "PLAN" : `${hrs.toFixed(1)}h`;
+
+        btn.innerHTML = `
+          <span class="truncate font-medium">${s.canonical_name || "Target"}</span>
+          <span class="shrink-0 text-[10px] text-slate-400">${s.filter_name || ""} · ${badge} (${frames}f)</span>
+        `;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          shClosePopover();
+          if (typeof onSelectSession === "function") onSelectSession(s);
+        });
+        listEl.appendChild(btn);
+      });
+
+      pop.classList.remove("hidden");
+
+      // Clamp popover position inside the viewport
+      const rect = anchorEl.getBoundingClientRect();
+      const popRect = pop.getBoundingClientRect();
+      const pad = 10;
+      let left = rect.left;
+      if (left + popRect.width > window.innerWidth - pad) {
+        left = window.innerWidth - popRect.width - pad;
+      }
+      left = Math.max(pad, left);
+
+      let top = rect.bottom + 6;
+      if (top + popRect.height > window.innerHeight - pad) {
+        top = Math.max(pad, rect.top - popRect.height - 6);
+      }
+
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    }
+
+    // Close popover on outside click, Escape, or close button
+    document.addEventListener("click", (e) => {
+      const pop = document.getElementById("sh-day-popover");
+      if (!pop || pop.classList.contains("hidden")) return;
+      if (!pop.contains(e.target) && !e.target.closest(".sh-more-btn")) {
+        shClosePopover();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") shClosePopover();
+    });
+    document.getElementById("sh-popover-close")?.addEventListener("click", shClosePopover);
 
 </script>
   

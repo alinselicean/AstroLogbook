@@ -407,6 +407,7 @@ class SettingsReq(BaseModel):
     min_total_exposure_min: float
     exclude_keywords: list[str]
     language: str = "en"
+    show_advanced_tools: bool = False
 
 
 class PlanRequest(BaseModel):
@@ -542,6 +543,13 @@ def api_bootstrap():
                 "filters": filters,
             },
             "calib_summary": _compute_calib_kpi_summary(db),
+            "show_advanced_tools": bool(config_mgr.data.get("show_advanced_tools", False)),
+                    "fixes": {
+                        "FIX_MinSessionDate": {
+                            "has_record": config_mgr.has_fix_record("FIX_MinSessionDate"),
+                            "record": config_mgr.get_fix_record("FIX_MinSessionDate"),
+                        }
+                    },
         }
     finally:
         db.close()
@@ -1481,6 +1489,7 @@ def api_save_settings(req: SettingsReq):
         "min_total_exposure_min": req.min_total_exposure_min,
         "exclude_keywords": [k.strip() for k in req.exclude_keywords if k.strip()],
         "language": (req.language or "en").strip().lower(),
+        "show_advanced_tools": bool(req.show_advanced_tools),
     })
     return {"status": "ok", "config": config_mgr.data}
 
@@ -1576,7 +1585,7 @@ def api_resync_sessions_with_disk():
     """Verify mounted drive labels and soft-delete missing FITS files in scanned_files."""
     db = get_db()
     try:
-        res = db.resync_sessions_with_disk(get_drive_volume_label)
+        res = db.resync_sessions_with_disk(get_drive_volume_label, logs_dir=LOGS_DIR)
         log.info(
             "Disk resync finished: checked=%d skipped=%d marked_missing=%d restored=%d",
             res["checked_sessions"],
@@ -2174,6 +2183,30 @@ def api_goodies_moon_calendar(year: int = Query(default=2026, ge=1990, le=2100))
         "observer": {"lat": lat, "lon": lon, "name": loc_name},
         "months": months,
     }
+
+@router.get("/api/goodies/session-history")
+def api_goodies_session_history(month: str | None = Query(default=None)):
+    """Return logged and planned sessions for a YYYY-MM month for the Goodies Session History calendar."""
+    month_str = (month or "").strip()
+    try:
+        parts = month_str.split("-")
+        if len(parts) != 2:
+            raise ValueError("Invalid month format")
+        year = int(parts[0])
+        m = int(parts[1])
+        if not (1 <= m <= 12):
+            raise ValueError("Month out of range")
+    except Exception:
+        now = datetime.now()
+        year, m = now.year, now.month
+
+    db = get_db()
+    try:
+        payload = db.get_session_history_month(year, m)
+        payload["ok"] = True
+        return payload
+    finally:
+        db.close()
 
 
 @router.get("/api/goodies/moon-day-details")
@@ -3796,3 +3829,44 @@ def list_available_languages():
     if not langs:
         langs.append({"code": "en", "name": "English"})
     return {"languages": langs}
+
+class FixMinSessionDateReq(BaseModel):
+    dry_run: bool = True
+    excluded_action: str = "ignore"
+    cleanup_mode: str = "log_only"
+
+@router.post("/api/maintenance/fix-min-session-date")
+def api_fix_min_session_date(req: FixMinSessionDateReq):
+    excluded_action = (req.excluded_action or "ignore").strip().lower()
+    if excluded_action not in ("ignore", "cleanup", "cancel"):
+        raise HTTPException(status_code=400, detail="Invalid excluded_action")
+
+    # Keep cleanup strictly non-destructive (log_only) during testing
+    cleanup_mode = (req.cleanup_mode or "log_only").strip().lower()
+    if cleanup_mode not in ("log_only", "delete"):
+        raise HTTPException(status_code=400, detail="Invalid cleanup_mode")
+
+    db = get_db()
+    try:
+        result = db.run_fix_min_session_date(
+            logs_dir=LOGS_DIR,
+            exclude_keywords=config_mgr.get_exclude_keywords(),
+            excluded_action=excluded_action,
+            cleanup_mode=cleanup_mode,
+            dry_run=bool(req.dry_run),
+            get_label_fn=get_drive_volume_label,
+        )
+    finally:
+        db.close()
+
+    # Persist FIX_MinSessionDate record only after a successful non-dry, non-cancelled run
+    if result.get("ok") and not req.dry_run and not result.get("cancelled"):
+        config_mgr.record_fix_run(
+            "FIX_MinSessionDate",
+            applied=True,
+            applied_at=datetime.now().isoformat(timespec="seconds"),
+            mode=cleanup_mode,
+            report_path=result.get("report_path", ""),
+        )
+
+    return result

@@ -1279,5 +1279,32 @@
       "elapsed": "Elapsed:",
       "pleaseWait": "• Please wait"
     }
-  }
+  },
+  "resolveMissing": {
+      "btnResolve": "Resolve Missing ({count})...",
+      "title": "Resolve Missing Sessions ({count})",
+      "selectedCount": "{count} selected",
+      "deleteSelected": "Delete Selected",
+      "ignoreSelected": "Ignore Selected",
+      "colId": "ID",
+      "colTarget": "Target",
+      "colDate": "Date",
+      "colPath": "Stored Path",
+      "colActions": "Actions",
+      "hint": "Only missing_folder sessions (on mounted drives) are listed here. Offline/mismatched drives stay untouched.",
+      "empty": "No missing sessions left.",
+      "actRelocate": "Relocate folder path",
+      "actDelete": "Delete session from DB",
+      "actIgnore": "Ignore for now",
+      "confirmDelete": "Permanently delete {count} session(s) from database?",
+      "promptRelocate": "Enter new folder path for #{id} {target} ({date}):",
+      "deleteFailed": "Delete failed.",
+      "relocateFailed": "Relocate failed.",
+      "skippedHeader": "Skipped sessions ({count}):",
+      "reportLine": "Report: {path}",
+      "lblId": "ID:",
+      "lblTarget": "Target:",
+      "lblDate": "Date:",
+      "lblFolder": "Folder:"
+    }
 }

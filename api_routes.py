@@ -1597,6 +1597,53 @@ def api_resync_sessions_with_disk():
     finally:
         db.close()
 
+class BulkDeleteSessionsReq(BaseModel):
+    session_ids: list[int]
+
+class RelocateSessionReq(BaseModel):
+    session_id: int
+    new_folder_path: str
+
+@router.post("/api/sessions/bulk-delete")
+def api_bulk_delete_sessions(req: BulkDeleteSessionsReq):
+    db = get_db()
+    try:
+        res = db.bulk_delete_sessions(req.session_ids)
+        log.info(
+            "Bulk deleted sessions: sessions=%d files=%d ids=%s",
+            res["deleted_sessions"],
+            res["deleted_files"],
+            req.session_ids,
+        )
+        return {"ok": True, **res}
+    except Exception as exc:
+        log.exception("Bulk delete failed")
+        raise HTTPException(status_code=500, detail=str(exc))
+    finally:
+        db.close()
+
+@router.post("/api/sessions/relocate")
+def api_relocate_session(req: RelocateSessionReq):
+    db = get_db()
+    try:
+        res = db.relocate_session_folder(
+            req.session_id, req.new_folder_path, get_drive_volume_label
+        )
+        log.info(
+            "Relocated session #%d -> %s (rebased=%d)",
+            res["session_id"],
+            res["new_folder_path"],
+            res["rebased_files"],
+        )
+        return {"ok": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        log.exception("Relocate session failed")
+        raise HTTPException(status_code=500, detail=str(exc))
+    finally:
+        db.close()
+
 class ArchiveSessionReq(BaseModel):
     remove_empty_folder: bool = False
 

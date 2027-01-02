@@ -1020,6 +1020,76 @@ class LogbookDatabase:
 
         return stats
 
+    def bulk_delete_sessions(self, session_ids: list[int]) -> dict:
+        """Permanently delete specified sessions and their scanned_files rows."""
+        clean_ids = [int(sid) for sid in session_ids if int(sid) > 0]
+        if not clean_ids:
+            return {"deleted_sessions": 0, "deleted_files": 0}
+
+        placeholders = ",".join("?" for _ in clean_ids)
+        cur_files = self.conn.execute(
+            f"DELETE FROM scanned_files WHERE session_id IN ({placeholders})",
+            clean_ids,
+        )
+        cur_sess = self.conn.execute(
+            f"DELETE FROM sessions WHERE id IN ({placeholders})",
+            clean_ids,
+        )
+        self.conn.commit()
+        return {
+            "deleted_sessions": cur_sess.rowcount,
+            "deleted_files": cur_files.rowcount,
+        }
+
+    def relocate_session_folder(
+        self, session_id: int, new_folder_path: str, get_label_fn=None
+    ) -> dict:
+        """Update a session's folder_path (and drive_label) and rebase scanned_files paths."""
+        sid = int(session_id)
+        new_folder = str(new_folder_path).strip().rstrip("\\/")
+        if not os.path.isdir(new_folder):
+            raise ValueError(f"Folder not found on disk: {new_folder}")
+
+        row = self.conn.execute(
+            "SELECT folder_path FROM sessions WHERE id = ?", (sid,)
+        ).fetchone()
+        if not row:
+            raise ValueError(f"Session #{sid} not found.")
+
+        old_folder = str(row["folder_path"] or "").strip().rstrip("\\/")
+        new_label = get_label_fn(new_folder) if get_label_fn else None
+
+        self.conn.execute(
+            "UPDATE sessions SET folder_path = ?, drive_label = COALESCE(?, drive_label) WHERE id = ?",
+            (new_folder, new_label, sid),
+        )
+
+        rebased = 0
+        if old_folder:
+            file_rows = self.conn.execute(
+                "SELECT file_path FROM scanned_files WHERE session_id = ?", (sid,)
+            ).fetchall()
+            old_prefix = old_folder.lower()
+            for r in file_rows:
+                fp = str(r["file_path"] or "")
+                if fp.lower().startswith(old_prefix):
+                    rel = fp[len(old_folder):].lstrip("\\/")
+                    new_fp = os.path.join(new_folder, rel)
+                    is_missing = 0 if Path(new_fp).is_file() else 1
+                    self.conn.execute(
+                        "UPDATE scanned_files SET file_path = ?, is_missing = ? WHERE file_path = ? AND session_id = ?",
+                        (new_fp, is_missing, fp, sid),
+                    )
+                    rebased += 1
+
+        self.conn.commit()
+        return {
+            "session_id": sid,
+            "new_folder_path": new_folder,
+            "drive_label": new_label or "",
+            "rebased_files": rebased,
+        }
+
     # =========================================================================
     # RIGS & EQUIPMENT QUERIES
     # =========================================================================

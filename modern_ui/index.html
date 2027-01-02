@@ -3028,7 +3028,7 @@
   </div>
 
   <!-- GENERIC CONFIRM / ALERT MODAL -->
-  <div id="app-dialog-backdrop" class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="app-dialog-backdrop" class="hidden fixed inset-0 z-[200000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div id="app-dialog-card" role="dialog" aria-modal="true" class="glass-card rounded-2xl p-5 w-[460px] max-w-full flex flex-col gap-3.5 text-xs border border-slate-700/80 shadow-2xl">
       <!-- Header: Icon + Title + Close button -->
       <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-2.5">
@@ -5929,6 +5929,7 @@
         );
 
         const skipped = data.skipped_details || [];
+        const missingOnly = skipped.filter(s => s.reason === 'missing_folder');
         const hasDetails = skipped.length > 0 || Boolean(data.report_path);
 
         if (!hasDetails) {
@@ -5939,7 +5940,7 @@
         } else {
           const lines = [];
           if (skipped.length > 0) {
-            lines.push(`Skipped sessions (${skipped.length}):`);
+            lines.push(_tr('modals.resolveMissing.skippedHeader', 'Skipped sessions ({count}):', { count: skipped.length }));
             for (const s of skipped) {
               lines.push(`• #${s.session_id} ${s.target} (${s.session_date}) [${s.reason}]`);
               lines.push(`  ${s.folder}`);
@@ -5947,14 +5948,19 @@
           }
           if (data.report_path) {
             if (lines.length) lines.push('');
-            lines.push(`Report: ${data.report_path}`);
+            lines.push(_tr('modals.resolveMissing.reportLine', 'Report: {path}', { path: data.report_path }));
           }
 
-          await showScrollableAlert(
+          const action = await showScrollableAlert(
             summaryMsg,
             lines.join('\n'),
-            _tr('dialog.successTitle', 'Success')
+            _tr('dialog.successTitle', 'Success'),
+            missingOnly.length
           );
+
+          if (action === 'resolve' && missingOnly.length > 0) {
+            await openResolveMissingModal(missingOnly);
+          }
         }
 
         if (typeof loadBootstrap === 'function') {
@@ -5967,7 +5973,7 @@
       }
     }
 
-    function showScrollableAlert(summaryText, detailsText, title = 'Notice') {
+    function showScrollableAlert(summaryText, detailsText, title = 'Notice', missingCount = 0) {
       return new Promise((resolve) => {
         const overlay = document.createElement('div');
         overlay.style.cssText =
@@ -5997,7 +6003,20 @@
           'padding:10px;font-family:monospace;font-size:12px;line-height:1.4;white-space:pre;';
 
         const footer = document.createElement('div');
-        footer.style.cssText = 'display:flex;justify-content:flex-end;';
+        footer.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+
+        if (missingCount > 0) {
+          const resolveBtn = document.createElement('button');
+          resolveBtn.textContent = _tr('modals.resolveMissing.btnResolve', 'Resolve Missing ({count})...', { count: missingCount });
+          resolveBtn.style.cssText =
+            'background:#b45309;color:#fff;border:none;border-radius:6px;' +
+            'padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;';
+          resolveBtn.onclick = () => {
+            overlay.remove();
+            resolve('resolve');
+          };
+          footer.appendChild(resolveBtn);
+        }
 
         const btn = document.createElement('button');
         btn.textContent = _tr('common.ok', 'Ok');
@@ -6006,7 +6025,7 @@
           'padding:7px 18px;font-size:13px;font-weight:600;cursor:pointer;';
         btn.onclick = () => {
           overlay.remove();
-          resolve();
+          resolve('ok');
         };
 
         footer.appendChild(btn);
@@ -6016,7 +6035,334 @@
         btn.focus();
       });
     }
-    
+
+    function makeIconBtn(svgHtml, title, onClick) {
+      const b = document.createElement('button');
+      b.innerHTML = svgHtml;
+      b.title = title;
+      b.style.cssText =
+        'background:transparent;border:1px solid #334155;border-radius:5px;' +
+        'color:#94a3b8;padding:4px 6px;display:inline-flex;align-items:center;' +
+        'justify-content:center;cursor:pointer;transition:color .15s,border-color .15s;';
+      b.onmouseenter = () => {
+        b.style.color = '#e2e8f0';
+        b.style.borderColor = '#475569';
+      };
+      b.onmouseleave = () => {
+        b.style.color = '#94a3b8';
+        b.style.borderColor = '#334155';
+      };
+      b.onclick = onClick;
+      return b;
+    }
+
+    function openResolveMissingModal(initialItems) {
+      return new Promise((resolve) => {
+        let items = initialItems.map(item => ({ ...item }));
+        const selectedIds = new Set();
+
+        const ICONS = {
+          relocate: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v1"/><path d="M8 9h4l2 2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/></svg>`,
+          trash: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
+          bellOff: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
+        };
+
+        const overlay = document.createElement('div');
+        overlay.style.cssText =
+          'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.72);' +
+          'display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        const card = document.createElement('div');
+        card.style.cssText =
+          'background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:10px;' +
+          'width:min(980px, 96vw);max-height:86vh;display:flex;flex-direction:column;' +
+          'box-shadow:0 24px 60px rgba(0,0,0,0.6);overflow:hidden;';
+
+        const header = document.createElement('div');
+        header.style.cssText =
+          'display:flex;align-items:center;justify-content:space-between;gap:12px;' +
+          'padding:14px 18px;border-bottom:1px solid #1e293b;background:#0b1220;';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.style.cssText = 'display:flex;align-items:center;gap:10px;';
+        const titleEl = document.createElement('div');
+        titleEl.style.cssText = 'font-size:15px;font-weight:700;';
+        const countBadge = document.createElement('span');
+        countBadge.style.cssText =
+          'font-size:12px;color:#94a3b8;background:#1e293b;padding:2px 8px;border-radius:999px;';
+        titleWrap.append(titleEl, countBadge);
+
+        const bulkWrap = document.createElement('div');
+        bulkWrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
+
+        const btnBulkDelete = document.createElement('button');
+        btnBulkDelete.textContent = _tr('modals.resolveMissing.deleteSelected', 'Delete Selected');
+        btnBulkDelete.style.cssText =
+          'background:#b91c1c;color:#fff;border:none;border-radius:6px;' +
+          'padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;';
+
+        const btnBulkIgnore = document.createElement('button');
+        btnBulkIgnore.textContent = _tr('modals.resolveMissing.ignoreSelected', 'Ignore Selected');
+        btnBulkIgnore.style.cssText =
+          'background:#334155;color:#e2e8f0;border:none;border-radius:6px;' +
+          'padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;';
+
+        const btnClose = document.createElement('button');
+        btnClose.textContent = '✕';
+        btnClose.title = _tr('common.close', 'Close');
+        btnClose.style.cssText =
+          'background:transparent;color:#94a3b8;border:1px solid #334155;border-radius:6px;' +
+          'padding:4px 10px;font-size:14px;cursor:pointer;';
+
+        bulkWrap.append(btnBulkDelete, btnBulkIgnore, btnClose);
+        header.append(titleWrap, bulkWrap);
+
+        const body = document.createElement('div');
+        body.style.cssText = 'overflow:auto;flex:1;padding:0;';
+
+        const table = document.createElement('table');
+        table.style.cssText = 'width:100%;border-collapse:collapse;font-size:12px;';
+
+        const thead = document.createElement('thead');
+        thead.style.cssText = 'position:sticky;top:0;background:#1e293b;z-index:1;';
+        thead.innerHTML = `
+          <tr>
+            <th style="width:36px;padding:9px 10px;text-align:center;">
+              <input type="checkbox" id="rms-select-all" />
+            </th>
+            <th style="padding:9px 8px;text-align:left;width:64px;">${_tr('modals.resolveMissing.colId', 'ID')}</th>
+            <th style="padding:9px 8px;text-align:left;width:130px;">${_tr('modals.resolveMissing.colTarget', 'Target')}</th>
+            <th style="padding:9px 8px;text-align:left;width:105px;">${_tr('modals.resolveMissing.colDate', 'Date')}</th>
+            <th style="padding:9px 8px;text-align:left;">${_tr('modals.resolveMissing.colPath', 'Stored Path')}</th>
+            <th style="padding:9px 10px;text-align:right;width:110px;">${_tr('modals.resolveMissing.colActions', 'Actions')}</th>
+          </tr>
+        `;
+
+        const tbody = document.createElement('tbody');
+        table.append(thead, tbody);
+        body.appendChild(table);
+
+        const footer = document.createElement('div');
+        footer.style.cssText =
+          'padding:10px 18px;border-top:1px solid #1e293b;background:#0b1220;' +
+          'font-size:11px;color:#94a3b8;display:flex;justify-content:space-between;';
+        footer.textContent = _tr(
+          'modals.resolveMissing.hint',
+          'Only missing_folder sessions (on mounted drives) are listed here. Offline/mismatched drives stay untouched.'
+        );
+
+        card.append(header, body, footer);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        const selectAllEl = thead.querySelector('#rms-select-all');
+
+        function closeModal() {
+          overlay.remove();
+          resolve();
+        }
+
+        function updateHeader() {
+          titleEl.textContent = _tr('modals.resolveMissing.title', 'Resolve Missing Sessions ({count})', { count: items.length });
+          countBadge.textContent = _tr('modals.resolveMissing.selectedCount', '{count} selected', { count: selectedIds.size });
+          const hasSel = selectedIds.size > 0;
+          btnBulkDelete.disabled = !hasSel;
+          btnBulkDelete.style.opacity = hasSel ? '1' : '0.45';
+          btnBulkIgnore.disabled = !hasSel;
+          btnBulkIgnore.style.opacity = hasSel ? '1' : '0.45';
+          selectAllEl.checked = items.length > 0 && selectedIds.size === items.length;
+        }
+
+        async function deleteSessions(ids) {
+          const idSet = new Set(ids);
+          const toDelete = items.filter(it => idSet.has(it.session_id));
+
+          const msg = _tr(
+            'modals.resolveMissing.confirmDelete',
+            'Permanently delete {count} session(s) from database?',
+            { count: ids.length }
+          );
+
+          const lblId = _tr('modals.resolveMissing.lblId', 'ID:');
+          const lblTarget = _tr('modals.resolveMissing.lblTarget', 'Target:');
+          const lblDate = _tr('modals.resolveMissing.lblDate', 'Date:');
+          const lblFolder = _tr('modals.resolveMissing.lblFolder', 'Folder:');
+
+          const detailsHtml = toDelete.map(it => `
+            <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2 font-mono text-[11px] leading-relaxed">
+              <div><span class="text-slate-400">${lblId}</span> #${it.session_id}</div>
+              <div><span class="text-slate-400">${lblTarget}</span> <b class="text-slate-100">${esc(it.target)}</b></div>
+              <div><span class="text-slate-400">${lblDate}</span> ${esc(it.session_date)}</div>
+              <div class="break-all"><span class="text-slate-400">${lblFolder}</span> ${esc(it.folder)}</div>
+            </div>
+          `).join('');
+
+          const ok = await showDialog({
+            title: _tr('dialog.confirmTitle', 'Confirm'),
+            message: msg,
+            html: `<div class="flex flex-col gap-2">${detailsHtml}</div>`,
+            icon: 'danger',
+            buttons: [
+              { label: _tr('common.cancel', 'Cancel'), value: false, variant: 'neutral' },
+              { label: _tr('common.delete', 'Delete'), value: true, variant: 'danger' }
+            ],
+            dismissValue: false
+          });
+          if (!ok) return;
+
+          const res = await fetch('/api/sessions/bulk-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_ids: ids })
+          });
+          const data = await res.json();
+          if (!data.ok) {
+            await showAlert(
+              data.detail || _tr('modals.resolveMissing.deleteFailed', 'Delete failed.'),
+              { title: _tr('dialog.errorTitle', 'Error'), icon: 'danger' }
+            );
+            return;
+          }
+          items = items.filter(it => !idSet.has(it.session_id));
+          ids.forEach(id => selectedIds.delete(id));
+          renderRows();
+          if (items.length === 0) closeModal();
+        }
+
+        async function relocateSession(item) {
+          const browseRes = await fetch(
+            `/api/fits/browse?initial_dir=${encodeURIComponent(item.folder || '')}`
+          );
+          const browseData = await browseRes.json();
+          const newPath = (browseData.folder || '').trim();
+          if (!newPath || newPath === item.folder) return;
+
+          const res = await fetch('/api/sessions/relocate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              session_id: item.session_id,
+              new_folder_path: newPath
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) {
+            await showAlert(
+              data.detail || _tr('modals.resolveMissing.relocateFailed', 'Relocate failed.'),
+              { title: _tr('dialog.errorTitle', 'Error'), icon: 'danger' }
+            );
+            return;
+          }
+          items = items.filter(it => it.session_id !== item.session_id);
+          selectedIds.delete(item.session_id);
+          renderRows();
+          if (items.length === 0) closeModal();
+        }
+
+        function ignoreIds(ids) {
+          const idSet = new Set(ids);
+          items = items.filter(it => !idSet.has(it.session_id));
+          ids.forEach(id => selectedIds.delete(id));
+          renderRows();
+          if (items.length === 0) closeModal();
+        }
+
+        function makeIconBtn(svgHtml, title, onClick) {
+          const b = document.createElement('button');
+          b.innerHTML = svgHtml;   // <--- aici era b.textContent
+          b.title = title;
+          b.style.cssText =
+            'background:transparent;border:1px solid #334155;border-radius:5px;' +
+            'color:#94a3b8;padding:4px 6px;display:inline-flex;align-items:center;' +
+            'justify-content:center;cursor:pointer;transition:color .15s,border-color .15s;';
+          b.onmouseenter = () => {
+            b.style.color = '#e2e8f0';
+            b.style.borderColor = '#475569';
+          };
+          b.onmouseleave = () => {
+            b.style.color = '#94a3b8';
+            b.style.borderColor = '#334155';
+          };
+          b.onclick = onClick;
+          return b;
+        }
+
+        function renderRows() {
+          tbody.innerHTML = '';
+          if (items.length === 0) {
+            const tr = document.createElement('tr');
+            const emptyText = _tr('modals.resolveMissing.empty', 'No missing sessions left.');
+            tr.innerHTML = `<td colspan="6" style="padding:20px;text-align:center;color:#94a3b8;">${emptyText}</td>`;
+            tbody.appendChild(tr);
+            updateHeader();
+            return;
+          }
+
+          for (const item of items) {
+            const tr = document.createElement('tr');
+            tr.style.cssText = 'border-bottom:1px solid #1e293b;';
+
+            const tdChk = document.createElement('td');
+            tdChk.style.cssText = 'padding:8px 10px;text-align:center;';
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = selectedIds.has(item.session_id);
+            chk.onchange = () => {
+              if (chk.checked) selectedIds.add(item.session_id);
+              else selectedIds.delete(item.session_id);
+              updateHeader();
+            };
+            tdChk.appendChild(chk);
+
+            const tdId = document.createElement('td');
+            tdId.style.cssText = 'padding:8px;font-family:monospace;color:#94a3b8;';
+            tdId.textContent = `#${item.session_id}`;
+
+            const tdTarget = document.createElement('td');
+            tdTarget.style.cssText = 'padding:8px;font-weight:600;';
+            tdTarget.textContent = item.target;
+
+            const tdDate = document.createElement('td');
+            tdDate.style.cssText = 'padding:8px;color:#cbd5e1;';
+            tdDate.textContent = item.session_date;
+
+            const tdPath = document.createElement('td');
+            tdPath.style.cssText = 'padding:8px;font-family:monospace;color:#94a3b8;word-break:break-all;';
+            tdPath.textContent = item.folder;
+
+            const tdAct = document.createElement('td');
+            tdAct.style.cssText = 'padding:8px 10px;text-align:right;white-space:nowrap;';
+            const actWrap = document.createElement('div');
+            actWrap.style.cssText = 'display:inline-flex;gap:5px;';
+            actWrap.append(
+              makeIconBtn(ICONS.relocate, _tr('modals.resolveMissing.actRelocate', 'Relocate folder path'), () => relocateSession(item)),
+              makeIconBtn(ICONS.trash, _tr('modals.resolveMissing.actDelete', 'Delete session from DB'), () => deleteSessions([item.session_id])),
+              makeIconBtn(ICONS.bellOff, _tr('modals.resolveMissing.actIgnore', 'Ignore for now'), () => ignoreIds([item.session_id]))
+            );
+            tdAct.appendChild(actWrap);
+
+            tr.append(tdChk, tdId, tdTarget, tdDate, tdPath, tdAct);
+            tbody.appendChild(tr);
+          }
+
+          updateHeader();
+        }
+
+        selectAllEl.onchange = () => {
+          selectedIds.clear();
+          if (selectAllEl.checked) {
+            items.forEach(it => selectedIds.add(it.session_id));
+          }
+          renderRows();
+        };
+        btnBulkDelete.onclick = () => deleteSessions(Array.from(selectedIds));
+        btnBulkIgnore.onclick = () => ignoreIds(Array.from(selectedIds));
+        btnClose.onclick = closeModal;
+
+        renderRows();
+      });
+    }
+
     async function executePortfolioAction() {
       const sel = document.getElementById('portfolio-action-select');
       const btn = document.getElementById('portfolio-action-exec-btn');
